@@ -142,22 +142,31 @@ func serveCompressedRPC(stdin *os.File, q Request, serve func() error) error {
 	}
 	if len(head) > 0 {
 		var source io.Reader = buffered
+		var decoder *zstd.Decoder
 		if bytes.Equal(head, zstdMagic) {
-			decoder, err := zstd.NewReader(buffered, zstd.WithDecoderConcurrency(1))
-			if err != nil {
+			var err error
+			if decoder, err = zstd.NewReader(buffered, zstd.WithDecoderConcurrency(1)); err != nil {
 				return err
 			}
-			defer decoder.Close()
 			source = decoder
 		}
 		reader, writer, err := os.Pipe()
 		if err != nil {
+			if decoder != nil {
+				decoder.Close()
+			}
 			return err
 		}
 		defer reader.Close()
+		// The copy owns the decoder: closing it while a read is in progress
+		// races. A handler that stops reading early closes reader, which
+		// ends the copy at its next write.
 		go func() {
 			_, _ = io.Copy(writer, source)
 			writer.Close()
+			if decoder != nil {
+				decoder.Close()
+			}
 		}()
 		os.Stdin = reader
 	}
