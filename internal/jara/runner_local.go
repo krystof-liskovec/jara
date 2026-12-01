@@ -84,6 +84,9 @@ type localRunnerOpen struct {
 	takeOver       bool
 	// known is what the latest claim told about the host's checkout.
 	known *remoteWorkspaceState
+	// background claims for the daemon taking a conversation back: a claim
+	// that has to wait returns a *runnerWaitError instead of watching.
+	background bool
 }
 
 // openLocalRunner opens a workspace's conversation with its agent running on
@@ -167,6 +170,10 @@ func localRunnerAvailable() bool {
 // connectLocalRunner connects to this device's session, starting it after
 // claiming the workspace, or to the machine the claim has to wait for.
 func connectLocalRunner(o localRunnerOpen, q Request, first bool) (*appConnection, remoteChatServerReady, error) {
+	// A window and the daemon taking the conversation back must not both
+	// claim: the second claim would replace the first one's session.
+	unlock := lockLocalRunnerStart(q.ID)
+	defer unlock()
 	marker := loadLocalRunnerMarker(q.ID)
 	if chatDaemonRunning(q.ID) {
 		if o.remoteName != "" && marker.Remote == "" {
@@ -209,6 +216,9 @@ func connectLocalRunner(o localRunnerOpen, q Request, first bool) (*appConnectio
 		return nil, remoteChatServerReady{}, err
 	}
 	if claim.Wait {
+		if o.background {
+			return nil, remoteChatServerReady{}, &runnerWaitError{runner: claim.Runner}
+		}
 		return watchRunner(o, q, claim.Runner)
 	}
 	q.Epoch = claim.Epoch
@@ -246,6 +256,7 @@ func connectLocalRunner(o localRunnerOpen, q Request, first bool) (*appConnectio
 		release()
 		return nil, remoteChatServerReady{}, err
 	}
+	dropRunnerReclaim(q.ID) // it runs here again
 	conn, err := startLocalRunnerDaemon(q)
 	if err != nil {
 		release()

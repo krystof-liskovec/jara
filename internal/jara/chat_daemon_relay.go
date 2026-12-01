@@ -102,7 +102,7 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 		stateMu.Lock()
 		idle := !state.ActiveTurn
 		stateMu.Unlock()
-		return clients.count() == 0 && idle && len(accepted) == 0 && !preserveDetachedIdle && !schedules.hasPending() && !crunch.hasPending()
+		return clients.count() == 0 && idle && len(accepted) == 0 && !preserveDetachedIdle && !runner.keepIdle && !schedules.hasPending() && !crunch.hasPending()
 	}
 
 	go func() {
@@ -321,6 +321,9 @@ running:
 			shutdown.Store(true)
 			break running
 		case <-signals:
+			if runner.signaled != nil {
+				runner.signaled()
+			}
 			interrupted()
 			reconnect = true
 			shutdown.Store(true)
@@ -372,6 +375,8 @@ type chatDaemonRunnerHooks struct {
 	lost      <-chan struct{}            // closed when another machine took over
 	handBack  func() bool                // the host: a device waits for the workspace
 	bootstrap string                     // conversation to load without a window
+	keepIdle  bool                       // keep running idle with no window attached
+	signaled  func()                     // a signal stops the session (shutdown, logout)
 	// interrupted runs when the session stops unasked with a turn running
 	// (state.ActiveTurn) or scheduled work waiting (pending).
 	interrupted func(state chatDaemonState, pending bool)

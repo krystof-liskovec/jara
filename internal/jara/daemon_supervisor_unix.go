@@ -70,6 +70,8 @@ func runDaemonSupervisor() error {
 		}
 	}()
 	go runDeviceLinks(stop)
+	// Conversations this device gave up without being asked come back.
+	go runRunnerReclaims(stop)
 	go func() {
 		for {
 			conn, acceptErr := listener.Accept()

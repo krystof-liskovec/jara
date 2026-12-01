@@ -175,4 +175,27 @@ chat "after power loss" /detach ssh fakehost "jara connect $WS" > $R/poweroff.ou
 kill -CONT $PROCS
 tail -1 $R/fake.log | grep -q "after power loss" || { cat $R/poweroff.out; fail "phone did not continue"; }
 grep -q "codex: for the standby" $R/poweroff.out || fail "phone lacks the laptop conversation"
+echo "== 13. the laptop's daemon takes the conversation back after the remote's turn; the phone follows"
+for _ in $(seq 40); do ls $JARA_DATA/daemon/reclaim/*.json >/dev/null 2>&1 && break; sleep 0.5; done
+ls $JARA_DATA/daemon/reclaim/*.json >/dev/null 2>&1 || fail "the replaced laptop recorded nothing to take back"
+# The fake agent replays the conversation into a new thread on the laptop; the
+# replay still contains "[slow]", so that turn takes 20 seconds too.
+(sleep 3; printf '[slow] phone task\n'; sleep 45; printf 'phone after return\n'; sleep 30; printf '/detach\n') | timeout 120 ssh fakehost "jara connect $WS" > $R/follow.out 2>&1 &
+PHONE=$!
+sleep 6
+grep -q '\[slow\] phone task' $R/fake.log || fail "phone slow turn did not start"
+jara daemon run > $R/daemon.log 2>&1 &
+sleep 4
+status | grep -q "No device holds" || { status; fail "the daemon displaced the busy remote"; }
+await "laptop runs the agent .* online" || await "laptop runs the agent .* online" || { cat $R/daemon.log; fail "the daemon did not take the conversation back"; }
+grep -q "Took the conversation" $R/daemon.log || { cat $R/daemon.log; fail "daemon did not report taking it back"; }
+wait $PHONE
+grep -q 'phone after return' $R/fake.log || { cat $R/follow.out; fail "phone prompt after the move did not run"; }
+# The window reconnected to the laptop's session and saw its turn finish
+# there (the fake agent sends no streamed text, so replies show only in
+# replayed history); the laptop's transcript holds the reply.
+sed -n '/Reconnected to the Jara session/,$p' $R/follow.out | grep -q "completed" || { cat $R/follow.out; fail "phone window did not follow the conversation"; }
+grep -qs "codex: phone after return" $JARA_DATA/agent-threads/*.json || fail "the laptop did not run the phone's prompt"
+for pid in $R/hub/data/chat/*.pid; do [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null && fail "the remote still runs a session"; done
+status | grep -q "laptop runs the agent .* online" || { status; fail "laptop lost the conversation again"; }
 echo PASS

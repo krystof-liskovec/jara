@@ -32,6 +32,13 @@ func hubRunnerRoute(q *Request) (net.Conn, error) {
 		}
 		return nil, fmt.Errorf("%s runs this conversation and is reconnecting; try again shortly", lease.Owner)
 	}
+	if q.Reconnect && lease.Owner == "" && lease.HandBackAt != 0 && len(lease.Wants) > 0 &&
+		time.Since(time.Unix(lease.HandBackAt, 0)) < runnerHandBackGrace {
+		// The host just handed the conversation back to a waiting device:
+		// a window following it retries until that device runs it, rather
+		// than starting the host's session again in between.
+		return nil, fmt.Errorf("the conversation is moving to %s", waitingDevice(lease))
+	}
 	if q.Attach {
 		// Attaching in place never replaces a device: only its owner, or an
 		// explicit open, moves the conversation.
@@ -63,6 +70,17 @@ func hubRunnerRoute(q *Request) (net.Conn, error) {
 		q.Conversation, q.Resume, q.ResumeLatest = lease.Conversation, false, false
 	}
 	return nil, nil
+}
+
+// waitingDevice names the device the host hands back to first.
+func waitingDevice(lease runnerLease) string {
+	best, rank := "", 0
+	for device := range lease.Wants {
+		if candidate := lease.preferenceRank(device); best == "" || candidate < rank || candidate == rank && device < best {
+			best, rank = device, candidate
+		}
+	}
+	return best
 }
 
 // continueOnHub runs when a device goes to sleep or offline while it holds

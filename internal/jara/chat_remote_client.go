@@ -5,17 +5,50 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
 
+// chatRelay builds the `jara _chat-server` command that connects a window to
+// a workspace's session: over SSH from a device, or directly on the host.
+type chatRelay func(Request) *exec.Cmd
+
+func sshChatRelay(remote Remote) chatRelay {
+	return func(q Request) *exec.Cmd {
+		return sshCommand(remote, false, shellArgs("jara", "_chat-server", token(q)))
+	}
+}
+
+// hostChatRelay runs the relay on this host, for a window opened here (a
+// phone over SSH). Like a device's relay it reconnects by itself, so the
+// session counts it as following the conversation: when the conversation
+// moves between the host and a device, the window follows instead of
+// keeping it in place or ending.
+func hostChatRelay(q Request) *exec.Cmd {
+	executable, err := os.Executable()
+	if err != nil {
+		executable = "jara"
+	}
+	return exec.Command(executable, "_chat-server", token(q))
+}
+
 func openRemoteJaraClient(remote Remote, request Request) (bool, error) {
+	return openRelayJaraClient(sshChatRelay(remote), request)
+}
+
+// openHostJaraClient opens a workspace's conversation from a window on the
+// host. It reports false when a terminal session runs there instead.
+func openHostJaraClient(request Request) (bool, error) {
+	return openRelayJaraClient(hostChatRelay, request)
+}
+
+func openRelayJaraClient(relay chatRelay, request Request) (bool, error) {
 	fmt.Fprintln(os.Stderr, "Connecting to persistent Jara session...")
 	// A worktree session cannot be recreated in the same place, so it does not reconnect.
 	request.Reconnect = !request.Worktree
 	diagnostics := &chatDiagnosticBuffer{}
-	command := sshCommand(remote, false, shellArgs("jara", "_chat-server", token(request)))
-	connection, err := startChatServerCommand(command, diagnostics)
+	connection, err := startChatServerCommand(relay(request), diagnostics)
 	if err != nil {
 		return true, err
 	}
@@ -56,7 +89,7 @@ func openRemoteJaraClient(remote Remote, request Request) (bool, error) {
 	}
 	if request.Reconnect {
 		options.reconnect = func(thread string) (*appConnection, remoteChatServerReady, error) {
-			return reconnectRemoteJaraClient(remote, request, thread)
+			return reconnectRelayJaraClient(relay, request, thread)
 		}
 	}
 	err = chatLoopWithOptions(connection, os.Stdin, os.Stdout, options)
@@ -104,6 +137,13 @@ func runRemoteChatClientConnection(request Request, connection net.Conn) error {
 		resumeAtStart:       request.Conversation == "" && (request.Resume || request.ResumeLatest),
 		resumeLatest:        request.Conversation == "" && request.ResumeLatest,
 	}
+	if !request.Worktree && nameRE.MatchString(request.ID) {
+		// Reconnect through a relay, which then follows the conversation.
+		request.UserInterface, request.Reconnect = "jara", true
+		options.reconnect = func(thread string) (*appConnection, remoteChatServerReady, error) {
+			return reconnectRelayJaraClient(hostChatRelay, request, thread)
+		}
+	}
 	return chatLoopWithOptions(app, os.Stdin, os.Stdout, options)
 }
 
@@ -144,12 +184,15 @@ func decodeRemoteChatReady(message appMessage) (remoteChatServerReady, error) {
 // reconnectRemoteJaraClient reopens the SSH relay to the workspace's session,
 // starting it again on thread if it stopped.
 func reconnectRemoteJaraClient(remote Remote, request Request, thread string) (*appConnection, remoteChatServerReady, error) {
+	return reconnectRelayJaraClient(sshChatRelay(remote), request, thread)
+}
+
+func reconnectRelayJaraClient(relay chatRelay, request Request, thread string) (*appConnection, remoteChatServerReady, error) {
 	request.Conversation = thread
 	request.New, request.Resume, request.ResumeLatest = false, false, false
 	request.Prompt, request.BackgroundPromptID = "", ""
 	diagnostics := &chatDiagnosticBuffer{}
-	command := sshCommand(remote, false, shellArgs("jara", "_chat-server", token(request)))
-	connection, err := startChatServerCommand(command, diagnostics)
+	connection, err := startChatServerCommand(relay(request), diagnostics)
 	if err != nil {
 		return nil, remoteChatServerReady{}, err
 	}

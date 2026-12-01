@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"krystof.liskovec/jara/internal/agentrouter"
@@ -146,6 +147,13 @@ func runLocalRunnerDaemon(q Request) error {
 		runner.goOffline(stopped, runnerHeartbeat{Busy: stopped.ActiveTurn, Pending: pending,
 			Conversation: stopped.Conversation, Shutdown: true}, offlineBudget)
 	}
+	var signaled atomic.Bool
+	hooks.signaled = func() { signaled.Store(true) }
+	if q.Headless {
+		// The daemon took the conversation back: keep it loaded and running
+		// here, as if a window had opened it and detached.
+		hooks.bootstrap, hooks.keepIdle = q.Conversation, true
+	}
 	result := serveChatDaemon(listener, server, input, output, paths, schedules, crunch, &state, hooks)
 	runner.stopLink()
 	if !runner.isLost() && !runner.released {
@@ -154,6 +162,12 @@ func runLocalRunnerDaemon(q Request) error {
 		final, _, _ := readSavedChatDaemonState(q.ID, paths)
 		if err = runner.handOver(final); err != nil {
 			fmt.Fprintln(os.Stderr, "The workspace stays assigned to this device:", err)
+		} else if signaled.Load() {
+			// Shut down or logged out while idle: this device is still the
+			// conversation's home, so its daemon takes it back after boot.
+			if err = saveRunnerReclaim(q); err != nil {
+				fmt.Fprintln(os.Stderr, "Could not record the workspace to take back:", err)
+			}
 		}
 	}
 	return result

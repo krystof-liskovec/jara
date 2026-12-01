@@ -61,6 +61,12 @@ func runInternalCommand(args []string) (bool, error) {
 			return true, runJaraChat(q)
 		}
 		return true, runBackgroundCodex(q)
+	case "_runner-reclaim":
+		var q Request
+		if len(args) != 2 || decode(args[1], &q) != nil {
+			return true, fmt.Errorf("invalid internal invocation")
+		}
+		return true, runRunnerReclaim(q)
 	case "_chat-server":
 		if len(args) != 2 {
 			return true, fmt.Errorf("invalid remote app-server invocation")

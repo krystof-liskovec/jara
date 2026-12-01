@@ -14,8 +14,10 @@ was attached are sent as soon as the session starts.
 
 Any device can watch a running conversation live or continue it. When your
 laptop goes to sleep in the middle of a turn, the remote host continues the
-turn by itself. When the laptop wakes, its window follows the conversation and
-takes it back as soon as the remote host is idle.
+turn by itself. When the laptop wakes, it takes the conversation back as soon
+as the remote host is idle: through its open window, or, with the
+[background daemon](#background-daemon), without one. A phone following the
+conversation on the remote host moves along with it.
 
 Handoffs need a remote host running the same Jara version (`jara deployment
 upgrade --remote NAME`), and a Unix client (Linux or macOS) with `codex` on
@@ -118,16 +120,35 @@ increases whenever the runner changes, and the latest **checkpoint**.
   the window shows the remote session live. When the remote host is idle, it
   hands back and the window continues here, with the remote host's progress
   pulled in.
+- **Coming back without a window.** A device is the home of the conversations
+  it runs. When it gives one up without being asked (it slept, shut down or
+  logged out, lost power or its network, and the remote host continued), it
+  records a reclaim under `~/.local/share/jara/daemon/reclaim/`. Its
+  [background daemon](#background-daemon) then claims the workspace like a
+  reconnecting window: at once when no one runs it, after the current turn
+  when the remote host is busy (checking every 3 seconds while it waits), and
+  never from another device. The session it starts stays running here
+  without a window, loaded on the conversation; `jara` in the folder opens
+  it. Moving a conversation on purpose (`/quit`, `/remote`, `--run-remote`,
+  or another device taking over) records nothing, and a reclaim is dropped
+  when another device holds the workspace, the folder is detached, or after
+  a week.
+- **Windows on the remote host follow.** `jara connect` on the remote host
+  (a phone) reaches the conversation through a relay that reconnects by
+  itself, like a device's window. When the conversation moves between the
+  remote host and a device, the window reconnects to wherever it runs now
+  instead of ending, and does not keep the conversation on the remote host.
 
-A window that reconnects by itself only takes the conversation back from the
-remote host, never from another device you moved to. Open it again with `jara`
-to move it explicitly.
+A device taking a conversation back by itself, through a window or its
+daemon, only takes it from the remote host, never from another device you
+moved to. Open it again with `jara` to move it explicitly.
 
-Only remote hosts run agents unattended. A device runs one only for a session
-started on it; the remote host never starts one there, and failover never goes
-to another device. When windows on several devices wait for the remote host,
-`jara runner prefer` decides who gets the conversation back: the most-preferred
-waiting device, or after 20 seconds without it the next one.
+Only remote hosts start agents on their own initiative. A device runs one for
+a session started on it, or for a conversation its daemon takes back; the
+remote host never starts one there, and failover never goes to another device.
+When several devices wait for the remote host, `jara runner prefer` decides who
+gets the conversation back: the most-preferred waiting device, or after 20
+seconds without it the next one.
 
 Remote hosts are ranked (`jara remote order`; new ones rank last). The first is
 the default and primary host.

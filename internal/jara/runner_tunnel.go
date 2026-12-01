@@ -61,10 +61,15 @@ func (lr *localRunner) isLost() bool {
 }
 
 // markLost stops this session: another machine continues the conversation.
+// This device did not give it up on purpose, so its daemon takes it back
+// later (unless another device turns out to hold it).
 func (lr *localRunner) markLost() {
 	lr.lostOnce.Do(func() {
 		close(lr.lost)
 		_ = updateLocalRunnerMarker(lr.request.ID, func(m *localRunnerMarker) { m.Lost = true })
+		if err := saveRunnerReclaim(lr.request); err != nil {
+			fmt.Fprintln(os.Stderr, "Could not record the workspace to take back:", err)
+		}
 	})
 }
 

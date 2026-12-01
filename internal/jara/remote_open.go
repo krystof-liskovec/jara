@@ -214,17 +214,10 @@ func remoteOpen(q Request) error {
 		}
 	}
 	if q.UserInterface == "jara" && q.ID != "" && !q.Background {
-		if connection, err := hubRunnerRoute(&q); err != nil {
+		// Through a relay that follows the conversation between this host
+		// and the devices running it; false when a terminal session runs.
+		if handled, err := openHostJaraClient(q); handled || err != nil {
 			return err
-		} else if connection != nil {
-			return runRemoteChatClientConnection(q, connection)
-		}
-		connection, managed, err := ensureChatDaemon(q)
-		if err != nil {
-			return err
-		}
-		if !managed {
-			return runRemoteChatClientConnection(q, connection)
 		}
 	}
 	if q.UserInterface != "jara" && q.ID != "" {
