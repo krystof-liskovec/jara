@@ -243,3 +243,54 @@ func TestSyncPullFastForwardsLocalCheckout(t *testing.T) {
 		t.Fatal("refused pull moved the local checkout")
 	}
 }
+
+func TestDeviceCatchUpSendsItsCommitsBeforePullingHostWork(t *testing.T) {
+	f := newCommitSyncFixture(t)
+	writeSyncFile(t, f.local, "a.txt", "a committed while no session ran\n")
+	f.commit(t, f.local, "local commit")
+	writeSyncFile(t, f.remote, "b.txt", "b host agent edit\n") // the host continued the conversation
+	// An explicit pull still refuses: it never pushes.
+	if err := f.sync("pull"); err == nil || !strings.Contains(err.Error(), "commits the remote checkout lacks") {
+		t.Fatalf("explicit pull = %v", err)
+	}
+	// A device catching up sends its commits, then takes the host's edits.
+	if err := syncWorkspaceKnown(f.remoteHost, f.binding, f.local, "pull", false, nil, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if gitHead(f.remote) != gitHead(f.local) || readSyncFile(t, f.remote, "a.txt") != "a committed while no session ran\n" {
+		t.Fatal("the local commit did not reach the host")
+	}
+	if readSyncFile(t, f.local, "b.txt") != "b host agent edit\n" || readSyncFile(t, f.remote, "b.txt") != "b host agent edit\n" {
+		t.Fatal("the host's uncommitted edit was not pulled or was lost")
+	}
+}
+
+func TestDeviceStartTakesHostCommitsBeforePushingItsEdits(t *testing.T) {
+	f := newCommitSyncFixture(t)
+	writeSyncFile(t, f.remote, "a.txt", "a committed on the host\n")
+	f.commit(t, f.remote, "host commit")
+	writeSyncFile(t, f.local, "b.txt", "b local edit\n")
+	if err := syncWorkspaceKnown(f.remoteHost, f.binding, f.local, "push", false, nil, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if gitHead(f.local) != gitHead(f.remote) || readSyncFile(t, f.local, "a.txt") != "a committed on the host\n" {
+		t.Fatal("the host commit did not reach this checkout")
+	}
+	if readSyncFile(t, f.remote, "b.txt") != "b local edit\n" {
+		t.Fatal("the local edit was not pushed")
+	}
+}
+
+func TestDeviceCatchUpStopsBeforeOverwritingHostWork(t *testing.T) {
+	f := newCommitSyncFixture(t)
+	writeSyncFile(t, f.local, "a.txt", "a local commit\n")
+	f.commit(t, f.local, "local commit")
+	before := gitHead(f.remote)
+	writeSyncFile(t, f.remote, "a.txt", "a host agent edit\n") // the same file, uncommitted
+	if err := syncWorkspaceKnown(f.remoteHost, f.binding, f.local, "pull", false, nil, false, true); err == nil {
+		t.Fatal("catching up overwrote the host's uncommitted edit")
+	}
+	if gitHead(f.remote) != before || readSyncFile(t, f.remote, "a.txt") != "a host agent edit\n" {
+		t.Fatal("the refused catch-up changed the host")
+	}
+}

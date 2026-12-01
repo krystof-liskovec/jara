@@ -28,16 +28,22 @@ func syncWorkspace(r Remote, b Binding, root, direction string, force bool, opti
 	if len(options) > 1 {
 		deleteMissing = options[1]
 	}
-	return syncWorkspaceKnown(r, b, root, direction, force, nil, includeIgnored, deleteMissing)
+	return syncWorkspaceWith(r, b, root, direction, force, nil, includeIgnored, deleteMissing, false)
 }
 
-// syncWorkspaceKnown syncs using what known already holds about the host
-// (see remoteWorkspaceState) and asks the host for the rest. known is used
-// up: afterwards it holds nothing.
+// syncWorkspaceKnown syncs a device's checkout as it starts or catches up,
+// using what known already holds about the host (see remoteWorkspaceState)
+// and asking the host for the rest. known is used up: afterwards it holds
+// nothing. Commits move to whichever side lacks them (see syncCommits), so
+// committing while no session ran never stops a start.
 func syncWorkspaceKnown(r Remote, b Binding, root, direction string, force bool, known *remoteWorkspaceState, includeIgnored, deleteMissing bool) error {
+	return syncWorkspaceWith(r, b, root, direction, force, known, includeIgnored, deleteMissing, true)
+}
+
+func syncWorkspaceWith(r Remote, b Binding, root, direction string, force bool, known *remoteWorkspaceState, includeIgnored, deleteMissing, commitsEitherWay bool) error {
 	defer known.forget()
 	syncProgress.stage("Comparing commits", 0.1, 2*time.Second)
-	advance, err := syncCommits(r, b, root, direction, force, known)
+	advance, err := syncCommits(r, b, root, direction, force, known, commitsEitherWay)
 	if err != nil {
 		return err
 	}

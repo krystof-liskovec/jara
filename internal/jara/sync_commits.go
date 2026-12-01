@@ -13,7 +13,13 @@ type commitAdvance struct{ From, To string }
 // as commits instead of as uncommitted edits. It only fast-forwards the
 // destination and does nothing when either side is not a Git checkout or both
 // already share HEAD. known may already hold the host's state.
-func syncCommits(r Remote, b Binding, root, direction string, force bool, known *remoteWorkspaceState) (*commitAdvance, error) {
+//
+// eitherWay moves commits to whichever side lacks them, whatever direction
+// the files then sync in: a device catching up with the host may hold
+// commits made while no session ran (pushed first, then the host's
+// uncommitted work pulled), and one starting may lack commits the host made.
+// Both are fast-forwards that refuse to overwrite uncommitted work.
+func syncCommits(r Remote, b Binding, root, direction string, force bool, known *remoteWorkspaceState, eitherWay bool) (*commitAdvance, error) {
 	local := checkoutState(root)
 	if local.Head == "" {
 		return nil, nil
@@ -35,6 +41,14 @@ func syncCommits(r Remote, b Binding, root, direction string, force bool, known 
 	}
 	if diverged(root, local, remote, answer.Contains) {
 		return nil, newDivergedHistoryError(root, local, remote)
+	}
+	localAhead := hasCommit(root, remote.Head) && isAncestor(root, remote.Head, local.Head)
+	if eitherWay && direction == "pull" && localAhead {
+		fmt.Fprintf(syncProgress.notices(), "This checkout has %s the remote checkout lacks; sending them first.\n", commitCount(root, remote.Head, local.Head))
+		return pushCommits(r, b, root, local, remote, false)
+	}
+	if eitherWay && direction == "push" && !localAhead {
+		return pullCommits(r, b, root, local, remote, false)
 	}
 	if direction == "push" {
 		return pushCommits(r, b, root, local, remote, force)

@@ -192,7 +192,12 @@ it, is set aside before catching up:
   `~/.local/share/jara/set-aside/<id>/<time>/`.
 
 Edits you made yourself on a device that was not running the agent merge like
-`jara sync pull`, which refuses conflicting changes.
+`jara sync pull`, which refuses conflicting changes. Commits you made there
+meanwhile go to the remote host first, as a fast-forward, before its newer
+files come back, and a start likewise takes commits the remote host made
+before sending this checkout's edits. Either stops without changing anything
+when the commits touch files with uncommitted work on the other side; only
+histories that diverged (after a rebase or force-push) still need a choice.
 
 ## Branches
 

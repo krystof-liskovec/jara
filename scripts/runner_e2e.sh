@@ -188,6 +188,7 @@ jara daemon run > $R/daemon.log 2>&1 &
 sleep 4
 status | grep -q "No device holds" || { status; fail "the daemon displaced the busy remote"; }
 await "laptop runs the agent .* online" || await "laptop runs the agent .* online" || { cat $R/daemon.log; fail "the daemon did not take the conversation back"; }
+for _ in $(seq 60); do grep -q "Took the conversation" $R/daemon.log && break; sleep 0.5; done # catching up takes a moment after the claim
 grep -q "Took the conversation" $R/daemon.log || { cat $R/daemon.log; fail "daemon did not report taking it back"; }
 wait $PHONE
 grep -q 'phone after return' $R/fake.log || { cat $R/follow.out; fail "phone prompt after the move did not run"; }
