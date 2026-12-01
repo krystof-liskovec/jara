@@ -3,6 +3,24 @@
 Verified on 2026-10-30 with Docker Engine 29.9.2, Linux amd64, Go 1.27.3,
 OpenSSH, tmux 3.3a in the container, and the real Codex CLI 0.166.0.
 
+**2026-12-01:** Jara's conversation interface became the only interface; the
+native Codex/Claude Code terminal mode was removed, together with its suites
+(`real_codex_e2e.py`, `codex_args_e2e.py`, `clipboard_e2e.py`). Sections below
+describing native terminals record what was verified before then. On
+2026-12-01, with Docker Engine 29.10.1 and Codex 0.166.0:
+
+- `scripts/e2e.py` passed with sessions in Jara's interface over a fake Codex
+  app-server: plain SSH launcher and direct workspace, reuse of the running
+  session, detach, a push past an idle session, push/pull, conflicts,
+  deletions, ignore rules, resume, unpublished clone, editors, TCP forwards and
+  multiple remotes.
+- `scripts/toolchains_e2e.py` passed against the actual Compose deployment: Jara
+  sessions started two real Codex app-servers with each project's Node and Go
+  through `mise exec`, an invalid project configuration failed visibly without
+  affecting them, and toolchains survived container recreation.
+- `scripts/menu_e2e.py` passed the launcher over real SSH at 40 and 100
+  columns, live resize, Ctrl-C and terminal restoration.
+
 ## What was exercised
 
 The first transport suite (`scripts/e2e.py`) uses a fake Codex process so file
@@ -83,24 +101,15 @@ and [AppArmor](https://docs.docker.com/engine/security/apparmor/) controls.
 
 ```sh
 docker build -f deploy/Dockerfile --build-arg CODEX_VERSION=0.166.0 \
-  -t jara-agent:real-validation .
-python3 scripts/real_codex_e2e.py
-JARA_TEST_IMAGE=jara-agent:real-validation python3 scripts/e2e.py
+  -t jara-agent:validation .
+python3 scripts/e2e.py
+JARA_TEST_IMAGE=jara-agent:validation python3 scripts/menu_e2e.py
+docker tag jara-agent:validation jara-agent:toolchains-validation
+python3 scripts/toolchains_e2e.py
+bash scripts/runner_e2e.sh
 go test -race ./...
 go vet ./...
 ```
-
-To explicitly authorize a separate live test and its model usage:
-
-```sh
-python3 scripts/real_codex_e2e.py --live-auth "$HOME/.codex/auth.json"
-```
-
-The script copies only the specified login cache, never prints it, and removes
-its Compose containers and volumes in cleanup. It creates a fresh fixture
-workspace, never uploads the user's working repository, and never modifies the
-source login cache. Without `--live-auth`, no personal credentials or inference
-are used.
 
 ## Still outside this verification
 

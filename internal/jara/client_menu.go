@@ -40,9 +40,7 @@ func clientMenuItems(c Config) []menuItem {
 	}
 	items := []menuItem{
 		{Title: "Open this workspace", Detail: "Continue in " + where, Kind: "workspace", Action: "open"},
-		{Title: "New Codex conversation", Detail: "Codex", Kind: "new", Action: "new"},
-		{Title: "New Claude Code conversation", Detail: "Claude Code", Kind: "new", Action: "new-claude"},
-		{Title: "Hand off this workspace", Detail: "Continue the work with the other agent", Kind: "new", Action: "handoff"},
+		{Title: "New conversation", Detail: "Default provider; /model switches", Kind: "new", Action: "new"},
 	}
 	if len(c.Remotes) == 0 {
 		items = append(items, menuItem{Title: "Add a remote", Detail: "Device handoffs, phone access and hosted workspaces", Kind: "remote", Action: "setup"})
@@ -50,7 +48,7 @@ func clientMenuItems(c Config) []menuItem {
 		remote := defaultRemoteLabel(c)
 		items = append(items,
 			menuItem{Title: "Choose checkout for this folder", Detail: "Link this folder to an existing remote checkout · " + remote, Kind: "workspace", Action: "choose-workspace"},
-			menuItem{Title: "Projects", Detail: "Conversations and live terminals", Kind: "running", Action: "browse"},
+			menuItem{Title: "Projects", Detail: "Conversations on the remote", Kind: "running", Action: "browse"},
 			menuItem{Title: "Browse repositories", Detail: "Search GitLab and Gitea repositories available to your tokens", Kind: "project", Action: "browse-repositories"},
 			menuItem{Title: "Clean stale Docker containers", Detail: "Remove exited containers stopped for at least 24h", Kind: "tools", Action: "docker-cleanup"},
 			menuItem{Title: "Connections", Detail: fmt.Sprintf("%d configured", len(c.Remotes)), Kind: "remote", Action: "remote"},
@@ -86,11 +84,7 @@ func runClientMenuAction(c Config, action string) error {
 	case "docker-cleanup":
 		return dockerCleanupMenu(c)
 	case "new":
-		return Run([]string{"new", "--agent", protocol.AgentCodex})
-	case "new-claude":
-		return Run([]string{"new", "--agent", protocol.AgentClaude})
-	case "handoff":
-		return Run([]string{"handoff"})
+		return Run([]string{"new"})
 	case "setup":
 		return guidedSetup(c)
 	case "remote":

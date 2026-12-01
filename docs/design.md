@@ -24,14 +24,13 @@ through a menu. This permits VS Code Remote SSH and other editors to operate.
 
 ## Launch and session behavior
 
-- Known workspace: attach to one running session, select if several exist, or
-  start Codex if none exists.
-- `resume`: attach if running; otherwise run plain `codex resume`, without
-  `--last`. Codex owns saved-conversation selection.
-- The browser opens on projects ordered by saved conversation activity. Each
-  project opens a conversation list with agent labels, prompts and live counts.
-  Terminal management is a separate action. A native Codex picker remains as a
-  fallback if the local history API is unavailable.
+- Jara's conversation interface is the only interface; Codex and Claude Code
+  are providers behind it, never opened in their own terminal UIs.
+- Known workspace: reconnect to its running session, or start one on its saved
+  conversation.
+- `resume`: choose a saved conversation in Jara's interface.
+- The launcher opens on projects ordered by conversation activity, showing where
+  each runs. Each project lists its conversations with provider labels.
 - New repository: offer initial clone. `--clone` skips that prompt. Before
   starting a session, offer to push unsynced local file changes if present.
 - `--copy`: initially copy the selected source directory. Subsequent use opens
@@ -42,20 +41,18 @@ through a menu. This permits VS Code Remote SSH and other editors to operate.
   the repository root. Explicit copy selects the current/source directory.
 - Opening never silently replaces files or changes the remote branch. Report
   local/remote branch differences.
-- A second client shares the running terminal, with a notice. Explicit takeover
-  detaches other clients.
+- Several windows share a running session and follow its conversation between
+  machines.
 - Creating an additional session is explicit. Sharing files produces a notice;
   a worktree option provides a separate Git worktree and branch. Copied folders
   need a separate copy for file isolation.
 
-tmux is the terminal supervisor. Before creating a managed session, Jara queries
-the connected terminal for its background color and passes that value into tmux
-and a small PTY relay. The relay answers Codex's color queries and forwards
-keyboard input, output and resize events. Detach and network loss leave processes
-running. Container stop/replacement and host reboot do not preserve processes;
-durable workspaces, Codex history and Jara metadata remain available afterwards.
-Attached clients, running terminals and saved conversations are separate concepts.
-Do not claim reliable agent-busy status solely from a running terminal.
+A persistent session per workspace supervises the agent server. Detach and
+network loss leave it running. Container stop/replacement and host reboot do
+not preserve processes; durable workspaces, conversation history and Jara
+metadata remain available afterwards. Attached windows, running sessions and
+saved conversations are separate concepts; busy status comes from the session's
+own turn state. tmux remains only for delegated agent tasks.
 
 ## Repository and transfer behavior
 
@@ -125,7 +122,7 @@ Listeners default to loopback on their receiving side. The SSH server enforces
 loopback for reverse listeners unless the host owner sets
 `JARA_GATEWAY_PORTS=clientspecified`; public reverse binds then also require an
 explicit bind address. Tunnels last only while the local forwarding connection
-exists, independently of persistent agent terminals.
+exists, independently of persistent sessions.
 
 ## Conversation migration
 
@@ -156,7 +153,7 @@ The README documents operational commands and transfer limits. Further work is
 required for native migration and comprehensive editor plugin dependency checks.
 Windows and macOS need native end-to-end validation. Provider token setup requires validation
 against real instances; automated testing must not use personal tokens or API
-calls. Minimal Linux container testing uses a fake Codex process so terminal and
+calls. Minimal Linux container testing uses a fake Codex app-server so session and
 transport behavior can be verified independently from inference/authentication.
 
 ## Primary references

@@ -73,10 +73,10 @@ func TestHopPinsHostKeysAndUsesOnlyTheForwardedAgent(t *testing.T) {
 }
 
 func TestNewConversationRowsComeFirstOnlyForReadyProjects(t *testing.T) {
-	t.Setenv("PATH", t.TempDir()) // no claude: Codex only
 	ready := conversationProject{Workspace: Workspace{ID: "w", Ready: true}, Threads: []Conversation{{ID: "c"}}}
 	rows := newConversationRows(ready)
-	if len(rows) != 1 || rows[0].Kind != "new" || rows[0].Workspace != "w" || rows[0].Agent != "codex" {
+	// One row whatever is installed: the provider is the default, /model switches.
+	if len(rows) != 1 || rows[0].Kind != "new" || rows[0].Workspace != "w" || rows[0].Agent != "" || rows[0].Title != "New conversation" {
 		t.Fatalf("rows: %+v", rows)
 	}
 	if rows := newConversationRows(conversationProject{Workspace: Workspace{ID: "w"}}); len(rows) != 0 {

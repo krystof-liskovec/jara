@@ -67,7 +67,7 @@ func saveRunnerReclaim(q Request) error {
 		return err
 	}
 	q.Conversation, q.New, q.Resume, q.ResumeLatest = "", false, false, false
-	q.Prompt, q.BackgroundPromptID, q.Continue, q.Epoch = "", "", "", 0
+	q.Prompt, q.Continue, q.Epoch = "", "", 0
 	entry := daemonResume{Executable: executable, Request: q, Env: os.Environ(), At: time.Now().Unix()}
 	return fsutil.WriteJSON(runnerReclaimPath(q.ID), entry)
 }

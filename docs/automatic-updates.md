@@ -21,7 +21,8 @@ select prereleases or downgrade an environment.
 
 Before changing the running environment it:
 
-1. Checks for tmux sessions, open SSH connections and workspace operations.
+1. Checks for busy Jara sessions, delegated agent tasks, open SSH connections
+   and workspace operations.
 2. Builds a separate candidate image from the host's deployment source and tool selections.
 3. Tests the exact Codex version and real sandbox execution in an isolated
    container with no network, credentials or live data mounts. The sandbox must
@@ -31,10 +32,8 @@ Before changing the running environment it:
 5. Recreates the agent, waits for Docker health and runs Jara diagnostics.
 6. Records the exact successfully installed version in the deployment env file.
 
-An open Codex terminal counts as active even when detached or waiting for input.
-Updates therefore wait until users exit their terminals, rather than interrupt
-them. Raw SSH/editor connections also cause deferral when detected. This is not
-a policy that tries to infer whether a model is currently thinking.
+A running delegated task counts as active even when detached or waiting for
+input. Raw SSH/editor connections also cause deferral when detected.
 
 A persistent Jara chat session with no running turn, pending scheduled prompt or
 crunch task does not defer updates, provided every attached client reconnects by

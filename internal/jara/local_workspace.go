@@ -7,13 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
-	"time"
-
-	"krystof.liskovec/jara/internal/fsutil"
-	"krystof.liskovec/jara/internal/protocol"
 )
 
 // A folder is a local workspace: Jara runs its agent here without any remote.
@@ -101,94 +95,4 @@ func hasUnsentThreads(id, root string) bool {
 		}
 	}
 	return false
-}
-
-// localAgentCommand rewrites a container command line to the CLI on this
-// device's PATH.
-func localAgentCommand(command []string) ([]string, error) {
-	if len(command) == 0 {
-		return nil, fmt.Errorf("no agent command")
-	}
-	binary, err := exec.LookPath(filepath.Base(command[0]))
-	if err != nil {
-		return nil, fmt.Errorf("%s is not installed on this device: %w", filepath.Base(command[0]), err)
-	}
-	return append([]string{binary}, command[1:]...), nil
-}
-
-// runLocalNative runs the native Codex or Claude Code terminal here, as if
-// the user had started the CLI in this folder.
-func runLocalNative(q Request, cwd string) error {
-	args := q.CodexArgs
-	if q.Runtime != protocol.AgentClaude {
-		var err error
-		if args, err = configuredCodexArgs(q.CodexArgs); err != nil {
-			return err
-		}
-	}
-	if q.Handoff {
-		q.Prompt = handoffPrompt(cwd, otherAgent(q.Runtime), q.Runtime, q.Prompt)
-	}
-	command, err := agentTerminalCommand(q, args)
-	if err != nil {
-		return err
-	}
-	if command, err = localAgentCommand(command); err != nil {
-		return err
-	}
-	cmd := exec.Command(command[0], command[1:]...)
-	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = cwd, os.Stdin, os.Stdout, os.Stderr
-	return cmd.Run()
-}
-
-func otherAgent(runtime string) string {
-	if runtime == protocol.AgentClaude {
-		return protocol.AgentCodex
-	}
-	return protocol.AgentClaude
-}
-
-// startLocalBackground is `jara run` without a remote: the prompt runs
-// non-interactively in a detached process that logs its output.
-func startLocalBackground(q Request, cwd string) error {
-	dir := filepath.Join(fsutil.DataRoot(), "runs")
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	logPath := filepath.Join(dir, time.Now().Format("20060102-150405.000")+".log")
-	q.Root = cwd
-	if _, err := startDetachedJara("_local-run", q, logPath); err != nil {
-		return err
-	}
-	fmt.Printf("Running in the background; output: %s\n", logPath)
-	return nil
-}
-
-// runLocalBackground is `jara _local-run REQUEST`, started by
-// startLocalBackground.
-func runLocalBackground(q Request) error {
-	if !q.Background || q.Prompt == "" || q.Root == "" {
-		return fmt.Errorf("invalid background run")
-	}
-	var command []string
-	if q.Runtime == protocol.AgentClaude {
-		command = backgroundClaudeCommand(q)
-	} else {
-		args, err := configuredCodexArgs(q.CodexArgs)
-		if err != nil {
-			return err
-		}
-		q.CodexArgs = args
-		command = backgroundCodexCommand(q)
-	}
-	command, err := localAgentCommand(command)
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(command[0], command[1:]...)
-	cmd.Dir, cmd.Stdout, cmd.Stderr = q.Root, os.Stdout, os.Stderr
-	if q.Runtime == protocol.AgentClaude {
-		cmd.Stdin = strings.NewReader(q.Prompt)
-	}
-	return cmd.Run()
 }

@@ -42,7 +42,7 @@ func applyChatFinished(root string, q *Request) {
 		return
 	}
 	_ = os.Remove(path)
-	if q.Conversation == "" && !q.New && !q.Resume && !q.ResumeLatest && !q.Background && !q.Handoff {
+	if q.Conversation == "" && !q.New && !q.Resume && !q.ResumeLatest {
 		q.New = true
 	}
 }

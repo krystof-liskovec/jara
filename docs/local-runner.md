@@ -21,9 +21,7 @@ conversation on the remote host moves along with it.
 
 Handoffs need a remote host running the same Jara version (`jara deployment
 upgrade --remote NAME`), and a Unix client (Linux or macOS) with `codex` on
-`PATH`. `claude` is used when installed. Only the Jara interface takes part;
-native Codex and Claude Code terminals (`--interface codex`) of an attached
-folder keep running on the remote host.
+`PATH`. `claude` is used when installed.
 
 ## Commands
 

@@ -30,20 +30,20 @@ Typing searches titles and details; long lists scroll with the selection.
 │▌ ● jara           desktop │ ● runs on desktop · working            │
 │  ◐ anytoggl          host │ main · krystof.liskovec@gitea          │
 │  ◆ website                │                                        │
-│                           │  + New Codex conversation              │
-│ MORE                      │    Asks where to run it                │
+│                           │  + New conversation                    │
+│ MORE                      │    Default provider · asks where to run│
 │  ⇄ Devices                │  ○ Fix sync lockout     desktop        │
-│  ↻ All Codex conversations│    Codex · working · recent            │
-│  ✦ Diagnostics            │  ○ Idle file watcher                   │
+│  ✦ Diagnostics            │    Codex · working · recent            │
+│                           │  ○ Idle file watcher                   │
 ╰─ ↑↓ move  ⏎ open  n new  type search  r refresh  esc quit ─────────╯
 ```
 
 The sidebar lists projects, each with where its agent runs now: a device
 (`desktop`, green, orange while a turn runs; `⏾` when it went offline), this
-host (`host`, blue), or nothing. Below them are Devices, Other hosts, Codex's
-own history picker, Terminals and Diagnostics. The right pane shows the
-selected project: where it runs, its branch and origin, a new-conversation row
-per installed agent, and its conversations, newest first. Conversations a
+host (`host`, blue), or nothing. Below them are Devices, Other hosts and
+Diagnostics. The right pane shows the selected project: where it runs, its
+branch and origin, a *New conversation* row (on the default provider; `/model`
+switches inside it), and its conversations, newest first. Conversations a
 device checkpointed here are listed too, even when this host never ran them;
 the one a machine has open carries that machine's name.
 
@@ -112,19 +112,12 @@ commits. Later file changes are tracked by the usual sync baseline, and later
 commits transfer as commits when the destination can fast-forward.
 
 Opening a project shows conversation names, falling back to the prompt preview.
-The secondary line contains the agent, age and any matched live terminal count.
-A reported active Codex status appears as `working`. Selecting a conversation
-with one live terminal reattaches immediately; multiple live terminals open a
-chooser. Otherwise Jara resumes that specific saved conversation.
+The secondary line contains the provider, age and whether it is `working`.
+Choosing a conversation opens it in Jara's interface, wherever it runs now.
 
-Registered workspaces resume in managed tmux terminals. Conversations outside
-registered workspaces resume directly in the SSH terminal using their saved
-working directory. These direct processes do not have tmux's disconnect survival.
-
-`New conversation` starts Codex in a registered workspace. `Project terminals`
-shows its terminal processes, while the root `Terminals` action includes all
-terminals on Jara's socket. Terminal records are not conversation history.
-`All Codex conversations` provides Codex's native picker as a fallback.
+Registered workspaces open in a persistent session that outlives the SSH
+connection. Conversations outside registered workspaces open directly in the
+SSH terminal using their saved working directory, without that persistence.
 
 ## Vim editing in conversations
 
@@ -140,24 +133,14 @@ Use `i` or `a` to insert before or after the cursor, `I` to insert at the
 first nonblank character, or `A` to append at the end. Switch to Insert mode to type slash
 commands. **Enter** still sends the draft and **Ctrl+C** interrupts the agent.
 
-## History and terminal identity
+## History
 
 Jara reads conversation summaries through Codex's documented app-server
-`initialize`, `initialized` and paginated `thread/list` protocol. It does not parse
-rollout JSONL or depend on SQLite table names. Loading has a deadline, and the
-native picker remains available if history loading fails.
-
-Conversation providers own listing and resume commands. Summaries carry an agent
-label independently of tmux metadata, allowing future CLIs to share project lists.
-Codex is the only provider currently implemented.
-
-Conversations resumed by this browser record their ID in the managed terminal.
-Older terminals can be linked through explicit resume command arguments or a
-child process's `CODEX_THREAD_ID`. Ambiguous IDs and shared working directories
-are never treated as proof of identity. Unmatched terminals remain accessible
-through terminal management. A live count describes matched terminal processes;
-it does not imply the model is currently generating a response. The `working`
-label is displayed only when Codex reports an active thread.
+`initialize`, `initialized` and paginated `thread/list` protocol, plus its own
+record of conversations that ran on Claude Code or moved between providers. It
+does not parse rollout JSONL or depend on SQLite table names. Loading has a
+deadline; a failure shows **History unavailable** rather than an empty list.
+The `working` label is displayed only when a provider reports an active turn.
 
 Sources: [Codex app-server](https://learn.chatgpt.com/docs/app-server),
 [Codex commands](https://learn.chatgpt.com/docs/developer-commands).
@@ -178,5 +161,4 @@ project's rows, Left or Escape moves back, `n` starts a new conversation and
 
 Ctrl-C (or Ctrl-D) closes the entire Jara interface, including through nested
 menus and an SSH client menu. It never means Back. Jara restores terminal state
-and exits with status 130. Inside an attached agent terminal, that agent
-handles its own keys.
+and exits with status 130.

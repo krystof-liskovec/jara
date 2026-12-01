@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	"krystof.liskovec/jara/internal/agentrouter"
 )
 
 // Conversation is independent of terminal transport and can support more agents.
@@ -25,32 +23,13 @@ type Conversation struct {
 
 type conversationProvider interface {
 	Name() string
-	ResumeCommand(string, string, []string) []string
 	List(context.Context) ([]Conversation, error)
 }
 type codexConversations struct{ binary string }
 
 func (codexConversations) Name() string { return "Codex" }
-func (codexConversations) ResumeCommand(id, cwd string, args []string) []string {
-	command := []string{"/usr/local/bin/codex", "resume", id, "--include-non-interactive"}
-	if cwd != "" {
-		command = append(command, "-C", cwd)
-	}
-	return append(command, args...)
-}
 func conversationProviders() []conversationProvider {
 	return []conversationProvider{codexConversations{}, routedConversations{}}
-}
-func resumeConversationCommand(agent, id, cwd string, args []string) ([]string, error) {
-	if thread := agentrouter.LoadThread(id); thread != nil {
-		return thread.ResumeCommand(), nil
-	}
-	for _, p := range conversationProviders() {
-		if p.Name() == agent || agent == "" {
-			return p.ResumeCommand(id, cwd, args), nil
-		}
-	}
-	return nil, fmt.Errorf("agent %q is unavailable", agent)
 }
 
 // Use Codex's documented metadata API rather than parsing private rollout files.

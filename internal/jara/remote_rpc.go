@@ -6,12 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"krystof.liskovec/jara/internal/agentrouter"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 	"time"
+
+	"krystof.liskovec/jara/internal/agentrouter"
 
 	"krystof.liskovec/jara/internal/fsutil"
 )
@@ -34,8 +35,6 @@ func remoteRPC(q Request) error {
 		return usageRPC(os.Stdout)
 	case "mcp-set":
 		return mcpRPC("set", os.Stdin)
-	case "image-upload":
-		return receiveClipboardImage(os.Stdin, os.Stdout)
 	case "editor-snapshot", "editor-apply":
 		gate, err := lockLifecycle()
 		if err != nil {

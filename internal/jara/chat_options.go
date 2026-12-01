@@ -9,34 +9,12 @@ import (
 	"krystof.liskovec/jara/internal/agentrouter"
 )
 
-func validateChatInterface(value string) error {
-	if value != "" && value != "codex" && value != "jara" {
-		return fmt.Errorf("--interface must be codex or jara")
-	}
-	return nil
-}
-
-// defaultChatInterface selects Jara's conversation UI for interactive
-// conversations; other actions keep the Codex terminal they require.
-func defaultChatInterface(action string) string {
-	switch action {
-	case "open", "new", "resume", "sessions":
-		return "jara"
-	default:
-		return "codex"
-	}
-}
-
 func chatServerArgs(args []string) ([]string, error) {
 	provider, err := resolveChatRuntime(defaultChatRuntime)
 	if err != nil {
 		return nil, err
 	}
 	return provider.serverArgs(provider, args)
-}
-func chatTerminalCommand(q Request, args []string) []string {
-	q.CodexArgs = args
-	return []string{"/usr/local/bin/jara", "_chat", token(q)}
 }
 func chatResumeID(q Request, cwd string) (string, error) {
 	if q.Conversation != "" {
@@ -64,7 +42,7 @@ func chatResumeID(q Request, cwd string) (string, error) {
 		}
 	}
 	if len(items) == 0 {
-		return "", fmt.Errorf("no saved conversations in %s; use jara new --interface jara", cwd)
+		return "", fmt.Errorf("no saved conversations in %s; use jara new", cwd)
 	}
 	if q.ResumeLatest {
 		return items[0].Action, nil

@@ -73,14 +73,14 @@ type projectPlace struct {
 
 // projectPlaces lists where a new conversation in p may run: the device
 // running it first, then this host, then other linked devices that have the
-// folder. The Jara interface is needed to run on a device.
-func projectPlaces(p conversationProject, r projectRunner, devices []deviceInfo, jaraUI bool) ([]projectPlace, []tui.Item) {
+// folder.
+func projectPlaces(p conversationProject, r projectRunner, devices []deviceInfo) ([]projectPlace, []tui.Item) {
 	host, _ := os.Hostname()
 	hostItem := tui.Item{Icon: "◐", Title: "This host" + hostSuffix(host), Detail: "Runs here; it moves back to a device that took it over", Tone: tui.ToneRemote}
 	if r.device != "" && r.online {
 		hostItem.Detail = r.device + " hands the workspace over first, after any running turn"
 	}
-	if !jaraUI || p.Workspace.ID == "" {
+	if p.Workspace.ID == "" {
 		return []projectPlace{{place: runnerHub}}, []tui.Item{hostItem}
 	}
 	var places []projectPlace
@@ -123,26 +123,17 @@ type projectLauncherEntry struct {
 	places  []projectPlace
 }
 
-func buildProjectLauncher(data projectBrowserData, jaraUI bool) (tui.Launcher, []projectLauncherEntry) {
+func buildProjectLauncher(data projectBrowserData) (tui.Launcher, []projectLauncherEntry) {
 	host, _ := os.Hostname()
-	var devices []deviceInfo
-	if jaraUI {
-		devices = hubDevices()
-	}
+	devices := hubDevices()
 	launcher := tui.Launcher{Host: host}
 	var entries []projectLauncherEntry
 	for _, p := range data.Projects {
 		p.Threads = mergeDeviceConversations(p)
 		runner := readProjectRunner(p.Workspace.ID)
 		badge, tone, status := runner.describe()
-		places, placeItems := projectPlaces(p, runner, devices, jaraUI)
-		rows := append(newConversationRows(p), projectConversationRows(p, data.Terminals, runner)...)
-		if len(p.Terminals) > 0 {
-			rows = append(rows, menuItem{Title: "Project terminals", Detail: fmt.Sprintf("%d terminals", len(p.Terminals)), Kind: "terminals"})
-		}
-		if p.HistoryError != nil {
-			rows = append(rows, menuItem{Title: "Open Codex history", Detail: "History unavailable: " + p.HistoryError.Error(), Kind: "history"})
-		}
+		places, placeItems := projectPlaces(p, runner, devices)
+		rows := append(newConversationRows(p), projectConversationRows(p, runner)...)
 		project := tui.Project{Item: tui.Item{Icon: "◆", Title: projectName(p), Detail: projectDetail(p), Badge: badge, Tone: tone},
 			Status: status, StatusTone: tone, Places: placeItems, NewRow: -1}
 		for i, row := range rows {
@@ -153,9 +144,9 @@ func buildProjectLauncher(data projectBrowserData, jaraUI bool) (tui.Launcher, [
 				}
 				item.AskPlace = true
 				if len(places) > 1 {
-					item.Detail = "Asks where to run it"
+					item.Detail += " · asks where to run it"
 				} else if r := runner; r.device != "" && r.online {
-					item.Detail = "Runs on " + r.device
+					item.Detail += " · runs on " + r.device
 				}
 			}
 			if row.Kind == "conversation" && row.Action != "" && row.Action == runner.thread {
@@ -190,8 +181,8 @@ func mergeDeviceConversations(p conversationProject) []Conversation {
 }
 
 // projectConversationRows lists p's conversations, newest first, with the
-// agent, age, live terminals and whether one is working.
-func projectConversationRows(p conversationProject, terminals []Session, runner projectRunner) []menuItem {
+// provider, age and whether one is working.
+func projectConversationRows(p conversationProject, runner projectRunner) []menuItem {
 	var rows []menuItem
 	for _, c := range p.Threads {
 		title := strings.TrimSpace(c.Name)
@@ -201,16 +192,7 @@ func projectConversationRows(p conversationProject, terminals []Session, runner 
 		if title == "" {
 			title = "Untitled conversation"
 		}
-		live := 0
-		for _, t := range terminals {
-			if t.Conversation == c.ID && !t.Dead {
-				live++
-			}
-		}
 		detail := c.Agent
-		if live > 0 {
-			detail += fmt.Sprintf(" · %d live", live)
-		}
 		if c.Status.Type == "active" || runner.busy && runner.thread == c.ID {
 			detail += " · working"
 		}
@@ -220,17 +202,16 @@ func projectConversationRows(p conversationProject, terminals []Session, runner 
 	return rows
 }
 
-// browseProjectLauncher runs the launcher until something is chosen. jaraUI
-// offers running new conversations on devices.
-func browseProjectLauncher(jaraUI bool) (menuItem, error) {
+// browseProjectLauncher runs the launcher until something is chosen.
+func browseProjectLauncher() (menuItem, error) {
 	side, row, focusRows, notice := 0, 0, false, ""
 	for {
 		data, err := loadProjectBrowser()
 		if err != nil {
 			return menuItem{}, err
 		}
-		launcher, entries := buildProjectLauncher(data, jaraUI)
-		more := launcherMoreEntries(data)
+		launcher, entries := buildProjectLauncher(data)
+		more := launcherMoreEntries()
 		for _, entry := range more {
 			launcher.More = append(launcher.More, menuTUIItems([]menuItem{entry})[0])
 		}
@@ -249,11 +230,11 @@ func browseProjectLauncher(jaraUI bool) (menuItem, error) {
 		case tui.ChoseRefresh:
 			continue
 		case tui.ChoseMore:
-			chosen, err = openLauncherMore(more[choice.More], data)
+			chosen, err = openLauncherMore(more[choice.More])
 		case tui.ChoseRow:
 			entry := entries[choice.Project]
-			chosen, err = resolveProjectRow(entry.project, data.Terminals, entry.rows[choice.Row])
-			if err == nil && chosen.Kind == "new" && choice.Place < len(entry.places) {
+			chosen = entry.rows[choice.Row]
+			if chosen.Kind == "new" && choice.Place < len(entry.places) {
 				place := entry.places[choice.Place]
 				chosen.Place, chosen.Group = place.place, place.folder
 			}
@@ -270,7 +251,7 @@ func browseProjectLauncher(jaraUI bool) (menuItem, error) {
 }
 
 // launcherMoreEntries are the sidebar's entries below the projects.
-func launcherMoreEntries(data projectBrowserData) []menuItem {
+func launcherMoreEntries() []menuItem {
 	var more []menuItem
 	if devices := onlineDeviceNames(); len(devices) > 0 {
 		more = append(more, menuItem{Title: "Devices", Detail: strings.Join(devices, ", "), Kind: "devices"})
@@ -278,50 +259,17 @@ func launcherMoreEntries(data projectBrowserData) []menuItem {
 	if hosts := otherNetworkHosts(); len(hosts) > 0 {
 		more = append(more, menuItem{Title: "Other hosts", Detail: fmt.Sprintf("%d hosts", len(hosts)), Kind: "hosts"})
 	}
-	detail := "Codex's native picker"
-	if data.HistoryError != nil {
-		detail = "History unavailable"
-	}
-	return append(more, menuItem{Title: "All Codex conversations", Detail: detail, Kind: "history"},
-		menuItem{Title: "Terminals", Detail: fmt.Sprintf("%d terminal records", len(data.Terminals)), Kind: "terminals"},
-		menuItem{Title: "Diagnostics", Detail: "Host health", Kind: "diagnostics"})
+	return append(more, menuItem{Title: "Diagnostics", Detail: "Host health", Kind: "diagnostics"})
 }
 
-func openLauncherMore(entry menuItem, data projectBrowserData) (menuItem, error) {
+func openLauncherMore(entry menuItem) (menuItem, error) {
 	switch entry.Kind {
-	case "history":
-		return entry, nil
 	case "diagnostics":
 		return menuItem{}, showHostDiagnostics()
-	case "terminals":
-		return browseTerminals("Terminals", data.Terminals)
 	case "devices":
 		return browseDevices()
 	case "hosts":
 		return browseNetworkHosts()
 	}
 	return menuItem{}, nil
-}
-
-// resolveProjectRow turns a chosen row into what remoteOpen opens: a live
-// terminal of a conversation is attached rather than resumed again.
-func resolveProjectRow(p conversationProject, terminals []Session, row menuItem) (menuItem, error) {
-	switch row.Kind {
-	case "terminals":
-		return browseTerminals(projectName(p)+" · terminals", p.Terminals)
-	case "conversation":
-		var live []Session
-		for _, t := range terminals {
-			if t.Conversation == row.Action && !t.Dead {
-				live = append(live, t)
-			}
-		}
-		if len(live) == 1 {
-			return sessionItem(p.Workspace, live[0], 1), nil
-		}
-		if len(live) > 0 {
-			return browseTerminals("Live terminals", live)
-		}
-	}
-	return row, nil
 }

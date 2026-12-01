@@ -35,17 +35,6 @@ func TestAgentMetadataAndProcessValidation(t *testing.T) {
 	}
 }
 
-func TestSessionItemShowsLiveAgentState(t *testing.T) {
-	item := sessionItem(Workspace{ID: "w-test"}, Session{AgentState: "waiting"}, 1)
-	if !strings.Contains(item.Detail, "Agent waiting") {
-		t.Fatalf("agent state missing from terminal menu detail: %q", item.Detail)
-	}
-	item = sessionItem(Workspace{ID: "w-test"}, Session{AgentState: "stale"}, 1)
-	if strings.Contains(item.Detail, "Agent") {
-		t.Fatalf("unknown agent state shown in terminal menu detail: %q", item.Detail)
-	}
-}
-
 func TestAgentProcessFixture(t *testing.T) {
 	if os.Getenv("JARA_AGENT_FIXTURE") != "1" {
 		return

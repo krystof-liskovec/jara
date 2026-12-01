@@ -16,7 +16,7 @@ func TestFailedHistoryIsNotDisplayedAsZeroChats(t *testing.T) {
 	workspaces := []Workspace{{ID: "a", Path: "/work/a", Ready: true}}
 	data := projectBrowserState(workspaces, nil, []Session{{Name: "live", Workspace: "a"}}, failure)
 	detail := projectDetail(data.Projects[0])
-	if !strings.Contains(detail, "History unavailable") || strings.Contains(detail, "0 chats") || !strings.Contains(detail, "1 terminals") {
+	if !strings.Contains(detail, "History unavailable") || strings.Contains(detail, "0 chats") {
 		t.Fatalf("misleading history status: %q", detail)
 	}
 	data = projectBrowserState(workspaces, []Conversation{{ID: "c", CWD: "/work/a"}}, nil, failure)

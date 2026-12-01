@@ -13,7 +13,7 @@ import tempfile
 import termios
 import time
 import uuid
-from real_codex_e2e import ROOT, Terminal, run
+from e2e_support import ROOT, Terminal, run
 
 ESC = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
@@ -48,9 +48,6 @@ def main():
             run("docker", "exec", "-u", "agent", container, "mkdir", "-p", "/home/agent/.local/share/jara")
             run("docker", "cp", str(fixture), f"{container}:/home/agent/.local/share/jara/workspaces")
             run("docker", "exec", container, "chown", "-R", "agent:agent", "/home/agent/.local/share/jara")
-            for i in range(2):
-                run("docker", "exec", "-u", "agent", container, "tmux", "-L", "jara", "new-session", "-d", "-s", f"fixture-{i}", "sleep", "3600")
-                run("docker", "exec", "-u", "agent", container, "tmux", "-L", "jara", "set-option", "-t", f"fixture-{i}", "@jara_workspace", f"w-{i:02d}")
             env = dict(os.environ, TERM="xterm-256color")
             wrapper = 'before=$(stty -g); jara connect; after=$(stty -g); test "$before" = "$after" && echo MENU-RESTORED'
 
@@ -89,7 +86,7 @@ def main():
             wait("PROJECTS")
             mark = len(terminal.output)
             resize(100, 24)  # a desktop shows the project beside the list
-            wait("New Codex conversation")
+            wait("New conversation")
             key(b"\x1b")
             wait("MENU-RESTORED")
             terminal.process.wait(timeout=10)
@@ -107,35 +104,6 @@ def main():
             terminal.close(); terminal = None
             print("PASS: Ctrl-C exits the launcher and restores the shell terminal", flush=True)
 
-            mark = 0
-            terminal = Terminal(ssh + ["jara connect --interface codex"], temp, env)
-            resize(40, 18)
-            wait("project-00")
-            key(b"jj")   # down to project-02
-            key(b"n")    # a new terminal there, without Enter
-            deadline = time.monotonic() + 20
-            while time.monotonic() < deadline:
-                terminal.drain()
-                inventory = run("docker", "exec", "-u", "agent", container, "tmux", "-L", "jara", "list-sessions", "-F", "#{session_name}|#{@jara_workspace}")
-                target = next((line.split("|")[0] for line in inventory.splitlines() if line.endswith("|w-02")), None)
-                if target:
-                    screen = run("docker", "exec", "-u", "agent", container, "tmux", "-L", "jara", "capture-pane", "-p", "-t", target)
-                    if "Codex" in screen: break
-                time.sleep(.1)
-            else: raise AssertionError(terminal.output.decode(errors="replace"))
-            assert len(inventory.splitlines()) == 3, inventory
-            terminal.close(abrupt=True); terminal = None
-            terminal = Terminal(ssh + ["jara connect --interface codex w-02"], temp, env)
-            resize(40, 18)
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline:
-                terminal.drain()
-                attached = run("docker", "exec", "-u", "agent", container, "tmux", "-L", "jara", "list-sessions", "-F", "#{@jara_workspace}|#{session_attached}")
-                if "w-02|1" in attached: break
-                time.sleep(.1)
-            assert "w-02|1" in attached, attached
-            terminal.close(); terminal = None
-            print("PASS: n starts actual Codex in the chosen project on a 40-column SSH terminal; disconnect and reattach preserve it", flush=True)
         finally:
             if terminal: terminal.close(abrupt=True)
             run("docker", "rm", "-fv", project)

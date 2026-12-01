@@ -49,7 +49,7 @@ func saveDaemonResume(q Request, state chatDaemonState) error {
 		return err
 	}
 	q.Conversation, q.New, q.Resume, q.ResumeLatest = state.Conversation, false, false, false
-	q.Prompt, q.BackgroundPromptID, q.Headless, q.Continue = "", "", true, ""
+	q.Prompt, q.Headless, q.Continue = "", true, ""
 	if state.ActiveTurn {
 		q.Continue = localContinueNote
 	}

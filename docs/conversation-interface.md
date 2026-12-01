@@ -1,7 +1,8 @@
-# Jara conversation interface preview
+# Jara conversation interface
 
 `jara`, `jara new`, `jara resume`, `jara sessions`, and `jara connect` open
-conversations in Jara's text interface by default:
+conversations in Jara's interface, the only one Jara has; Codex and Claude
+Code are its [providers](agent-providers.md):
 
 ```sh
 jara new
@@ -13,20 +14,11 @@ For plain SSH, use `jara connect --new WORKSPACE_ID`.
 The client and remote host must both include this feature. Upgrade the host
 with `jara deployment upgrade --remote NAME` after installing a newer client.
 
-Jara runs Codex app-server over stdio inside its existing managed tmux session.
-Disconnecting SSH leaves that process running. Reattach through `jara` or the
-project browser. An existing terminal retains the interface it started with;
-use `jara new` to open a Jara conversation alongside a Codex terminal.
-`--interface codex` selects the native Codex terminal interface.
-To switch an idle persistent Jara conversation to Codex, connect with
-`jara connect --interface codex WORKSPACE_ID`; Jara hands off the saved thread
-to a Codex terminal. A running turn, another attached client, or scheduled work
-keeps the persistent session in place so its work can finish safely.
-Jara starts Codex terminals with `--no-daemon` when Codex supports it. Without
-it, Codex 0.167 and later keep a terminal's conversation in a shared background
-server after the terminal exits, so Jara cannot resume it. If Jara reports that
-a conversation "already has an active writer", close its Codex terminal, or run
-`codex app-server daemon stop` on the host when no terminal is open.
+Jara runs Codex app-server over stdio in a persistent session per workspace.
+Disconnecting SSH leaves it running; reconnect through `jara` or the launcher.
+If Jara reports that a conversation "already has an active writer", another
+Codex process still has it open: close it, or run `codex app-server daemon
+stop` on the host.
 
 When the local CLI opens an associated workspace in the Jara interface, the
 Jara conversation UI runs on the client and connects over SSH to Codex
@@ -53,9 +45,9 @@ session. It shows that it is reconnecting, queues prompts typed meanwhile and
 resumes the conversation. For this reason, automatic updates are not deferred by
 idle sessions whose attached clients are all local CLIs. If the session was
 stopped on purpose, such as with `/stop` from another client, the CLI exits
-instead. Clients in direct SSH sessions and worktree sessions do not reconnect. Direct SSH connections use the remote `jara connect`
-CLI and keep new workspace sessions in the same persistent service. Existing
-managed tmux sessions keep their current attach behavior.
+instead. Worktree sessions do not reconnect. `jara connect` on the host
+reconnects the same way and follows the conversation between the host and the
+devices running it.
 
 Sign in using `jara auth codex`. Codex continues to own the agent runtime,
 credentials, sandbox, tools, configuration, and saved conversations. This preview
@@ -115,12 +107,11 @@ model Claude Code reports once it starts.
 on this host; `/default ID` or `/default N` sets it directly. The default model
 also picks the provider: with a Claude default, new conversations start on
 Claude Code even when the configured agent is Codex. Only an explicit choice
-(`--agent`, or "New … conversation" in the project browser) overrides it, and
+(`--agent`) overrides it, and
 only for the conversation the session opens with; `/new` afterwards follows the
 default model. Jara
 also saves the model in the agent's own configuration (`model` in Codex's
-`config.toml`, or in Claude Code's `settings.json`), so that agent's terminals
-on the host use it too.
+`config.toml`, or in Claude Code's `settings.json`).
 
 `/fallback` picks a model, typically from the other provider, that takes over
 when the current one reaches its usage limit. `/crunch` and `/goalcrunch`
@@ -155,17 +146,9 @@ cancellation are described in [conversation controls](conversation-controls.md).
 
 ## Agent activity and detached sessions
 
-Jara's conversation interface publishes `starting`, `running`, `waiting` (for
-approval or an answer), and `idle` activity to its managed terminal. Terminal listings show
-this separately from the number of connected viewers. Native Codex terminals
-without this integration retain an unknown agent state.
-
-Detached-session expiration preserves a known active Jara agent, including one
-waiting for approval. Activity metadata is trusted only while the recorded
-Jara conversation process is alive beneath a pane in the same tmux session.
-Stale metadata cannot keep a dead agent alive indefinitely. Idle conversations
-remain subject to the configured expiration policy; use
-`JARA_SESSION_IDLE_TIMEOUT=0` to disable expiration entirely.
+Each session reports whether a turn is running, waiting (for approval or an
+answer), or idle; the launcher, `jara ps` and maintenance use it. A detached,
+idle session gives way to updates and file syncs, as described above.
 
 Approval requests show the request details and available file-change data.
 In the full-screen view, Enter or `y` in an empty input box allows the oldest
@@ -198,10 +181,8 @@ This also applies to host defaults configured through `jara config codex-args`.
 ## Preview limitations
 
 The plain fallback uses a line-oriented composer. The interactive view styles
-common Markdown headings, lists, and fenced code blocks; it does not implement
-HTML, image attachments, or secret question entry. Use the Codex interface
-for those workflows. Native Codex history remains the fallback from the project
-browser's **All Codex conversations** action. Conversations outside managed
+common Markdown headings, lists, and fenced code blocks; it does not render
+HTML or offer secret question entry. Conversations outside registered
 workspaces run directly and do not survive an SSH disconnect.
 
 The app-server protocol is experimental. Keep Codex pinned when relying on this
@@ -215,9 +196,7 @@ during initialization. Question tests cover explicit multi-question replies,
 queued request IDs, cancellation, secret rejection, and Unicode wrapping at
 40 columns. History tests cover folder filtering, bounded search, incomplete
 results, and numbered choices. A subprocess regression verifies continued use
-after a rejected resume. An isolated real tmux server verifies live-agent
-retention, stale metadata expiration, legacy session expiration, and cleanup
-refusing to proceed when process inspection fails.
+after a rejected resume.
 
 A 40×20 PTY subprocess test exercises canonical terminal input, a burst-pasted
 multiline draft, streamed replies, numbered questions, explicit approvals,
@@ -293,8 +272,8 @@ speaks the app-server protocol to the UI:
 - Claude Code conversations are served by driving `claude` in stream-json
   mode.
 
-Start a conversation on Claude Code with `jara new --interface jara --agent
-claude`, or switch at any time:
+Start a conversation on Claude Code with `jara new --agent claude`, or switch
+at any time:
 
 - `/model` (F2) lists Codex models followed by Claude Code entries
   (`claude/default`, `claude/opus`, `claude/sonnet`, `claude/haiku`,
@@ -344,15 +323,13 @@ For Claude Code turns:
 
   Time and tokens are tracked as for Codex goals. A message you send while an
   automatic turn runs is queued and goes before the next continuation.
-- Arguments after `--` with `--interface jara --agent claude` are passed to
+- Arguments after `--` with `--agent claude` are passed to
   every Claude Code process the conversation starts, after the
   `jara config claude-args` defaults.
 
 Conversations that involved Claude Code are kept under
 `~/.local/share/jara/agent-threads/`. They appear in `/resume` and in the
-project browser, labeled with their current agent (*(switched)* marks mixed
-ones), and each conversation is listed once. A resumed conversation continues
-on the agent that ran its last segment, and its history labels every reply
-with the agent that wrote it. From the browser, the native interface reopens
-the latest segment with `claude --resume` or `codex resume` in the
-conversation's directory.
+launcher, labeled with their current agent (*(switched)* marks mixed ones), and
+each conversation is listed once. A resumed conversation continues on the agent
+that ran its last segment, and its history labels every reply with the agent
+that wrote it.

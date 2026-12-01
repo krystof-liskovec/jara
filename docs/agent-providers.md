@@ -1,14 +1,21 @@
-# Agent runtimes
+# Providers
 
-Jara launches one of two agent CLIs inside its managed tmux sessions:
+Jara is the interface; Codex and Claude Code are the providers behind it. Every
+conversation opens in Jara's [conversation interface](conversation-interface.md),
+and `/model` (F2) switches the provider mid-conversation. Jara never opens an
+agent's own terminal UI.
 
-| Runtime | Select with | Terminal UI | `--interface jara` | Authentication |
-| --- | --- | --- | --- | --- |
-| Codex (default) | `--agent codex` | Codex TUI | yes | `jara auth codex` (device login) |
-| Claude Code | `--agent claude` | Claude Code TUI | yes | `jara auth claude` (token) |
+| Provider | Start new conversations on it | Authentication |
+| --- | --- | --- |
+| Codex (default) | `--agent codex` | `jara auth codex` (device login) |
+| Claude Code | `--agent claude` | `jara auth claude` (token) |
 
-`--agent` works with `open`, `new`, `resume`, `run`, `handoff`, and the
-server-side `jara connect`. Without it, Jara uses the first default it finds:
+Jara reaches both through Codex's app-server, so the Codex CLI must be
+installed wherever conversations run, including for Claude Code.
+
+`--agent` picks the provider a new conversation starts on, for `open`, `new`,
+`resume`, and the server-side `jara connect`. Without it, Jara uses the first
+default it finds:
 
 1. the current folder's: `jara config set agent claude --workspace`;
 2. the remote's: `jara config set agent claude --remote work`;
@@ -17,16 +24,15 @@ server-side `jara connect`. Without it, Jara uses the first default it finds:
 
 `default` in place of an agent name removes a folder or remote override. On
 plain SSH, `JARA_AGENT=claude jara connect` sets the default for that shell.
-The client menu and the project browser offer *New Codex conversation* and
-*New Claude Code conversation*; the browser lists only agents installed on
-the host. Session lists show each session's agent.
+The client menu and the launcher offer one *New conversation*, on the default
+provider. Conversation lists show each conversation's provider.
 
 Each agent has its own default arguments: `JARA_CODEX_ARGS` /
 `jara config codex-args` for Codex and `JARA_CLAUDE_ARGS` /
 `jara config claude-args` for Claude Code. Arguments after `--` apply to
 whichever agent starts.
 
-Switch agents on a workspace with `jara handoff`, and let agents call each
+Switch providers inside a conversation with `/model`, and let them call each
 other through [agent delegation](agent-delegation.md).
 
 ## Shared MCP servers
@@ -143,17 +149,11 @@ answers live. Claude Code only reports usage while it runs a turn, so each
 host shows its newest report with its age.
 
 ```sh
-jara --agent claude                       # open or create a Claude Code session
+jara --agent claude                       # new conversations start on Claude Code
 jara new --agent claude -- --model opus   # pass arguments after -- to Claude Code
-jara resume --agent claude                # claude --resume (picker)
-jara resume --agent claude --latest       # claude --continue
-jara run --agent claude 'fix the tests'   # claude --print in a background session
 ```
 
-Both runtimes share workspaces, worktrees, session limits, idle expiration,
-terminal colors, and `jara sessions`. Session labels name Claude Code sessions
-so they are distinguishable in menus. Like native Codex terminals, Claude Code
-terminals have no reliable busy signal, so idle expiration treats them the same.
+Both providers share workspaces, worktrees, sessions and `jara sessions`.
 
 ## Claude Code authentication
 
@@ -206,10 +206,9 @@ pinned by the deployment. To change the version, update the pin and rebuild.
 In the Jara conversation UI, both agents share one window and `/model` (F2)
 lists Codex and Claude models together; see
 [switching agents in the conversation UI](conversation-interface.md#codex-and-claude-in-one-conversation).
-Each agent receives only its own default arguments; with `--interface jara`
-arguments after `--` go to Claude Code when it is the selected agent. The
-project browser and `/resume` list Codex, Claude Code, and switched
-conversations. Clients pick Claude Code through `--agent`, so update hosts
+Each agent receives only its own default arguments; arguments after `--` go
+to Claude Code when it is the selected provider. The launcher and `/resume`
+list Codex, Claude Code, and switched conversations. Clients pick Claude Code through `--agent`, so update hosts
 running older Jara versions, which ignore the field and start Codex.
 
 Claude Code runs as the unprivileged `agent` user inside the container, which

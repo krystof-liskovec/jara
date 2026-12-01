@@ -11,9 +11,9 @@ type helpEntry struct {
 var commandHelp = map[string]helpEntry{
 	"root": {
 		usage:   "jara [COMMAND] [OPTIONS]",
-		summary: "Run Codex or Claude Code in the current folder on this device; attach a remote host for device handoffs and phone access.",
+		summary: "Open Jara's conversation interface in the current folder, with Codex or Claude Code as the provider; attach a remote host for device handoffs and phone access.",
 		commands: []string{
-			"open, resume, new, run, sessions, handoff, ps, attach\tAgent sessions; local unless the folder is attached to a remote; ps and attach reach running ones anywhere.",
+			"open, resume, new, sessions, ps, attach\tConversations; on this device unless the folder is attached to a remote; ps and attach reach running ones anywhere.",
 			"connect, clone, sync, edit, tools, doctor\tWork with a remote workspace.",
 			"remote, workspace, config, auth, network, join, device\tManage workspaces, credentials, and your network of hosts and devices.",
 			"setup, deployment, host, uninstall, daemon\tSet up and maintain Jara hosts, and this device's background daemon.",
@@ -27,7 +27,6 @@ var commandHelp = map[string]helpEntry{
 			"--choose-workspace  Choose a checkout even if this folder is already linked.",
 			"--copy              Copy the current folder to the host.",
 			"--source DIR        Use another local folder.",
-			"--interface NAME    Conversation UI: jara (default) or codex.",
 			"--codex-arg VALUE   Add a Codex argument; repeatable.",
 			"-- CODEX_ARGS       Pass remaining arguments directly to Codex.",
 		},
@@ -48,7 +47,6 @@ var commandHelp = map[string]helpEntry{
 			"--choose-workspace  Link this folder to another existing checkout.",
 			"--copy              Copy the current folder.",
 			"--source DIR        Use another local folder.",
-			"--interface NAME    Conversation UI: jara (default) or codex.",
 			"--codex-arg VALUE   Add a Codex argument; repeatable.",
 			"-- CODEX_ARGS       Pass remaining arguments directly to Codex.",
 		},
@@ -60,10 +58,9 @@ var commandHelp = map[string]helpEntry{
 	},
 	"resume": {
 		usage:   "jara resume [WORKSPACE OPTIONS] [-- CODEX_ARGS...]",
-		summary: "Resume a Codex session in the current workspace.",
+		summary: "Resume a conversation in the current workspace.",
 		options: []string{
-			"--latest            Resume Codex's latest session instead of opening its picker.",
-			"--interface codex   Use the Codex terminal UI instead of Jara's.",
+			"--latest            Resume the latest conversation instead of choosing one.",
 			"--remote NAME       Select a configured host.",
 			"--source DIR        Use another local folder.",
 			"--codex-arg VALUE   Add a Codex argument; repeatable.",
@@ -72,37 +69,16 @@ var commandHelp = map[string]helpEntry{
 		examples: []string{
 			"jara resume --remote jellyfish",
 			"jara resume --latest",
-			"jara resume -- --all",
 			"jara resume --codex-arg=--model --codex-arg=gpt-6.1-sol",
-		},
-	},
-	"run": {
-		usage:   "jara run [--resume-latest] [WORKSPACE OPTIONS] PROMPT [-- CODEX_ARGS...]",
-		summary: "Run a Codex prompt in the background in the current workspace.",
-		options: []string{
-			"--resume-latest     Continue Codex's latest session with this prompt.",
-			"--worktree          Run in a separate Git worktree.",
-			"--clone, --copy     Create a remote workspace from this repository or folder.",
-			"--source DIR        Use another local folder.",
-			"--remote NAME       Select a configured host.",
-			"--codex-arg VALUE   Add a Codex argument; repeatable.",
-			"-- CODEX_ARGS       Pass remaining arguments directly to Codex.",
-		},
-		examples: []string{
-			`jara run "Review this repository and report the top risks"`,
-			`jara run --resume-latest "Apply the changes we discussed"`,
-			`jara run --worktree --codex-arg=--full-auto "Implement the requested change"`,
 		},
 	},
 	"new": {
 		usage:   "jara new [--worktree] [WORKSPACE OPTIONS] [-- CODEX_ARGS...]",
-		summary: "Start another Codex process in the current workspace.",
+		summary: "Start a new conversation in the current workspace.",
 		options: []string{
 			"--remote NAME       Select a configured host.",
 			"--source DIR        Use another local folder.",
 			"--worktree          Create a separate Git worktree.",
-			"--takeover          Detach other clients from the selected session.",
-			"--interface codex   Use the Codex terminal UI instead of Jara's.",
 			"--codex-arg VALUE   Add a Codex argument; repeatable.",
 			"-- CODEX_ARGS       Pass remaining arguments directly to Codex.",
 		},
@@ -113,25 +89,23 @@ var commandHelp = map[string]helpEntry{
 	},
 	"connect": {
 		usage:   "jara connect [OPTIONS] [WORKSPACE] [-- CODEX_ARGS...]",
-		summary: "Open a workspace directly on the SSH server, without local repository transfer.",
+		summary: "On a host: open the launcher, or a workspace's conversation directly, without local repository transfer.",
 		options: []string{
-			"--resume            Resume Codex when starting a terminal.",
-			"--new               Start another terminal.",
+			"--new               Start a new conversation.",
 			"--worktree          Start in a new Git worktree.",
-			"--takeover          Detach other terminal clients.",
-			"--last              Reattach to the most recently used session (phones).",
+			"--last              Reopen the most recently used session (phones).",
 			"--codex-arg VALUE   Add a Codex argument; repeatable.",
 			"-- CODEX_ARGS       Pass remaining arguments directly to Codex.",
 		},
 		examples: []string{
 			"jara connect",
-			"jara connect w-0123456789abcdef01234567 --resume",
+			"jara connect w-0123456789abcdef01234567",
 			"jara connect --new -- --model gpt-6.1-sol",
 		},
 	},
 	"sessions": {
 		usage:   "jara sessions [--remote NAME] [--codex-arg VALUE]...",
-		summary: "Browse Codex conversations, workspaces and Jara terminals.",
+		summary: "Browse the remote's projects and conversations in the launcher.",
 		options: []string{
 			"--remote NAME       Select a configured host.",
 			"--codex-arg VALUE   Use when a new Codex process is started; repeatable.",

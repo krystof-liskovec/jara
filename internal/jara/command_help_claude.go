@@ -3,14 +3,13 @@ package jara
 // Claude Code help is layered onto the Codex-oriented entries so each command
 // documents --agent without duplicating its whole definition.
 func init() {
-	agentOption := "--agent NAME        Agent runtime: codex (default) or claude."
-	for _, key := range []string{"root", "open", "resume", "run", "new", "connect"} {
+	agentOption := "--agent NAME        Provider new conversations start on: codex (default) or claude; /model switches."
+	for _, key := range []string{"root", "open", "resume", "new", "connect"} {
 		entry := commandHelp[key]
 		entry.options = append(entry.options, agentOption)
 		commandHelp[key] = entry
 	}
 	addHelpExamples("root", "jara --agent claude", "jara new --agent claude -- --model opus")
-	addHelpExamples("run", "jara run --agent claude 'fix the failing tests'")
 	addHelpExamples("connect", "jara connect --agent claude")
 
 	auth := commandHelp["auth"]
@@ -56,12 +55,6 @@ func init() {
 		examples: []string{"jara config mcp import", "jara config mcp add docs --url https://docs.example/mcp --header x-token=TOKEN",
 			"jara config mcp add files --on local -- npx -y @modelcontextprotocol/server-filesystem /work", "jara config mcp where docs work local", "jara config mcp list"},
 	}
-	commandHelp["handoff"] = helpEntry{
-		usage:    "jara handoff [--agent codex|claude] [--note TEXT] [WORKSPACE OPTIONS] [-- AGENT_ARGS...]",
-		summary:  "Continue the current workspace with another agent. Jara starts it with a briefing built from the Git state, pending delegated tasks and your note. Without --agent it picks the agent that did not run most recently.",
-		options:  []string{"--agent NAME    Receiving agent.", "--note TEXT     Extra instructions for the receiving agent.", "--remote NAME   Select a configured host."},
-		examples: []string{"jara handoff", "jara handoff --agent claude --note 'finish the parser tests'"},
-	}
 	commandHelp["delegation"] = helpEntry{
 		usage:    "jara delegation enable|disable|status",
 		summary:  "Run on a Jara host. Controls the jara MCP server that lets Codex and Claude Code delegate tasks to each other. It is enabled by default and registered when a session starts.",
@@ -73,7 +66,7 @@ func init() {
 		examples: []string{"codex mcp list", "claude mcp list"},
 	}
 	root := commandHelp["root"]
-	root.commands = append(root.commands, "handoff, delegation, mcp\tSwitch agents and let them delegate to each other.")
+	root.commands = append(root.commands, "delegation, mcp\tLet the providers delegate tasks to each other.")
 	commandHelp["root"] = root
 
 	env := commandHelp["environment"]

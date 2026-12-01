@@ -42,15 +42,12 @@ func TestLauncherShowsWhereProjectsRunAndOffersPlaces(t *testing.T) {
 	if badge != "laptop" || tone != tui.ToneBusy || status != "● runs on laptop · working" {
 		t.Fatalf("describe = %q %v %q", badge, tone, status)
 	}
-	places, items := projectPlaces(project, runner, devices, true)
+	places, items := projectPlaces(project, runner, devices)
 	if len(places) != 3 || places[0].place != "laptop" || places[1].place != runnerHub || places[2].place != "desktop" || places[2].folder != "/src/jara" {
 		t.Fatalf("places = %+v", places)
 	}
 	if items[1].Detail != "laptop hands the workspace over first, after any running turn" {
 		t.Fatalf("host place detail = %q", items[1].Detail)
-	}
-	if places, _ = projectPlaces(project, runner, devices, false); len(places) != 1 || places[0].place != runnerHub {
-		t.Fatalf("a terminal interface runs only on the host: %+v", places)
 	}
 
 	threads := mergeDeviceConversations(project)
@@ -58,7 +55,7 @@ func TestLauncherShowsWhereProjectsRunAndOffersPlaces(t *testing.T) {
 		t.Fatalf("merged conversations = %+v", threads)
 	}
 	project.Threads = threads
-	rows := projectConversationRows(project, nil, runner)
+	rows := projectConversationRows(project, runner)
 	if rows[0].Detail != "claude · working · "+conversationAge(30) || rows[0].Action != "codex-laptop-1" || rows[0].Workspace != "ws1" {
 		t.Fatalf("conversation row = %+v", rows[0])
 	}

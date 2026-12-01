@@ -170,7 +170,7 @@ func markChatDaemonWorkspaceLock(id string) (string, error) {
 func chatDaemonWorkingDirectory(q Request, workspace Workspace) (string, error) {
 	cwd := workspace.Path
 	if q.Worktree {
-		name := tmuxSessionName(workspace, q.ID)
+		name := worktreeName(workspace, q.ID)
 		cwd = filepath.Join(fsutil.DataRoot(), "worktrees", name)
 		if err := os.MkdirAll(filepath.Dir(cwd), 0700); err != nil {
 			return "", err

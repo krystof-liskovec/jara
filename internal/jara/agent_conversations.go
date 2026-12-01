@@ -14,13 +14,6 @@ type routedConversations struct{}
 
 func (routedConversations) Name() string { return "Claude Code" }
 
-func (routedConversations) ResumeCommand(id, _ string, _ []string) []string {
-	if thread := agentrouter.LoadThread(id); thread != nil {
-		return thread.ResumeCommand()
-	}
-	return nil
-}
-
 func (routedConversations) List(context.Context) ([]Conversation, error) {
 	var out []Conversation
 	for _, thread := range agentrouter.ListThreads() {
@@ -52,15 +45,4 @@ func hideRoutedSegments(all []Conversation) []Conversation {
 		out = append(out, conversation)
 	}
 	return out
-}
-
-// conversationRuntime picks the agent that resumes a saved conversation.
-func conversationRuntime(agentLabel, id string) string {
-	if thread := agentrouter.LoadThread(id); thread != nil {
-		return thread.Current().Agent
-	}
-	if agentLabel == "Claude Code" {
-		return protocol.AgentClaude
-	}
-	return protocol.AgentCodex
 }

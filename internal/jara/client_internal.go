@@ -40,27 +40,6 @@ func runInternalCommand(args []string) (bool, error) {
 		return true, runStandbyForward(q.ID)
 	case "_client-binary":
 		return true, streamClientBinary()
-	case "_terminal":
-		if len(args) != 2 {
-			return true, fmt.Errorf("invalid internal invocation")
-		}
-		var codexArgs []string
-		if err := decode(args[1], &codexArgs); err != nil {
-			return true, err
-		}
-		return true, runCodexTerminal(codexArgs)
-	case "_background", "_chat":
-		if len(args) != 2 {
-			return true, fmt.Errorf("invalid background Codex invocation")
-		}
-		var q Request
-		if err := decode(args[1], &q); err != nil {
-			return true, err
-		}
-		if args[0] == "_chat" {
-			return true, runJaraChat(q)
-		}
-		return true, runBackgroundCodex(q)
 	case "_runner-reclaim":
 		var q Request
 		if len(args) != 2 || decode(args[1], &q) != nil {
@@ -103,15 +82,6 @@ func runInternalCommand(args []string) (bool, error) {
 			return true, err
 		}
 		return true, runRunnerWatch(q)
-	case "_local-run":
-		if len(args) != 2 {
-			return true, fmt.Errorf("invalid background run invocation")
-		}
-		var q Request
-		if err := decode(args[1], &q); err != nil {
-			return true, err
-		}
-		return true, runLocalBackground(q)
 	case "_device-link", "_device-open":
 		var q Request
 		if len(args) != 2 || decode(args[1], &q) != nil {

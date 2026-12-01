@@ -2,21 +2,23 @@
 
 **Just Another Remote Agent**
 
-Jara runs Codex, or Claude Code with `--agent claude` ([agent runtimes](docs/agent-providers.md)),
-in any folder on your machine. Conversations open in Jara's [conversation interface](docs/conversation-interface.md)
-by default: streamed replies, saved sessions, multiline prompts, explicit approvals and questions,
-and agent activity tracking. Pass `--interface codex` for the agent's native terminal. Each agent CLI owns inference,
-its authentication, and tools. Nothing else is needed: no server, SSH or Docker.
+Jara is a conversation interface for coding agents, in any folder on your machine:
+streamed replies, saved sessions, multiline prompts, explicit approvals and
+questions, and agent activity tracking ([conversation interface](docs/conversation-interface.md)).
+Codex and Claude Code are its providers ([providers](docs/agent-providers.md)): a
+new conversation starts on your default one, and `/model` switches between them
+mid-conversation. Each agent CLI owns inference, its authentication, and tools.
+Nothing else is needed: no server, SSH or Docker.
 
 Optionally attach a remote host (Docker or Compose over standard OpenSSH) for
 [device handoffs](docs/local-runner.md): the host keeps a shared copy, continues
 a turn when your laptop sleeps, and lets a phone or another computer follow the
-conversation. Hosts also offer persistent tmux terminals, SFTP, VS Code Remote SSH and port forwarding.
+conversation. Hosts also offer SFTP, VS Code Remote SSH and port forwarding.
 
-On hosts, `JARA_CODEX_ARGS` sets Codex startup arguments (none by default),
-`JARA_MAX_SESSIONS` caps terminals (500), and detached sessions expire 24 hours after
-their last attachment unless an agent is verifiably active in Jara's interface
-(`JARA_SESSION_IDLE_TIMEOUT`, `0` disables). Native Codex terminals have no busy signal.
+On hosts, `JARA_CODEX_ARGS` sets Codex startup arguments (none by default).
+Delegated agent tasks run in tmux sessions there; `JARA_MAX_SESSIONS` caps them
+(500), and detached ones expire 24 hours after their last attachment unless an
+agent is verifiably active (`JARA_SESSION_IDLE_TIMEOUT`, `0` disables).
 
 **Security status:** a focused review found a startup privilege escalation,
 which has been fixed and regression tested. Treat this as a development prototype
@@ -43,8 +45,7 @@ usual. Then, in any project folder:
 ```sh
 jara               # open or continue this folder's conversation
 jara new           # a new conversation;  jara resume  picks an earlier one
-jara run "Fix the flaky test"   # non-interactive, in the background
-jara handoff       # continue the work with the other agent
+jara new --agent claude   # start it on Claude Code; /model switches inside
 ```
 
 The session keeps running when you close the window; `jara` or `jara attach` reattaches, `jara ps` lists running sessions on every machine, `jara daemon install` keeps them in a [background service](docs/local-runner.md#background-daemon), and devices that allow it, or join with a code, form a [network](docs/network.md).
@@ -77,12 +78,11 @@ and the host receives its conversations, including earlier local ones; see
 [device handoffs](docs/local-runner.md). After that, `jara` in the folder uses the remote.
 Without an SSH alias, pass `--port`, `--user` and `--identity` to `remote add`.
 `jara menu` covers workspaces, remotes, credentials and a GitLab/Gitea repository
-browser; `jara clone URL` clones remotely and opens Codex.
+browser; `jara clone URL` clones remotely and opens the conversation.
 
 Use `jara workspace list [--remote NAME]` to inspect stored workspaces and
 `jara workspace delete ID [--remote NAME]` to permanently remove one. Deletion
 asks for confirmation and refuses workspaces with running sessions.
-Jara terminal titles and tmux labels include the repository and host.
 
 `jara deployment uninstall work` stops a guided deployment and removes its files,
 keeping workspace data, Codex login and Git credentials in Docker volumes (local
@@ -90,7 +90,7 @@ workspace links stay for redeployment). `--volumes` also deletes that data and t
 host key; verify the new fingerprint after reinstalling. Uninstall asks before
 removing a Jara-generated local key pair. `jara remote remove NAME` forgets a remote.
 
-The client also builds for Windows and macOS; native terminal and editor behavior there is unvalidated.
+The client also builds for macOS, where terminal and editor behavior is unvalidated.
 
 ## Deploy on a Linux Docker host
 
@@ -115,12 +115,9 @@ address and allow that port, or use an existing SSH jump host/tunnel. Guided hos
 deployment defaults to `0.0.0.0` so the service can be reached remotely; restrict
 port 2222 with the host firewall to the networks you trust.
 
-Before starting a managed session, Jara asks the connected terminal for its
-background color and passes it to tmux and Codex's PTY relay. This restores
-Codex's shaded composer while matching the user's terminal theme, including for
-plain SSH clients that support OSC 11. If the terminal does not answer, Jara uses
-`#262626`; `JARA_TMUX_BACKGROUND` remains available as an optional override.
-Running Codex sessions need to be restarted to pick up a new color.
+Jara's menus ask the connected terminal for its background color (OSC 11) to
+match its theme, including over plain SSH. If the terminal does not answer, they
+use `#262626`; `JARA_TMUX_BACKGROUND` remains available as an optional override.
 
 Print the host fingerprint through your trusted host access:
 
@@ -182,8 +179,7 @@ From a repository:
 ```sh
 jara                 # Offer an existing checkout or clone, subsequently reopen
 jara --clone         # Skip workspace discovery and clone confirmation
-jara resume --latest   # Resume Codex's latest session
-jara run "Review this repository" # Background prompt; --resume-latest continues latest
+jara resume --latest   # Resume the latest conversation
 jara --remote work   # Select and remember this remote for this checkout
 jara new --worktree  # Additional session in a separate Git worktree
 ```
@@ -200,18 +196,15 @@ repository subdirectory preserves that relative path.
 From another folder:
 
 ```sh
-jara --copy          # Initial file copy, then open Codex
+jara --copy          # Initial file copy, then open the conversation
 jara                 # Reopen the associated copied workspace
-jara sessions        # Remote workspace and running-terminal browser
+jara sessions        # The remote's launcher: projects and conversations
 ```
 
-Detach using **Ctrl-b d**. Disconnecting SSH also leaves the tmux terminal running.
-The bottom status bar shows the workspace, window tabs, and detach shortcut in a
-theme that matches the terminal background, with contrasting text and warm orange accents.
-Reconnecting applies the theme to existing sessions too.
-Opening it again attaches rather than starting a duplicate. Several matches show
-a selector. Multiple clients can share the terminal; `--takeover` detaches others.
-`jara new` explicitly starts another session in the same files, after a notice.
+`/detach` leaves the session running; disconnecting SSH does too. Opening the
+folder again reconnects to it rather than starting a duplicate, and several
+windows can follow the same conversation. `jara new` starts another
+conversation in the same files.
 
 ## Additional Codex arguments
 
@@ -246,16 +239,13 @@ The client can also forward arguments for the current invocation:
 ```sh
 jara -- --dangerously-bypass-approvals-and-sandbox
 jara --codex-arg=--model --codex-arg=gpt-6.1-sol
-jara resume -- --all
 jara new -- --model gpt-6.1-sol -c 'model_reasoning_effort="high"'
 ```
 
 Saved host arguments replace the deployment default, followed by repeatable
 `--codex-arg` values and then tokens after `--`. Codex handles validation and
-duplicate options.
-For `resume`, these arguments follow the `resume` subcommand. They apply only
-when a new Codex process starts; attaching to an existing session keeps that
-process's arguments. Use `jara new` for another session or exit Codex and reopen.
+duplicate options. They apply when a session starts; reconnecting to a running
+session keeps its arguments, so end it with `/quit` and reopen to change them.
 Plain SSH also supports `jara connect WORKSPACE_ID -- CODEX_ARGS...`.
 
 Opting into `--dangerously-bypass-approvals-and-sandbox` removes Codex's approval
@@ -263,28 +253,10 @@ prompts and workspace sandbox. Codex can then access other workspaces and
 credentials available to the container's `agent` account. See the
 [security review](docs/security-review.md).
 
-## Paste clipboard images
+## Paste images
 
-With the local Jara client on Linux or macOS, copy an image and press **Ctrl+V**
-in Codex's composer. Jara reads the local clipboard, uploads the image over SSH,
-and attaches it to the draft without pressing Enter. Existing text stays in the
-composer. Use the terminal's normal text paste shortcut for text.
-
-Linux needs `wl-paste` from `wl-clipboard` on Wayland or `xclip` on X11, installed
-on the client machine. macOS uses its built-in `osascript`. Only PNG/JPEG images
-up to 20 MiB and 40 million pixels are accepted. The upload uses a second SSH
-connection; encrypted keys must be available through `ssh-agent` or another
-noninteractive SSH authentication method.
-
-Attachments stay in the remote `~/.local/share/jara/attachments` directory so
-saved Codex conversations can retain their image paths. They are not synchronized
-back into the local repository or removed automatically. Clipboard capture runs
-only when you press the shortcut. Set `JARA_IMAGE_PASTE=0` locally to disable it.
-
-Native Windows and plain SSH/Termius connections do not have this local clipboard
-bridge. Upload an image file with SFTP/SCP and paste its remote path there.
-The macOS clipboard backend needs native validation; automated coverage currently
-exercises Linux and the actual Codex composer with a fixture clipboard provider.
+Press **Ctrl+V** with an image on the clipboard, or paste an image file's path,
+to attach it to a prompt; see [conversation controls](docs/conversation-controls.md).
 
 ## Multiple Node and Go versions
 
@@ -488,11 +460,10 @@ is substituted automatically.
 Run `go test ./...`, `go vet ./...`, and `staticcheck ./...` for local checks, and the tests again after a Codex upgrade
 (they check its app-server protocol). Use `go test -race ./...` when a C compiler is available. Container build and transport test commands are in the [verification guide](docs/verification.md#repeat-the-tests).
 
-The transport smoke test uses temporary keys and a fake Codex process. For the
-actual Compose deployment, real Codex UI, disconnect/reconnect, sandbox execution
-and volume persistence, run `python3 scripts/real_codex_e2e.py` after building
-`jara-agent:real-validation`. It needs no credentials or inference. An optional
-`--live-auth PATH` explicitly enables a separate live turn.
+The transport test (`scripts/e2e.py`) uses temporary keys and a fake Codex
+app-server behind Jara's interface; `scripts/toolchains_e2e.py` runs the actual
+Compose deployment with real Codex processes and project toolchains. Neither
+needs credentials or inference.
 
 One authorized live turn has also been verified; see the [verification report](docs/verification.md)
 for the exact scope and the sandbox issue it exposed. [Agreed design](docs/design.md)

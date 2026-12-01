@@ -46,7 +46,7 @@ git init -q --bare -b main $R/origin.git
 git clone -q $R/origin.git $R/repo 2>/dev/null; cd $R/repo
 echo one > a.txt; git add a.txt; git commit -qm init; git push -q origin main 2>/dev/null
 echo '{"remotes":{"hub":{"host":"fakehost"}},"default":"hub"}' > $JARA_CONFIG
-jara --clone --interface codex --remote hub </dev/null >/dev/null 2>&1
+timeout 60 jara --clone --remote hub </dev/null >/dev/null 2>&1 # clones on the hub; the laptop runs the agent
 WS=$(ls $R/hub/data/workspaces | grep -v '\.' | head -1); [ -n "$WS" ] || fail "no workspace"
 
 echo "== 1. jara runs the agent on the laptop by default"

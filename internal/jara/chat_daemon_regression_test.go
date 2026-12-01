@@ -8,8 +8,8 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"strconv"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -69,8 +69,8 @@ func TestHandoffWaitsForTheDaemonGreeting(t *testing.T) {
 		received <- strings.TrimSpace(line)
 		_ = os.Remove(paths.pid) // the daemon stops after a handoff
 	}()
-	if _, has, err := prepareChatDaemonForCodex("w-1"); err != nil || !has {
-		t.Fatalf("handoff = %v %v", has, err)
+	if err := requestChatDaemonControl(paths, "jara/handoff"); err != nil {
+		t.Fatalf("handoff = %v", err)
 	}
 	if line := <-received; line != `{"method":"jara/handoff"}` {
 		t.Fatalf("daemon received %q", line)

@@ -133,9 +133,6 @@ func projectDetail(p conversationProject) string {
 	if p.Workspace.ID != "" && !p.Workspace.Ready {
 		detail += " · setup needed"
 	}
-	if len(p.Terminals) > 0 {
-		detail += fmt.Sprintf(" · %d terminals", len(p.Terminals))
-	}
 	if _, _, host, owner, ok := workspaceOriginParts(p.Workspace.URL); ok {
 		detail += " · " + owner + "@" + host
 	}
@@ -145,16 +142,15 @@ func projectDetail(p conversationProject) string {
 	return detail
 }
 
-// browseProjects opens the launcher on a terminal; jaraUI offers running new
-// conversations on devices.
-func browseProjects(jaraUI bool) (menuItem, error) {
+// browseProjects opens the launcher on a terminal, or plain menus without one.
+func browseProjects() (menuItem, error) {
 	if menuTerminal() {
-		return browseProjectLauncher(jaraUI)
+		return browseProjectLauncher()
 	}
 	return browseProjectMenus()
 }
 
-// Each level has one job: choose a project, then a conversation or terminal.
+// Each level has one job: choose a project, then a conversation.
 // Starting something new comes first, since a phone keyboard makes search slow.
 func browseProjectMenus() (menuItem, error) {
 	selectedWorkspace, selectedPath, selected := "", "", 0
@@ -163,8 +159,8 @@ func browseProjectMenus() (menuItem, error) {
 		if err != nil {
 			return menuItem{}, err
 		}
-		projects, terminals, historyErr := data.Projects, data.Terminals, data.HistoryError
-		items := []menuItem{{Title: "New conversation", Detail: "Start an agent in a project", Kind: "new-conversation"}}
+		projects := data.Projects
+		items := []menuItem{{Title: "New conversation", Detail: "Start one in a project", Kind: "new-conversation"}}
 		for _, p := range projects {
 			items = append(items, menuItem{Title: projectName(p), Detail: projectDetail(p), Kind: "project"})
 		}
@@ -178,11 +174,7 @@ func browseProjectMenus() (menuItem, error) {
 			}
 			items = append(items, menuItem{Title: "Other hosts", Detail: strings.Join(names, ", "), Kind: "hosts"})
 		}
-		detail := "Codex's native picker"
-		if historyErr != nil {
-			detail = "History unavailable: " + historyErr.Error()
-		}
-		items = append(items, menuItem{Title: "All Codex conversations", Detail: detail, Kind: "history"}, menuItem{Title: "Terminals", Detail: fmt.Sprintf("%d terminal records", len(terminals)), Kind: "terminals"}, menuItem{Title: "Diagnostics", Detail: "Host health", Kind: "diagnostics"}, menuItem{Title: "Refresh projects", Detail: "Reload chats and running terminals", Kind: "refresh"})
+		items = append(items, menuItem{Title: "Diagnostics", Detail: "Host health", Kind: "diagnostics"}, menuItem{Title: "Refresh projects", Detail: "Reload conversations", Kind: "refresh"})
 		if selectedWorkspace != "" || selectedPath != "" {
 			selected = 1 + projectBrowserSelection(projects, selectedWorkspace, selectedPath)
 		}
@@ -193,14 +185,10 @@ func browseProjectMenus() (menuItem, error) {
 		selectedWorkspace, selectedPath, selected = "", "", n
 		var chosen menuItem
 		switch items[n].Kind {
-		case "history":
-			return items[n], nil
 		case "refresh":
 			continue
 		case "diagnostics":
 			e = showHostDiagnostics()
-		case "terminals":
-			chosen, e = browseTerminals("Terminals", terminals)
 		case "new-conversation":
 			chosen, e = chooseNewConversation(projects)
 		case "devices":
@@ -210,7 +198,7 @@ func browseProjectMenus() (menuItem, error) {
 		case "project":
 			p := projects[n-1]
 			selectedWorkspace, selectedPath = p.Workspace.ID, p.Path
-			chosen, e = browseProject(p, terminals)
+			chosen, e = browseProject(p)
 		}
 		if errors.Is(e, io.EOF) || e == nil && chosen.Kind == "" {
 			continue
@@ -219,17 +207,11 @@ func browseProjectMenus() (menuItem, error) {
 	}
 }
 
-func browseProject(p conversationProject, terminals []Session) (menuItem, error) {
+func browseProject(p conversationProject) (menuItem, error) {
 	selectedConversation := 0
 	for {
 		rows := newConversationRows(p)
-		if p.HistoryError != nil {
-			rows = append(rows, menuItem{Title: "Open Codex history", Detail: "History unavailable: " + p.HistoryError.Error(), Kind: "history"})
-		}
-		rows = append(rows, projectConversationRows(p, terminals, readProjectRunner(p.Workspace.ID))...)
-		if len(p.Terminals) > 0 {
-			rows = append(rows, menuItem{Title: "Project terminals", Detail: fmt.Sprintf("%d terminals", len(p.Terminals)), Kind: "terminals"})
-		}
+		rows = append(rows, projectConversationRows(p, readProjectRunner(p.Workspace.ID))...)
 		rows = append(rows, menuItem{Title: "Back to projects", Kind: "back"})
 		i, e := selectMenuAt(projectName(p), rows, selectedConversation)
 		if e != nil {
@@ -239,25 +221,8 @@ func browseProject(p conversationProject, terminals []Session) (menuItem, error)
 		if rows[i].Kind == "back" {
 			return menuItem{}, io.EOF
 		}
-		chosen, e := resolveProjectRow(p, terminals, rows[i])
-		if errors.Is(e, io.EOF) {
-			continue
-		}
-		return chosen, e
+		return rows[i], nil
 	}
-}
-
-func browseTerminals(title string, terminals []Session) (menuItem, error) {
-	rows := make([]menuItem, 0, len(terminals))
-	for i, t := range terminals {
-		item := sessionItem(Workspace{ID: t.Workspace}, t, i+1)
-		rows = append(rows, item)
-	}
-	n, err := selectMenu(title, rows)
-	if err != nil {
-		return menuItem{}, err
-	}
-	return rows[n], nil
 }
 
 func conversationAge(at int64) string {

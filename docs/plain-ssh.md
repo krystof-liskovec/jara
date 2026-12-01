@@ -1,8 +1,9 @@
 # Plain SSH and phone access
 
 The environment runs ordinary OpenSSH. Jara is only needed on the server; a phone
-or other SSH client does not need the local Jara CLI. Your phone can attach to the
-same persistent Codex terminals you use from your laptop.
+or other SSH client does not need the local Jara CLI. Your phone opens the same
+conversations you use from your laptop, wherever they run, and follows them
+when they move between your computer and the host.
 
 ## Termius setup
 
@@ -11,7 +12,7 @@ same persistent Codex terminals you use from your laptop.
    setup asks for this username; it defaults to `agent`.
 2. Verify the SSH host fingerprint through trusted host access, as described in
    the [deployment guide](../README.md#deploy-on-a-linux-docker-host).
-3. Connect and run `jara connect` to browse workspaces and running sessions.
+3. Connect and run `jara connect` to open the [launcher](tui.md#launcher).
 
 Conversations opened this way show the host's name in their controls (`⇄
 jellyfish`). The host learns it from your Jara client, which sends the name
@@ -55,21 +56,18 @@ The SSH examples use `agent`, the default username. Replace it with your selecte
 Jara SSH username if you changed it during setup.
 
 ```sh
-jara connect                            # Projects and conversations
-jara connect WORKSPACE_ID               # Attach, or start Codex if stopped
-jara connect --resume WORKSPACE_ID      # Attach, or start plain codex resume
-jara connect --new WORKSPACE_ID         # Additional terminal; warns about shared files
-jara connect --worktree WORKSPACE_ID    # New terminal in a separate Git worktree
-jara connect --takeover WORKSPACE_ID    # Detach other clients and attach here
+jara connect                            # The launcher: projects and conversations
+jara connect WORKSPACE_ID               # Open the workspace's conversation
+jara connect --new WORKSPACE_ID         # A new conversation in the workspace
+jara connect --worktree WORKSPACE_ID    # A new conversation in a separate Git worktree
+jara connect --last                     # Back to the most recently used session
 ```
 
-The menu opens on **Projects**. Its first entry, **New conversation**, asks for
-a project (and the agent, when Claude Code is installed too) and starts one.
-Choose a project to see its saved conversations, with new conversations at the
-top, then select a prompt or conversation name to resume. Conversations with a matched
-running terminal show a `live` count. Opening one reattaches to that terminal;
-multiple terminals offer a short chooser. Codex's reported active state appears
-as `working` when available.
+The launcher lists projects with where each one runs, and the selected
+project's conversations, with **New conversation** at the top. It starts on the
+default provider (`/model` switches) and asks where to run it when a computer
+could run it too. Choosing a conversation opens it wherever it runs now; a
+reported active turn appears as `working`.
 
 **Devices** appears while a computer that ran `jara device allow` is linked
 to this host (see [network of devices](network.md)). Choose one, then a folder
@@ -86,10 +84,8 @@ shared list. While forwarding is on, agents on the host can use your key too, so
 enable it only on the Termius host you hop from. Leaving the other host's menu
 ends the connection.
 
-Project terminals and all host terminals have their own entries. They include
-older terminals whose conversation cannot be identified. `All Codex conversations`
-opens Codex's native picker as a fallback. History comes from the installed
-Codex app-server's local metadata API; it does not require an inference request.
+History comes from the installed Codex app-server's local metadata API and
+Jara's own records; it does not require an inference request.
 
 From a computer without the Jara client, open the same menu directly:
 
@@ -97,41 +93,25 @@ From a computer without the Jara client, open the same menu directly:
 ssh -t -p 2222 agent@example.org jara connect
 ```
 
-On interactive Linux terminals, the menu adapts to the actual terminal size:
-
-- **1–9:** immediately open the corresponding visible entry; no Enter required.
-- **Up/Down** or **j/k:** move the selection; **Right** or **Enter** opens it.
-- **Left** or **Backspace:** return to the parent menu. Backspace edits an active
-  search first; with an empty search it goes back.
-- **n/p:** next/previous page. Numbers restart on each page.
-- **q:** go back. **Ctrl-C:** close the entire Jara interface from any menu.
-  Running terminal sessions are left running.
-
-All menus use the same layout on phone and desktop: a full-width title with one
-short metadata line beneath it. Highlighting changes only the selection marker
-and color. There are no hover previews or changing side panels. Lists support
-search, pagination and resizing. Returning from a project preserves its position
-in the project list. The project order follows the latest conversation activity.
+On interactive terminals, the launcher and menus adapt to the terminal size; on
+a phone-width screen the launcher shows one pane at a time. See
+[keyboard navigation](tui.md#keyboard-navigation): arrows or `j`/`k` move,
+Enter opens, `1`–`9` open the numbered rows in menus, typing searches, Escape
+or Left goes back, and Ctrl-C closes Jara. Running sessions are left running.
+The project order follows the latest conversation activity.
 
 Noninteractive input and `TERM=dumb` retain a numbered, line-based menu: enter the
 number followed by Enter. Choose `q` to leave the menu; when run from an
 existing shell, this returns to that shell. An empty environment still offers
 setup diagnostics. The menu does not clone files from the phone.
 
-Existing terminals are shared by default, so a phone and laptop can see and control
-the same session. Use `--takeover` to detach the other viewers. Detach with
-**Ctrl-b**, then **d**. Reconnect and run `jara connect` to reattach. A dropped mobile
-connection leaves Codex running in tmux. A container restart stops its processes;
-workspace files and conversation history persist, and `--resume` opens Codex's
-own session selector. Ctrl-C is passed to Codex as usual.
-
-For Jara's own conversation UI, use
-`jara connect --new WORKSPACE_ID` from an ordinary SSH shell.
-It uses plain scrolling text and typed commands: `/compose` and `/send` for
-multiline prompts, `/status` to check activity, `/sessions` to browse history,
-and `/answer` for agent questions. Ctrl-C interrupts a running turn and exits
-when idle. See [conversation controls](conversation-controls.md) for approval
-and cancellation behavior. Existing terminals retain the UI they started with.
+Sessions are shared, so a phone and laptop can see and control the same
+conversation. `/detach` leaves it running; so does a dropped mobile connection.
+Reconnect and run `jara connect` (or `jara connect --last`) to continue. A
+container restart stops running sessions; workspace files and conversation
+history persist, and opening the conversation again continues it. Ctrl-C
+interrupts a running turn. See [conversation controls](conversation-controls.md)
+for approvals, multiline prompts, questions and cancellation.
 
 Connections using an ordinary key retain normal SSH behavior, so VS Code and
 SFTP continue to work. The connect-only Termius key forces `jara connect` and

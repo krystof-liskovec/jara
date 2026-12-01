@@ -71,44 +71,40 @@ func interactive(cmd *exec.Cmd) error {
 }
 
 type Request struct {
-	UserInterface      string   `json:"interface,omitempty"`
-	Agent              string   `json:"agent,omitempty"`
-	Runtime            string   `json:"runtime,omitempty"`
-	AgentExplicit      bool     `json:"agent_explicit,omitempty"` // Runtime was chosen explicitly
-	Handoff            bool     `json:"handoff,omitempty"`
-	ConversationCWD    string   `json:"conversation_cwd,omitempty"`
-	Conversation       string   `json:"conversation,omitempty"`
-	Op                 string   `json:"op"`
-	Provider           string   `json:"provider,omitempty"`
-	OlderThan          string   `json:"older_than,omitempty"`
-	Containers         []string `json:"containers,omitempty"`
-	Name               string   `json:"name,omitempty"`
-	ID                 string   `json:"id,omitempty"`
-	URL                string   `json:"url,omitempty"`
-	Branch             string   `json:"branch,omitempty"`
-	SourceHost         string   `json:"source_host,omitempty"`
-	SourcePath         string   `json:"source_path,omitempty"`
-	Commit             string   `json:"commit,omitempty"`
-	Base               string   `json:"base,omitempty"` // commit the endpoint is expected to have checked out
-	Commits            []string `json:"commits,omitempty"`
-	Compress           bool     `json:"compress,omitempty"` // answer zstd-compressed
-	Devices            []string `json:"devices,omitempty"`
-	Peer               string   `json:"-"` // the host forwarding this request, set by its forced command
-	Subdir             string   `json:"subdir,omitempty"`
-	Resume             bool     `json:"resume,omitempty"`
-	ResumeLatest       bool     `json:"resume_latest,omitempty"`
-	New                bool     `json:"new,omitempty"`
-	Background         bool     `json:"background,omitempty"`
-	Prompt             string   `json:"prompt,omitempty"`
-	BackgroundPromptID string   `json:"background_prompt_id,omitempty"`
-	Takeover           bool     `json:"takeover,omitempty"`
-	Worktree           bool     `json:"worktree,omitempty"`
-	Force              bool     `json:"force,omitempty"`
-	IncludeIgnored     bool     `json:"include_ignored,omitempty"`
-	SyncState          bool     `json:"sync_state,omitempty"` // a runner claim also returns the workspace's sync state
-	CodexArgs          []string `json:"codex_args,omitempty"`
-	AgentArgs          []string `json:"agent_args,omitempty"` // Claude Code arguments for the Jara UI
-	Reconnect          bool     `json:"reconnect,omitempty"`  // the client reconnects if the session stops
+	UserInterface   string   `json:"interface,omitempty"`
+	Agent           string   `json:"agent,omitempty"`
+	Runtime         string   `json:"runtime,omitempty"`
+	AgentExplicit   bool     `json:"agent_explicit,omitempty"` // Runtime was chosen explicitly
+	ConversationCWD string   `json:"conversation_cwd,omitempty"`
+	Conversation    string   `json:"conversation,omitempty"`
+	Op              string   `json:"op"`
+	Provider        string   `json:"provider,omitempty"`
+	OlderThan       string   `json:"older_than,omitempty"`
+	Containers      []string `json:"containers,omitempty"`
+	Name            string   `json:"name,omitempty"`
+	ID              string   `json:"id,omitempty"`
+	URL             string   `json:"url,omitempty"`
+	Branch          string   `json:"branch,omitempty"`
+	SourceHost      string   `json:"source_host,omitempty"`
+	SourcePath      string   `json:"source_path,omitempty"`
+	Commit          string   `json:"commit,omitempty"`
+	Base            string   `json:"base,omitempty"` // commit the endpoint is expected to have checked out
+	Commits         []string `json:"commits,omitempty"`
+	Compress        bool     `json:"compress,omitempty"` // answer zstd-compressed
+	Devices         []string `json:"devices,omitempty"`
+	Peer            string   `json:"-"` // the host forwarding this request, set by its forced command
+	Subdir          string   `json:"subdir,omitempty"`
+	Resume          bool     `json:"resume,omitempty"`
+	ResumeLatest    bool     `json:"resume_latest,omitempty"`
+	New             bool     `json:"new,omitempty"`
+	Prompt          string   `json:"prompt,omitempty"`
+	Worktree        bool     `json:"worktree,omitempty"`
+	Force           bool     `json:"force,omitempty"`
+	IncludeIgnored  bool     `json:"include_ignored,omitempty"`
+	SyncState       bool     `json:"sync_state,omitempty"` // a runner claim also returns the workspace's sync state
+	CodexArgs       []string `json:"codex_args,omitempty"`
+	AgentArgs       []string `json:"agent_args,omitempty"` // Claude Code arguments for the Jara UI
+	Reconnect       bool     `json:"reconnect,omitempty"`  // the client reconnects if the session stops
 	// Local runner fields: the device running the agent, its lease epoch and
 	// link, the local checkout, and the remote that keeps the shared copy.
 	Runner     string `json:"runner,omitempty"`
@@ -180,16 +176,7 @@ func rpcStream(r Remote, q Request, input io.Reader, out io.Writer) error {
 func openRemote(r Remote, q Request) error {
 	syncMCPToRemote(r)
 	chatPlace.remote, chatPlace.session = q.RemoteName, ""
-	if q.Background {
-		wire := q
-		wire.Prompt = ""
-		cmd := sshCommand(r, false, shellArgs("jara", "_open", token(wire)))
-		cmd.Stdin = strings.NewReader(q.Prompt)
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		return cmd.Run()
-	}
-	if q.UserInterface == "jara" && q.ID != "" {
+	if q.ID != "" {
 		usedLocalClient, err := openRemoteJaraClient(r, q)
 		if err != nil || usedLocalClient {
 			return err
@@ -198,9 +185,8 @@ func openRemote(r Remote, q Request) error {
 	return openRemoteLegacy(r, q)
 }
 
+// openRemoteLegacy runs the host's launcher over SSH, for requests without a
+// workspace yet.
 func openRemoteLegacy(r Remote, q Request) error {
-	if q.UserInterface == "jara" {
-		return remoteMenuResult(interactive(sshCommand(r, true, shellArgs("jara", "_open", token(q)))))
-	}
-	return remoteMenuResult(clipboardTerminal(r, sshCommand(r, true, shellArgs("jara", "_open", token(q)))))
+	return remoteMenuResult(interactive(sshCommand(r, true, shellArgs("jara", "_open", token(q)))))
 }

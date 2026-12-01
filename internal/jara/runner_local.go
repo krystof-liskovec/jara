@@ -154,7 +154,7 @@ func localRunnerRequest(o localRunnerOpen, q Request) (Request, error) {
 // chatRequestFor turns an opening request into one that continues thread.
 func chatRequestFor(q Request, thread string) Request {
 	q.Conversation, q.New, q.Resume, q.ResumeLatest = thread, false, false, false
-	q.Prompt, q.BackgroundPromptID = "", ""
+	q.Prompt = ""
 	return q
 }
 

@@ -17,9 +17,6 @@ func TestConfiguredCodexArgsPreserveTokens(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%q", got)
 	}
-	if !reflect.DeepEqual(codexCommand(true, got), append([]string{"/usr/local/bin/codex", "resume"}, want...)) {
-		t.Fatal("resume argument order")
-	}
 }
 
 func TestCodexArgsValidation(t *testing.T) {

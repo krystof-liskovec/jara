@@ -7,9 +7,9 @@ import (
 )
 
 var boolHelpOptions = map[string]bool{
-	"clone": true, "copy": true, "worktree": true, "takeover": true,
+	"clone": true, "copy": true, "worktree": true,
 	"force": true, "include-ignored": true, "delete": true, "resume": true,
-	"new": true, "latest": true, "resume-latest": true, "check": true, "native": true, "vim": true, "nvim": true,
+	"new": true, "latest": true, "check": true, "native": true, "vim": true, "nvim": true,
 	"docker": true, "token-stdin": true, "volumes": true, "local": true, "take-over": true, "run-remote": true,
 }
 
@@ -57,7 +57,7 @@ func commandHelpKey(args []string) string {
 	switch command {
 	case "help", "--help", "-h":
 		return "root"
-	case "open", "resume", "new", "run", "connect", "sessions", "clone", "edit", "doctor", "forward", "reverse", "tunnel", "setup", "menu", "ui", "keygen", "environment", "migrate", "version", "handoff", "delegation", "mcp":
+	case "open", "resume", "new", "connect", "sessions", "clone", "edit", "doctor", "forward", "reverse", "tunnel", "setup", "menu", "ui", "keygen", "environment", "migrate", "version", "delegation", "mcp":
 		return command
 	case "sync", "tools", "runner", "ps", "attach", "daemon", "device", "network", "join":
 		return command

@@ -8,10 +8,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/rivo/uniseg"
-	"krystof.liskovec/jara/internal/protocol"
 	"krystof.liskovec/jara/internal/textutil"
 )
 
@@ -185,73 +183,4 @@ func isGeneratedWorkspaceID(value string) bool {
 		}
 	}
 	return true
-}
-
-func sessionItem(w Workspace, s Session, number int) menuItem {
-	title := strings.TrimSpace(s.Label)
-	if title == "" {
-		if s.ChatDaemon {
-			title = "Persistent Jara session"
-		} else if s.Background {
-			title = fmt.Sprintf("Background run #%d", number)
-		} else {
-			title = fmt.Sprintf("Jara terminal #%d", number)
-		}
-	}
-	state := "Running"
-	if s.Background {
-		state = fmt.Sprintf("Background #%d", number)
-	}
-	if s.Dead {
-		state = "Exited"
-		if s.Background {
-			state = fmt.Sprintf("Finished background #%d", number)
-		}
-	}
-	viewers := fmt.Sprintf("%d viewers", s.Attached)
-	if s.Attached == 1 {
-		viewers = "1 viewer"
-	}
-	if s.Attached == 0 {
-		viewers = "detached"
-	}
-	detail := []string{state, viewers}
-	if s.Agent != "" {
-		detail = append([]string{protocol.AgentDisplayName(s.Agent)}, detail...)
-	}
-	if validAgentState(s.AgentState) {
-		detail = append(detail, "Agent "+s.AgentState)
-	}
-	if started := sessionStartedLabel(s); started != "" {
-		detail = append(detail, started)
-	}
-	kind := "terminal"
-	if s.Background {
-		kind = "background"
-	}
-	if s.ChatDaemon {
-		kind = "chat-daemon"
-	}
-	return menuItem{Title: title, Detail: strings.Join(detail, " · "), Workspace: w.ID, Group: workspaceTitle(w), Kind: kind, Action: s.Name}
-}
-
-func sessionStartedLabel(session Session) string {
-	created := session.CreatedAt
-	if created == 0 {
-		created = session.LastAttach
-	}
-	if created == 0 {
-		return ""
-	}
-	age := time.Since(time.Unix(0, created))
-	switch {
-	case age < time.Minute:
-		return "just started"
-	case age < time.Hour:
-		return fmt.Sprintf("%dm ago", int(age.Minutes()))
-	case age < 24*time.Hour:
-		return fmt.Sprintf("%dh ago", int(age.Hours()))
-	default:
-		return fmt.Sprintf("%dd ago", int(age.Hours()/24))
-	}
 }

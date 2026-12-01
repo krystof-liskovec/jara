@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
-	"krystof.liskovec/jara/internal/protocol"
 	"krystof.liskovec/jara/internal/textutil"
 )
 
@@ -203,22 +202,4 @@ func taskResult(task delegatedTask, limit int) string {
 	}
 	data, _ := os.ReadFile(taskFile(task, "log", task.Runs))
 	return textutil.TailText(string(data), limit)
-}
-
-// handoffTaskSummary lists recent delegated tasks whose origin is path, so a
-// receiving agent can find pending worktrees.
-func handoffTaskSummary(path string) string {
-	tasks, _ := listTasks()
-	var lines []string
-	for _, task := range tasks {
-		if task.OriginCWD != path || len(lines) >= 10 {
-			continue
-		}
-		line := fmt.Sprintf("- %s (%s, %s): %s", task.ID, protocol.AgentDisplayName(task.Agent), task.Status, task.Title)
-		if task.Branch != "" && !task.Merged {
-			line += " — unmerged branch " + task.Branch
-		}
-		lines = append(lines, line)
-	}
-	return strings.Join(lines, "\n")
 }

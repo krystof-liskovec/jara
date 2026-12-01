@@ -13,7 +13,7 @@ import tempfile
 import time
 import uuid
 
-from real_codex_e2e import ROOT, Terminal, run
+from e2e_support import ROOT, Terminal, run
 
 
 def main():
@@ -46,7 +46,9 @@ def main():
             (temp/"known_hosts").write_text(f"[127.0.0.1]:{port} {public}\n")
             ssh_config=temp/"ssh_config"
             ssh_config.write_text(f"Host fixture\n HostName 127.0.0.1\n Port {port}\n User agent\n IdentityFile {temp}/key\n IdentitiesOnly yes\n UserKnownHostsFile {temp}/known_hosts\n")
-            client_env=dict(env,HOME=str(temp),JARA_CONFIG=str(temp/"config.json"),JARA_SSH_CONFIG=str(ssh_config),TERM="xterm-256color")
+            # Sessions run on the container, with plain conversation output.
+            client_env=dict(env,HOME=str(temp),JARA_CONFIG=str(temp/"config.json"),JARA_SSH_CONFIG=str(ssh_config),TERM="xterm-256color",
+                            JARA_RUN_REMOTE="1",JARA_CHAT_PLAIN="1")
             for key in ("OPENAI_API_KEY","CODEX_API_KEY","CODEX_HOME"):
                 client_env.pop(key,None)
             print(run(jara,"remote","add","fixture","--host","fixture",env=client_env),flush=True)
@@ -63,9 +65,15 @@ def main():
                 binding=json.loads((temp/"config.json").read_text())["bindings"][str(directory)]
                 return "/home/agent/.local/share/jara/workspaces/"+binding["workspace"],binding["workspace"]
 
-            def session(workspace):
-                output=run("docker","exec","-u","agent",container,"tmux","-L","jara","list-sessions","-F","#{session_name}|#{@jara_workspace}|#{session_attached}")
-                return next((line.split("|")[0] for line in output.splitlines() if line.split("|")[1]==workspace),None)
+            def daemons():
+                """Running Jara sessions (persistent chat daemons) in the container."""
+                out=subprocess.run(["docker","exec","-u","agent",container,"sh","-c","ls /home/agent/.local/share/jara/chat/*.pid 2>/dev/null"],capture_output=True,text=True).stdout
+                return len(out.split())
+
+            def app_server(path):
+                """Whether Codex's app-server, which Jara's session starts, runs in path."""
+                probe="for p in /proc/[0-9]*; do [ \"$(readlink $p/cwd 2>/dev/null)\" = "+shlex.quote(path)+" ] && tr '\\0' ' ' < $p/cmdline | grep -q 'app-server' && echo yes; done"
+                return "yes" in subprocess.run(["docker","exec","-u","agent",container,"sh","-c",probe],capture_output=True,text=True).stdout
 
             def start(directory):
                 terminal=Terminal([jara,"--copy"],directory,client_env)
@@ -78,19 +86,16 @@ def main():
                         raise AssertionError(terminal.output.decode(errors="replace"))
                     try:
                         path,workspace=remote_path(directory)
-                        name=session(workspace)
-                        if name:
-                            screen=run("docker","exec","-u","agent",container,"tmux","-L","jara","capture-pane","-t",name,"-p")
-                            if "Choose how you want to use Codex" in screen:
-                                return path,workspace,name
+                        if app_server(path):
+                            return path,workspace
                     except (FileNotFoundError,KeyError,RuntimeError):
                         pass
                     time.sleep(0.2)
                 raise AssertionError("Tool preparation/Codex startup timed out:\n"+terminal.output.decode(errors="replace"))
 
-            pa,wa,sa=start(a)
-            print("PASS: project A installed Node 20.20.0 + Go 1.26.0 and launched real Codex",flush=True)
-            pb,wb,sb=start(b)
+            pa,wa=start(a)
+            print("PASS: project A installed Node 20.20.0 + Go 1.26.0 and Jara started real Codex",flush=True)
+            pb,wb=start(b)
             print("PASS: project B selected .nvmrc/go.mod versions alongside project A",flush=True)
 
             def ssh(command):
@@ -123,7 +128,7 @@ def main():
                 assert process["goroot"].endswith("/go/"+go),process
             assert "exec /usr/local/bin/node" in run("docker","exec",container,"cat","/opt/jara/codex-launcher")
             print("PASS: two simultaneous real Codex processes have independent project PATHs and fixed launcher runtime",flush=True)
-            assert len(run("docker","exec","-u","agent",container,"tmux","-L","jara","list-sessions").splitlines())==2
+            assert daemons()==2,daemons()
             for directory,node,go in ((a,"20.20.0","1.26.0"),(b,"22.22.0","1.27.3")):
                 current=run(jara,"tools",cwd=directory,env=client_env)
                 assert node in current and go in current,current
@@ -136,11 +141,11 @@ def main():
                     assert node in selected and go in selected,selected
                 print("PASS: actual Neovim processes invoke each project's Node/Go tools through Jara's editor helper",flush=True)
 
-            # A bad configuration must fail visibly before a new tmux session is created.
+            # A bad configuration must fail visibly before a new session starts.
             bad=temp/"bad-project";bad.mkdir();(bad/"mise.toml").write_text('[tools\nnode = "20.20.0"\n')
             failed=subprocess.run([jara,"--copy"],cwd=bad,env=client_env,text=True,capture_output=True,timeout=30)
             assert failed.returncode and "project tool installation failed" in failed.stdout+failed.stderr,failed.stdout+failed.stderr
-            assert len(run("docker","exec","-u","agent",container,"tmux","-L","jara","list-sessions").splitlines())==2
+            assert daemons()==2,daemons()
             print("PASS: invalid project configuration reports setup failure without affecting running sessions",flush=True)
             for terminal in terminals:
                 terminal.close()

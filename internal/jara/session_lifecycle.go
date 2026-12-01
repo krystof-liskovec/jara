@@ -82,18 +82,6 @@ func initializeSessionLifecycle(session string) error {
 	return installSessionAttachHook(session)
 }
 
-func markSessionAttached(session string) error {
-	unlock, err := lockLifecycle()
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	if err = installSessionAttachHook(session); err != nil {
-		return err
-	}
-	return setLastAttached(session, time.Now())
-}
-
 func recordSessionAttachment(session string) error {
 	if !nameRE.MatchString(session) {
 		return fmt.Errorf("invalid session name")

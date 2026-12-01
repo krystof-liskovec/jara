@@ -169,6 +169,7 @@ func TestOpenLinksExistingCheckoutAndRemembersAssociation(t *testing.T) {
 	script := "#!/bin/sh\ncase \"$*\" in\n" +
 		"*" + rpcToken(Request{Op: "workspace-list"}) + "*) printf '%s' " + quote(string(list)) + ";;\n" +
 		"*" + rpcToken(Request{Op: "info", ID: workspace.ID}) + "*) printf '%s' " + quote(string(info)) + ";;\n" +
+		"*_chat-server*) echo 'unknown command \"_chat-server\"' >&2; exit 1;;\n" + // an older host: the launcher opens it
 		"*_open*) exit 0;;\n*) echo 'unexpected RPC: workspace should be reused' >&2; exit 1;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(script), 0755); err != nil {
 		t.Fatal(err)
@@ -191,7 +192,7 @@ func TestOpenLinksExistingCheckoutAndRemembersAssociation(t *testing.T) {
 	original := os.Stdin
 	os.Stdin = input
 	defer func() { os.Stdin = original }()
-	if err = Run([]string{"--interface", "codex", "--remote", "work", "--source", root}); err != nil {
+	if err = Run([]string{"--run-remote", "--remote", "work", "--source", root}); err != nil {
 		t.Fatal(err)
 	}
 	saved, err := readConfig()
@@ -211,7 +212,7 @@ func TestOpenLinksExistingCheckoutAndRemembersAssociation(t *testing.T) {
 	if _, err = input.Seek(0, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err = Run([]string{"--interface", "codex", "--choose-workspace", "--source", root}); err != nil {
+	if err = Run([]string{"--run-remote", "--choose-workspace", "--source", root}); err != nil {
 		t.Fatal(err)
 	}
 	saved, err = readConfig()

@@ -24,10 +24,9 @@ func TestWorkspaceMenuNames(t *testing.T) {
 }
 
 func TestMenuItemsKeepSessionNumbersAndCleanText(t *testing.T) {
-	item := sessionItem(Workspace{ID: "w-012345678901234567890123", Name: strings.Repeat("long-name", 10)}, Session{Attached: 1}, 2)
-	items := menuTUIItems([]menuItem{item, {Title: "bad\x1b[2Jtitle", Detail: "ok‮", Kind: "new"}})
-	if !strings.Contains(items[0].Title, "Jara terminal #2") {
-		t.Fatalf("session number lost: %q", items[0].Title)
+	items := menuTUIItems([]menuItem{{Title: "  indented", Indent: 1}, {Title: "bad\x1b[2Jtitle", Detail: "ok‮", Kind: "new"}})
+	if !strings.HasPrefix(items[0].Title, "    indented") {
+		t.Fatalf("indent lost: %q", items[0].Title)
 	}
 	if strings.ContainsAny(items[1].Title+items[1].Detail, "\x1b‮") || items[1].Tone != tui.ToneAccent {
 		t.Fatalf("control text or tone: %+v", items[1])

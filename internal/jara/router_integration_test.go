@@ -71,17 +71,6 @@ func TestRoutedConversationsInBrowser(t *testing.T) {
 	if got := strings.Join(ids, ","); !strings.Contains(got, "c-1=Claude Code") || !strings.Contains(got, "codex-a=Codex (switched)") || !strings.Contains(got, "other=Codex") || strings.Contains(got, "codex-b") || strings.Count(got, "codex-a") != 1 {
 		t.Fatalf("browser entries %s", got)
 	}
-	command, err := resumeConversationCommand("Claude Code", "c-1", "/w", []string{"--model", "x"})
-	if err != nil || strings.Join(command, " ") != protocol.ClaudeBinary+" --resume c-1" {
-		t.Fatalf("claude resume %q %v", command, err)
-	}
-	command, _ = resumeConversationCommand("Codex (switched)", "codex-a", "/w", nil)
-	if strings.Join(command, " ") != protocol.CodexBinary+" resume codex-b --include-non-interactive -C /w" {
-		t.Fatalf("mixed resume %q", command)
-	}
-	if conversationRuntime("Codex (switched)", "codex-a") != protocol.AgentCodex || conversationRuntime("Claude Code", "c-1") != protocol.AgentClaude {
-		t.Fatal("conversation runtime")
-	}
 }
 
 func TestAgentRouterPassesClaudeArguments(t *testing.T) {

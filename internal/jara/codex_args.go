@@ -178,25 +178,3 @@ func agentArgsRPC(runtime, action string, input io.Reader, output io.Writer) err
 	}
 	return fmt.Errorf("unknown agent argument operation")
 }
-
-func codexCommand(resume bool, args []string) []string {
-	command := []string{"/usr/local/bin/codex"}
-	if resume {
-		command = append(command, "resume")
-	}
-	return append(command, args...)
-}
-
-func codexResumeLatestCommand(args []string) []string {
-	return append([]string{"/usr/local/bin/codex", "resume", "--last", "--include-non-interactive"}, args...)
-}
-
-func codexResumeAllCommand(args []string) []string {
-	return append([]string{"/usr/local/bin/codex", "resume", "--all", "--include-non-interactive"}, args...)
-}
-
-func warnRunningCodexArgs(args []string) {
-	if len(args) > 0 {
-		fmt.Fprintln(os.Stderr, "Attaching to an existing session; Codex arguments apply only to new processes. Use jara new to start another session with these arguments.")
-	}
-}

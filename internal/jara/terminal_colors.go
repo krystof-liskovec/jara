@@ -57,8 +57,6 @@ func terminalBackground() (terminalRGB, error) {
 	return fallbackTerminalBackground, nil
 }
 
-func (c terminalRGB) hex() string { return fmt.Sprintf("#%02x%02x%02x", c.r, c.g, c.b) }
-
 func (c terminalRGB) foreground() terminalRGB {
 	if (299*int(c.r)+587*int(c.g)+114*int(c.b))/1000 > 128 {
 		return terminalRGB{32, 32, 32}
@@ -66,7 +64,4 @@ func (c terminalRGB) foreground() terminalRGB {
 	return terminalRGB{208, 208, 208}
 }
 
-func (c terminalRGB) oscResponse(slot byte) []byte {
-	return []byte(fmt.Sprintf("\x1b]%d;rgb:%04x/%04x/%04x\x1b\\", slot,
-		uint16(c.r)*257, uint16(c.g)*257, uint16(c.b)*257))
-}
+func (c terminalRGB) hex() string { return fmt.Sprintf("#%02x%02x%02x", c.r, c.g, c.b) }

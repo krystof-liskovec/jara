@@ -140,7 +140,7 @@ Prompts typed while a window reconnects wait in that window until it is back.
   UI and leaves the agent running until that turn finishes. Use `/stop` to stop
   immediately and release its workspace lock.
 - `/detach` closes the UI and leaves the remote session running. Reopen the
-  workspace or use `jara connect --interface jara WORKSPACE_ID` to attach again.
+  workspace or use `jara connect WORKSPACE_ID` to attach again.
 
 Use `/help` to discover commands without leaving the conversation. Commands are
 written on separate lines so they remain readable in narrow SSH terminals.

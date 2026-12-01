@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 import uuid
-from real_codex_e2e import ROOT, run
+from e2e_support import ROOT, run
 
 
 def main():

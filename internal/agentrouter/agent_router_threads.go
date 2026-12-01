@@ -416,18 +416,3 @@ func (t *Thread) codexOpenParams(params map[string]any) map[string]any {
 	}
 	return params
 }
-
-// ResumeCommand reopens the latest segment in its agent's own terminal UI.
-// Claude Code finds sessions by working directory, so callers start it in
-// the conversation's directory.
-func (t *Thread) ResumeCommand() []string {
-	segment := t.Current()
-	if segment.Agent == protocol.AgentClaude {
-		return []string{protocol.ClaudeBinary, "--resume", segment.BackendID}
-	}
-	command := []string{protocol.CodexBinary, "resume", segment.BackendID, "--include-non-interactive"}
-	if t.CWD != "" {
-		command = append(command, "-C", t.CWD)
-	}
-	return command
-}

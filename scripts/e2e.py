@@ -35,7 +35,9 @@ def run(*args, **kwargs):
 
 
 def main():
-    run("go", "build", "-o", str(ROOT / "bin/jara"), "./cmd/jara", cwd=ROOT)
+    run("go", "build", "-o", str(ROOT / "bin/jara"), "./cmd/jara", cwd=ROOT, env=dict(os.environ, CGO_ENABLED="0"))
+    # The jara test binary doubles as a fake `codex app-server` (agentfake).
+    run("go", "test", "-c", "-o", str(ROOT / "bin/jara-fakeagent"), "./internal/jara", cwd=ROOT, env=dict(os.environ, CGO_ENABLED="0"))
     with tempfile.TemporaryDirectory(prefix="jara-e2e-") as directory:
         temp = Path(directory)
         temp.chmod(0o755)  # Disposable fixture repositories are readable by container UID.
@@ -54,7 +56,9 @@ def main():
             known.write_text(f"[127.0.0.1]:{port} {public}\n")
             ssh_config = temp / "ssh_config"
             ssh_config.write_text(f"Host fixture\n HostName 127.0.0.1\n Port {port}\n User agent\n IdentityFile {key}\n IdentitiesOnly yes\n UserKnownHostsFile {known}\n")
-            env = dict(os.environ, JARA_CONFIG=str(temp / "config.json"),
+            # Sessions run on the container (JARA_RUN_REMOTE), and the
+            # conversation interface prints plain lines for these checks.
+            env = dict(os.environ, JARA_CONFIG=str(temp / "config.json"), JARA_RUN_REMOTE="1", JARA_CHAT_PLAIN="1",
                        JARA_SSH_CONFIG=str(ssh_config), TERM="xterm-256color",HOME=str(temp))
             jara = str(ROOT / "bin/jara")
             doctor = run(jara, "remote", "add", "fixture", "--host", "fixture", env=env)
@@ -63,20 +67,31 @@ def main():
             mock.write_text("""#!/bin/sh
 if [ "$1" = login ]; then exit 1; fi
 if [ "$1" = sandbox ]; then exit 0; fi
-utf8=none
-for attempt in $(seq 1 30); do
-  utf8=$(tmux -L jara list-clients -F '#{client_utf8}' | sed -n '1p')
-  [ -n "$utf8" ] && break
-  sleep 0.1
-done
-printf "JARA_TEST_LOCALE:%s:%s:%s\\n" "${LANG:-unset}" "$(locale charmap)" "${utf8:-none}"
-printf "JARA_TEST_CODEX: %s\\n" "$*"
-exec sleep 3600
+JARA_FAKE_AGENT=1 exec /usr/local/lib/jara-fakeagent "$@"
 """)
             mock.chmod(0o755)
-            run("docker", "cp", str(mock), f"{container}:/usr/local/bin/codex")
 
-            def attach(args, cwd, expected="JARA_TEST_CODEX:", argv=None, menu=False):
+            def install_fake_codex(target):
+                run("docker", "cp", str(ROOT / "bin/jara-fakeagent"), f"{target}:/usr/local/lib/jara-fakeagent")
+                run("docker", "cp", str(mock), f"{target}:/usr/local/bin/codex")
+            install_fake_codex(container)
+
+            def daemons(target=container):
+                """Running Jara sessions (persistent chat daemons) in a container."""
+                out = subprocess.run(["docker", "exec", "-u", "agent", target, "sh", "-c",
+                                      "ls /home/agent/.local/share/jara/chat/*.pid 2>/dev/null"], capture_output=True, text=True).stdout
+                return len(out.split())
+
+            def stop_sessions(target=container):
+                subprocess.run(["docker", "exec", "-u", "agent", target, "pkill", "-f", "jara _chat-daemon"], capture_output=True)
+                deadline = time.monotonic() + 10
+                while daemons(target) and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                assert not daemons(target), "sessions did not stop"
+
+            def attach(args, cwd, expected="Jara conversation", argv=None, ready=None):
+                """Open a conversation, wait for it (expected text, or ready()),
+                and leave with /detach, which keeps the session running."""
                 master, slave = pty.openpty()
                 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
                 process = subprocess.Popen(argv or [jara, *args], cwd=cwd, env=env,
@@ -84,21 +99,27 @@ exec sleep 3600
                 os.close(slave)
                 output = b""
                 try:
-                    deadline = time.monotonic() + 15
-                    while expected.encode() not in output and time.monotonic() < deadline:
-                        ready, _, _ = select.select([master], [], [], 0.2)
-                        if ready:
+                    deadline = time.monotonic() + 20
+                    def done():
+                        return ready() if ready else expected.encode() in output
+                    while not done() and time.monotonic() < deadline:
+                        selected, _, _ = select.select([master], [], [], 0.2)
+                        if selected:
                             try:
                                 output += os.read(master, 65536)
                             except OSError:
                                 break
-                        if menu and b"1-9 open" in output:
-                            os.write(master, b"1")
-                            menu = False
-                    assert expected.encode() in output, output.decode(errors="replace")
-                    time.sleep(0.2)
-                    os.write(master, b"\x02d")
-                    process.wait(timeout=10)
+                    assert done(), output.decode(errors="replace")
+                    time.sleep(0.5)
+                    os.write(master, b"/detach\r")
+                    deadline = time.monotonic() + 10
+                    while process.poll() is None and time.monotonic() < deadline:
+                        if select.select([master], [], [], 0.2)[0]:
+                            try:
+                                output += os.read(master, 65536)
+                            except OSError:
+                                pass
+                    process.wait(timeout=1)
                     assert process.returncode == 0, output.decode(errors="replace")
                 finally:
                     if process.poll() is None:
@@ -109,30 +130,27 @@ exec sleep 3600
             workspace = temp / "workspace"
             workspace.mkdir()
             (workspace / "hello").write_text("original\n")
-            attach(["--copy"], workspace, expected="JARA_TEST_LOCALE:C.UTF-8:UTF-8:1")
+            attach(["--copy"], workspace)
             config = json.loads((temp / "config.json").read_text())
             binding = config["bindings"][str(workspace)]
             remote_path = f"/home/agent/.local/share/jara/workspaces/{binding['workspace']}"
             metadata = json.loads(run("docker", "exec", container, "cat", remote_path + ".json"))
             assert metadata["name"] == workspace.name
             assert run("docker", "exec", container, "cat", remote_path + "/hello") == "original"
-            attach([], workspace)  # Reuses the live terminal.
-            inventory=run("docker", "exec", "-u", "agent", container, "tmux", "-L", "jara", "list-sessions","-F","#{session_name}|#{@jara_workspace}|#{session_attached}")
-            assert len(inventory.splitlines()) == 1, inventory
+            attach([], workspace)  # Reuses the running session.
+            assert daemons() == 1, daemons()
             # Phone-style SSH: no local Jara process or client configuration needed.
             plain_ssh = ["ssh", "-tt", "-F", str(ssh_config), "fixture"]
-            attach([], temp, argv=plain_ssh + ["jara connect"], menu=True)
-            attach([], temp, argv=plain_ssh + ["jara connect " + binding["workspace"]])
-            assert len(run("docker", "exec", "-u", "agent", container, "tmux", "-L", "jara", "list-sessions").splitlines()) == 1
+            attach([], temp, argv=plain_ssh + ["jara connect " + binding["workspace"]], ready=lambda: daemons() == 1)
+            assert daemons() == 1, daemons()
             assert "Choose a number" in run("ssh", "-T", "-F", str(ssh_config), "fixture", "jara connect", input="q\n")
             run("ssh", "-T", "-F", str(ssh_config), "fixture", "printf shell-ok")
-            print("PASS: plain SSH menu/direct workspace, reuse, detach and ordinary shell", flush=True)
+            print("PASS: plain SSH launcher/direct workspace, reuse, detach and ordinary shell", flush=True)
             (workspace / "hello").write_text("local\n")
-            failure = subprocess.run([jara, "sync", "push"], cwd=workspace, env=env, capture_output=True, text=True)
-            assert failure.returncode and "running agent" in failure.stderr
-            run("docker", "exec", "-u", "agent", container, "tmux", "-L", "jara", "kill-server")
+            # An idle, detached Jara session gives way to a push.
             run(jara, "sync", "push", cwd=workspace, env=env)
             assert run("docker", "exec", container, "cat", remote_path + "/hello") == "local"
+            stop_sessions()
             run("docker", "exec", container, "sh", "-c", f"printf remote > {remote_path}/hello")
             run(jara, "sync", "pull", cwd=workspace, env=env)
             assert (workspace / "hello").read_text() == "remote"
@@ -151,9 +169,10 @@ exec sleep 3600
             (workspace/".jaraignore").write_text("hello\n")
             run(jara,"sync","push","--delete",cwd=workspace,env=env)
             assert run("docker","exec",container,"cat",remote_path+"/hello")=="conflict-local"
-            attach(["resume"], workspace, "JARA_TEST_CODEX: resume")
-            run("docker", "exec", "-u", "agent", container, "tmux", "-L", "jara", "kill-server")
-            attach([], temp, "JARA_TEST_CODEX: resume", argv=plain_ssh + ["jara connect --resume " + binding["workspace"]])
+            attach(["resume"], workspace)
+            stop_sessions()
+            attach([], temp, argv=plain_ssh + ["jara connect " + binding["workspace"]], ready=lambda: daemons() == 1)
+            stop_sessions()
 
             # A repository with a local-only branch/commit must arrive intact.
             origin=temp/"origin.git"
@@ -178,7 +197,7 @@ exec sleep 3600
             repo_path=f"/home/agent/.local/share/jara/workspaces/{repo_id}"
             assert run("docker","exec","-u","agent",container,"git","-C",repo_path,"rev-parse","HEAD")==head
             assert run("docker","exec","-u","agent",container,"git","-C",repo_path,"branch","--show-current")=="local-only"
-            run("docker","exec","-u","agent",container,"tmux","-L","jara","kill-server")
+            stop_sessions()
             (repository/"committed").write_text("working edit")
             run(jara,"sync","push",cwd=repository,env=env)
             assert run("docker","exec",container,"cat",repo_path+"/committed")=="working edit"
@@ -273,7 +292,7 @@ exec sleep 3600
             try:
                 second_binary=run("docker","exec",second,"sh","-c","command -v jara")
                 run("docker","cp",str(ROOT/"bin/jara"),f"{second}:{second_binary}")
-                run("docker","cp",str(mock),f"{second}:/usr/local/bin/codex")
+                install_fake_codex(second)
                 second_port=run("docker","port",second,"22/tcp").rsplit(":",1)[1]
                 second_public=run("docker","exec",second,"cat","/var/lib/jara/ssh/ssh_host_ed25519_key.pub")
                 with known.open("a") as file:
@@ -285,7 +304,7 @@ exec sleep 3600
                 attach([],workspace)
                 latest=json.loads((temp/"config.json").read_text())
                 assert latest["bindings"][str(workspace)]["remote"]=="second"
-                assert len(run("docker","exec","-u","agent",second,"tmux","-L","jara","list-sessions").splitlines())==1
+                assert daemons(second)==1, daemons(second)
             finally:
                 subprocess.run(["docker","rm","-f",second],check=True,capture_output=True)
 
@@ -293,7 +312,7 @@ exec sleep 3600
             failure = subprocess.run([jara, "migrate"], env=env, capture_output=True, text=True)
             assert failure.returncode and "unavailable" in failure.stderr
             run("ssh", "-F", str(ssh_config), "fixture", "true")  # Ordinary exec stays available.
-            print("PASS: named/multiple remotes, remembered selection, copy/reopen, detach/reattach, busy guard, push/pull, conflicts, explicit deletions, ignore protection, plain resume, unpublished clone and edits, editor adapters/import, forward/reverse TCP, ordinary SSH")
+            print("PASS: named/multiple remotes, remembered selection, copy/reopen, detach/reattach, push past an idle session, push/pull, conflicts, explicit deletions, ignore protection, resume, unpublished clone and edits, editor adapters/import, forward/reverse TCP, ordinary SSH")
         finally:
             subprocess.run(["docker", "rm", "-f", container], check=True, capture_output=True)
 

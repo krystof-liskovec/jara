@@ -8,26 +8,14 @@ import (
 	"krystof.liskovec/jara/internal/protocol"
 )
 
-// validateAgentFlags checks --agent, --interface and --note before any remote
-// work starts, so a bad combination fails without side effects.
-func validateAgentFlags(action, agent, userInterface, note string) error {
-	if note != "" && action != "handoff" {
-		return fmt.Errorf("--note requires jara handoff")
-	}
-	if len(note) > maxBackgroundPrompt {
-		return fmt.Errorf("handoff note exceeds 64 KiB")
-	}
-	if action == "handoff" && userInterface == "jara" {
-		return fmt.Errorf("jara handoff starts an agent terminal; omit --interface")
-	}
+// validateAgentFlags checks --agent before any remote work starts, so a bad
+// name fails without side effects.
+func validateAgentFlags(action, agent string) error {
 	if agent == "" {
 		return nil
 	}
-	runtime, err := protocol.NormalizeAgent(agent)
-	if err != nil {
-		return err
-	}
-	return validateAgentInterface(runtime, userInterface)
+	_, err := protocol.NormalizeAgent(agent)
+	return err
 }
 
 // resolveClientAgent picks the runtime for a session: an explicit --agent,

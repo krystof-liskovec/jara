@@ -32,10 +32,11 @@ node = "22.22.0"
 go = "1.27.3"
 ```
 
-Jara installs missing tools before creating a Codex terminal. It then launches the
-actual Codex executable through `mise exec`, with that project's resolved PATH
-and tool environment. Both sessions can run at once. Existing running sessions
-are reattached without replacing their environment.
+Jara installs missing tools before starting a workspace's session. It then
+launches the agent server, and through it the actual Codex and Claude Code
+executables, through `mise exec`, with that project's resolved PATH and tool
+environment. Both sessions can run at once. Existing running sessions are
+reconnected without replacing their environment.
 
 Use exact versions or a committed `mise.lock` for reproducibility. Floating
 requests such as `node = "22"` or `latest` follow mise's resolution rules; Jara

@@ -190,7 +190,7 @@ func reconnectRemoteJaraClient(remote Remote, request Request, thread string) (*
 func reconnectRelayJaraClient(relay chatRelay, request Request, thread string) (*appConnection, remoteChatServerReady, error) {
 	request.Conversation = thread
 	request.New, request.Resume, request.ResumeLatest = false, false, false
-	request.Prompt, request.BackgroundPromptID = "", ""
+	request.Prompt = ""
 	diagnostics := &chatDiagnosticBuffer{}
 	connection, err := startChatServerCommand(relay(request), diagnostics)
 	if err != nil {

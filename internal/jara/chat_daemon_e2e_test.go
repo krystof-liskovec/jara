@@ -254,9 +254,9 @@ func TestPersistentChatDaemonProxiesRemoteServerAndHandsOff(t *testing.T) {
 	if lock, _ := workspacePath("w-e2e"); fileExists(lock + ".lock") {
 		t.Fatal("daemon left its workspace lock behind")
 	}
-	saved, has, err := prepareChatDaemonForCodex("w-e2e")
+	saved, has, err := readSavedChatDaemonState("w-e2e", paths)
 	if err != nil || !has || saved.Conversation != "codex-thread-1" {
-		t.Fatalf("handoff after stop = %+v %v %v", saved, has, err)
+		t.Fatalf("state after stop = %+v %v %v", saved, has, err)
 	}
 }
 

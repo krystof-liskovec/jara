@@ -15,18 +15,6 @@ import (
 	"golang.org/x/term"
 )
 
-func detectTerminalBackground() (terminalRGB, error) {
-	if color, configured, err := configuredTerminalBackground(); err != nil {
-		return terminalRGB{}, err
-	} else if configured {
-		return color, nil
-	}
-	if color, ok := probeTerminalBackground(); ok {
-		return color, nil
-	}
-	return fallbackTerminalBackground, nil
-}
-
 func probeTerminalBackground() (terminalRGB, bool) {
 	in, out := int(os.Stdin.Fd()), int(os.Stdout.Fd())
 	if !term.IsTerminal(in) || !term.IsTerminal(out) {

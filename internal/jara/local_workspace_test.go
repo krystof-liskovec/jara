@@ -34,52 +34,30 @@ func TestWorkspaceUsesRemoteOnlyWhenNamedOrAttached(t *testing.T) {
 
 // Without any remote, the native interface runs the agent CLI from PATH in
 // the current folder.
-func TestRunWithoutRemoteStartsLocalNativeAgent(t *testing.T) {
+func TestLocalFolderWithoutCodexExplainsWhatJaraNeeds(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell fixture")
 	}
 	dir := t.TempDir()
 	project := filepath.Join(dir, "project")
-	if err := os.MkdirAll(filepath.Join(project, "sub"), 0700); err != nil {
+	if err := os.MkdirAll(project, 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("JARA_CONFIG", filepath.Join(dir, "config.json"))
 	t.Setenv("JARA_DATA", filepath.Join(dir, "data"))
-	t.Setenv("JARA_CODEX_ARGS", "")
 	bin := filepath.Join(dir, "bin")
 	if err := os.MkdirAll(bin, 0700); err != nil {
 		t.Fatal(err)
 	}
-	record := filepath.Join(dir, "record")
-	script := "#!/bin/sh\npwd > " + quote(record) + "\necho \"$@\" >> " + quote(record) + "\n"
-	for _, name := range []string{"codex", "claude", "ssh"} {
-		body := script
-		if name == "ssh" {
-			body = "#!/bin/sh\necho 'ssh must not run' >&2\nexit 1\n"
-		}
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	source := filepath.Join(project, "sub")
-	if err := Run([]string{"resume", "--interface", "codex", "--agent", "claude", "--source", source}); err != nil {
+	// Claude Code alone: no native fallback any more; Jara needs Codex's
+	// app-server here, or a remote host.
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\necho 'claude must not run' >&2\nexit 1\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(record)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	resolved, _ := filepath.EvalSymlinks(source)
-	if len(lines) != 2 || lines[0] != resolved || lines[1] != "--resume" {
-		t.Fatalf("agent ran as %q", lines)
-	}
-	if _, err = os.Stat(os.Getenv("JARA_CONFIG")); err == nil {
-		c, _ := readConfig()
-		if len(c.Bindings) != 0 {
-			t.Fatalf("a local session attached the folder: %+v", c.Bindings)
-		}
+	t.Setenv("PATH", bin)
+	err := Run([]string{"--agent", "claude", "--source", project})
+	if err == nil || !strings.Contains(err.Error(), "needs the Codex CLI") || !strings.Contains(err.Error(), "--remote") {
+		t.Fatalf("open without Codex = %v", err)
 	}
 }
 

@@ -72,17 +72,10 @@ Depth is found from the `JARA_TASK_ID` of the delegating agent's process
 ancestry, because Codex does not pass arbitrary environment variables to MCP
 servers. Running tasks also count toward the host's session limit.
 
-## Handoff
+## Switching providers
 
-`jara handoff` is the user-facing counterpart: it opens the current workspace
-with the other agent (or `--agent NAME`). The new agent starts with a briefing
-that includes:
+To continue a conversation on the other provider, switch with `/model` (F2)
+inside it; the conversation keeps its history, and the repository carries the
+work. Delegation is for running a separate task on the other provider in
+parallel.
 
-- the Git branch, status, and diff summary;
-- recent commits;
-- pending delegated tasks with unmerged branches;
-- an optional `--note`.
-
-Agent conversation formats are not interchangeable, so the repository, not the
-previous transcript, carries the state. The project menu also offers
-*Hand off this workspace*.

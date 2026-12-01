@@ -3,25 +3,20 @@ package jara
 import (
 	"errors"
 	"io"
-
-	"krystof.liskovec/jara/internal/protocol"
 )
 
-// newConversationRows offers one new conversation per installed agent at the
-// top of a project, so starting one never needs paging past its history.
+// newConversationRows offers a new conversation at the top of a project, so
+// starting one never needs paging past its history. It starts on the default
+// provider (Codex or Claude Code); /model switches inside it.
 func newConversationRows(p conversationProject) []menuItem {
 	if !p.Workspace.Ready {
 		return []menuItem{}
 	}
-	var rows []menuItem
-	for _, runtime := range installedAgentRuntimes() {
-		rows = append(rows, menuItem{Title: "New " + protocol.AgentDisplayName(runtime) + " conversation", Detail: "Start an agent terminal", Workspace: p.Workspace.ID, Kind: "new", Agent: runtime})
-	}
-	return rows
+	return []menuItem{{Title: "New conversation", Detail: "Default provider; /model switches", Workspace: p.Workspace.ID, Kind: "new"}}
 }
 
 // chooseNewConversation is the Projects menu's shortcut: pick a project the
-// host has files for, then the agent when more than one is installed.
+// host has files for.
 func chooseNewConversation(projects []conversationProject) (menuItem, error) {
 	var ready []conversationProject
 	rows := []menuItem{}

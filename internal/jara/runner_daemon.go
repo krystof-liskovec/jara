@@ -178,7 +178,7 @@ func runLocalRunnerDaemon(q Request) error {
 func localRunnerAgentServer(q Request, cwd string) (*exec.Cmd, error) {
 	codex, err := exec.LookPath("codex")
 	if err != nil {
-		return nil, fmt.Errorf("the Jara interface needs the Codex CLI on PATH (install it, or use --interface codex --agent claude for Claude Code alone): %w", err)
+		return nil, fmt.Errorf("Jara needs the Codex CLI on PATH (Claude Code runs through it too); install it: %w", err)
 	}
 	codexArgs, err := configuredCodexArgs(q.CodexArgs)
 	if err != nil {

@@ -93,7 +93,7 @@ func codexAppServerArgs(provider chatRuntime, args []string) ([]string, error) {
 		key, mapped := keys[flag]
 		passthrough := flag == "-c" || flag == "--config" || flag == "--enable" || flag == "--disable"
 		if !mapped && !passthrough {
-			return nil, fmt.Errorf("Codex argument %q is unsupported by --interface jara; use --interface codex or a -c configuration override", flag)
+			return nil, fmt.Errorf("Codex argument %q is unsupported by Jara's interface; use a -c configuration override instead", flag)
 		}
 		if mapped && !provider.supportsConfiguration(key) {
 			return nil, fmt.Errorf("chat runtime provider %q does not support %s", provider.name, key)

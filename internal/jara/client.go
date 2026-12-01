@@ -202,9 +202,7 @@ func run(args []string) error {
 	args, tail := splitCodexArgs(args)
 	var codexArgs codexArgList
 	f.Var(&codexArgs, "codex-arg", "additional Codex argument (repeatable)")
-	chatInterface := f.String("interface", "", "conversation interface: jara (default for open, new, resume, and sessions) or codex")
-	agentName := f.String("agent", "", "agent runtime: codex or claude")
-	note := f.String("note", "", "handoff note for the receiving agent")
+	agentName := f.String("agent", "", "provider new conversations start on: codex or claude")
 	remoteName := f.String("remote", "", "named remote")
 	clone := f.Bool("clone", false, "skip workspace discovery and clone confirmation")
 	chooseWorkspace := f.Bool("choose-workspace", false, "choose an existing checkout for this local folder")
@@ -212,9 +210,7 @@ func run(args []string) error {
 	source := f.String("source", "", "source directory")
 	editor := f.String("editor", "", "editor override")
 	newTree := f.Bool("worktree", false, "create a separate Git worktree")
-	latest := f.Bool("latest", false, "resume Codex's latest session")
-	resumeLatest := f.Bool("resume-latest", false, "continue Codex's latest session with a prompt")
-	takeover := f.Bool("takeover", false, "detach other terminal clients")
+	latest := f.Bool("latest", false, "resume the latest conversation")
 	runLocal := f.Bool("local", false, "run the agent on this device (the default when Codex is installed here)")
 	runRemote := f.Bool("run-remote", false, "run the agent on the remote host instead of this device")
 	takeOver := f.Bool("take-over", false, "continue here although another device looks online")
@@ -239,64 +235,43 @@ func run(args []string) error {
 	if err = f.Parse(args); err != nil {
 		return err
 	}
-	if err = validateChatInterface(*chatInterface); err != nil {
+	if err = validateAgentFlags(action, *agentName); err != nil {
 		return err
 	}
-	if *chatInterface == "" {
-		*chatInterface = defaultChatInterface(action)
-	}
-	if err = validateAgentFlags(action, *agentName, *chatInterface, *note); err != nil {
-		return err
-	}
-	if *chatInterface == "jara" && action != "open" && action != "new" && action != "resume" && action != "sessions" {
-		return fmt.Errorf("--interface jara requires open, new, resume, or sessions")
-	}
-	prompt := ""
-	if action == "run" {
-		prompt = strings.Join(f.Args(), " ")
-		if strings.TrimSpace(prompt) == "" {
-			return fmt.Errorf("use jara run [--resume-latest] [OPTIONS] PROMPT")
-		}
-		if len(prompt) > maxBackgroundPrompt {
-			return fmt.Errorf("prompt exceeds 64 KiB")
-		}
-	} else if f.NArg() != 0 {
+	if f.NArg() != 0 {
 		return fmt.Errorf("unexpected argument %q", f.Arg(0))
 	}
 	codexArgs = append(codexArgs, tail...)
 	if err = validateCodexArgs(codexArgs); err != nil {
 		return err
 	}
-	if len(codexArgs) > 0 && action != "open" && action != "new" && action != "resume" && action != "run" && action != "handoff" && action != "sessions" {
-		return fmt.Errorf("agent arguments require open, new, resume, run, handoff, or sessions")
+	if len(codexArgs) > 0 && action != "open" && action != "new" && action != "resume" && action != "sessions" {
+		return fmt.Errorf("agent arguments require open, new, resume, or sessions")
 	}
 	switch action {
-	case "open", "resume", "new", "run", "handoff", "sessions", "edit", "sync", "doctor", "forward", "reverse", "tunnel", "tools":
+	case "open", "resume", "new", "sessions", "edit", "sync", "doctor", "forward", "reverse", "tunnel", "tools":
 	default:
 		return fmt.Errorf("unknown command %q; see jara --help", action)
 	}
 	if action == "open" || action == "new" || action == "resume" || action == "sessions" {
 		offerUpdatesAtStart(c)
 	}
-	localEligible := *chatInterface == "jara" && (action == "open" || action == "new" || action == "resume")
+	localEligible := action == "open" || action == "new" || action == "resume"
 	if (*runLocal || *takeOver) && (!localEligible || *runRemote) {
-		return fmt.Errorf("--local and --take-over require open, new, or resume in the Jara interface, without --run-remote")
+		return fmt.Errorf("--local and --take-over require open, new, or resume, without --run-remote")
 	}
 	useLocal := *runLocal || *takeOver || localEligible && !*runRemote && defaultLocalRunner()
 	if *latest && action != "resume" {
 		return fmt.Errorf("--latest requires jara resume")
 	}
-	if *resumeLatest && action != "run" {
-		return fmt.Errorf("--resume-latest requires jara run")
-	}
 	if *clone && *copyMode {
 		return fmt.Errorf("--clone and --copy are mutually exclusive")
 	}
-	if *chooseWorkspace && (*clone || *copyMode || action != "open" && action != "new" && action != "resume" && action != "run") {
-		return fmt.Errorf("--choose-workspace requires open, new, resume, or run without --clone or --copy")
+	if *chooseWorkspace && (*clone || *copyMode || action != "open" && action != "new" && action != "resume") {
+		return fmt.Errorf("--choose-workspace requires open, new, or resume without --clone or --copy")
 	}
-	if *newTree && action != "new" && action != "run" {
-		return fmt.Errorf("--worktree requires jara new or jara run")
+	if *newTree && action != "new" {
+		return fmt.Errorf("--worktree requires jara new")
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -325,9 +300,8 @@ func run(args []string) error {
 		if *takeOver {
 			return fmt.Errorf("--take-over needs a folder attached to a remote")
 		}
-		return openLocalWorkspace(c, localOpen{action: action, chatInterface: *chatInterface, agent: *agentName,
-			note: *note, prompt: prompt, root: root, rel: rel, codexArgs: codexArgs,
-			latest: *latest, resumeLatest: *resumeLatest, worktree: *newTree})
+		return openLocalWorkspace(c, localOpen{action: action, agent: *agentName,
+			root: root, rel: rel, codexArgs: codexArgs, latest: *latest, worktree: *newTree})
 	}
 	chatPlace.root = root // /remote moves this folder's conversation
 	chosen := *remoteName
@@ -352,26 +326,13 @@ func run(args []string) error {
 		}
 		q.CodexArgs = codexArgs
 		q.RemoteName = chosen // shown in the host's terminal status bar
-		q.UserInterface = *chatInterface
+		q.UserInterface = "jara"
 		if q.Runtime, err = resolveClientAgent(c, root, chosen, action, *agentName); err != nil {
 			return err
 		}
 		q.AgentExplicit = *agentName != ""
-		if err = validateAgentInterface(q.Runtime, q.UserInterface); err != nil {
-			return err
-		}
-		if action == "handoff" {
-			q.New, q.Handoff, q.Prompt = true, true, *note
-		}
 		if action == "resume" {
 			q.ResumeLatest = *latest
-		}
-		if action == "run" {
-			q.New = true
-			q.Worktree = *newTree
-			q.Background = true
-			q.Prompt = prompt
-			q.ResumeLatest = *resumeLatest
 		}
 		applyChatFinished(root, &q)
 		noteChatMoves(r, chosen, localRunnerOpen{remote: r, remoteName: chosen, binding: b, root: root, isGit: isGit, includeIgnored: *includeIgnored},
@@ -471,8 +432,8 @@ func run(args []string) error {
 			return openLocalRunner(localRunnerOpen{remote: r, remoteName: chosen, binding: b, root: root,
 				isGit: isGit, includeIgnored: *includeIgnored, takeOver: *takeOver}, q)
 		}
-	} else if action == "open" || action == "new" || action == "resume" || action == "run" || action == "handoff" {
-		if err = syncLocalChangesBeforeSession(r, b, root, chosen, *includeIgnored, isGit, clonePromptReader, *chatInterface == "jara" && action != "run"); err != nil {
+	} else if action == "open" || action == "new" || action == "resume" {
+		if err = syncLocalChangesBeforeSession(r, b, root, chosen, *includeIgnored, isGit, clonePromptReader, true); err != nil {
 			return err
 		}
 	}
@@ -490,7 +451,7 @@ func run(args []string) error {
 			fmt.Fprintf(os.Stderr, "Branch differs: local %q, remote %q; remote checkout preserved.\n", localBranch, info.Branch)
 		}
 	}
-	q := Request{ID: b.Workspace, Subdir: filepath.ToSlash(rel), Resume: action == "resume", New: action == "new", Worktree: *newTree, Takeover: *takeover}
+	q := Request{ID: b.Workspace, Subdir: filepath.ToSlash(rel), Resume: action == "resume", New: action == "new", Worktree: *newTree}
 	if action == "edit" || action == "tools" {
 		return openEditorOrTools(c, r, chosen, b, rel, action, toolsAction, *editor)
 	}

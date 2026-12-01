@@ -258,25 +258,6 @@ func TestTaskStateAndLimits(t *testing.T) {
 	}
 }
 
-func TestHandoffPromptAndTarget(t *testing.T) {
-	t.Setenv("JARA_DATA", t.TempDir())
-	repo := gitFixture(t)
-	_ = os.WriteFile(filepath.Join(repo, "a.txt"), []byte("changed\n"), 0600)
-	prompt := handoffPrompt(repo, protocol.AgentCodex, protocol.AgentClaude, "finish the parser")
-	for _, want := range []string{"from Codex", "finish the parser", "M a.txt", "init", "You are Claude Code"} {
-		if !strings.Contains(prompt, want) {
-			t.Fatalf("handoff prompt lacks %q:\n%s", want, prompt)
-		}
-	}
-	command, err := agentTerminalCommand(Request{Runtime: protocol.AgentClaude, Handoff: true, Prompt: "p"}, []string{"--add-dir", "x"})
-	if err != nil || !slices.Equal(command, []string{protocol.ClaudeBinary, "--add-dir", "x", "--", "p"}) {
-		t.Fatalf("handoff command %q, %v", command, err)
-	}
-	if got := sessionMenuLabel(Request{Handoff: true, Runtime: protocol.AgentCodex}); got != "Handoff to Codex" {
-		t.Fatalf("label %q", got)
-	}
-}
-
 func TestResolveClientAgent(t *testing.T) {
 	c := Config{Agent: protocol.AgentCodex, Remotes: map[string]Remote{"work": {Agent: protocol.AgentClaude}}, WorkspaceAgents: map[string]string{"/repo": protocol.AgentCodex}}
 	cases := []struct{ root, remote, action, explicit, want string }{
@@ -292,7 +273,7 @@ func TestResolveClientAgent(t *testing.T) {
 			t.Fatalf("%+v: %q %v", c2, got, err)
 		}
 	}
-	if validateAgentFlags("open", "", "codex", "note") == nil {
-		t.Fatal("--note needs handoff")
+	if validateAgentFlags("open", "gemini") == nil || validateAgentFlags("open", "claude") != nil {
+		t.Fatal("--agent validation")
 	}
 }

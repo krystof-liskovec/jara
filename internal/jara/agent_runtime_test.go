@@ -25,59 +25,6 @@ func TestNormalizeAgentRuntime(t *testing.T) {
 	if _, err := protocol.NormalizeAgent("gemini"); err == nil {
 		t.Fatal("unknown runtimes must be rejected")
 	}
-	if err := validateAgentInterface(protocol.AgentClaude, "jara"); err != nil {
-		t.Fatalf("Claude Code is served to the Jara UI by the agent router: %v", err)
-	}
-	if err := validateAgentInterface(protocol.AgentClaude, "codex"); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestAgentTerminalCommands(t *testing.T) {
-	args := []string{"--model", "opus"}
-	cases := []struct {
-		q    Request
-		want []string
-	}{
-		{Request{}, []string{protocol.CodexBinary, "--model", "opus"}},
-		{Request{Runtime: protocol.AgentClaude}, []string{protocol.ClaudeBinary, "--model", "opus"}},
-		{Request{Runtime: protocol.AgentClaude, Resume: true}, []string{protocol.ClaudeBinary, "--resume", "--model", "opus"}},
-		{Request{Runtime: protocol.AgentClaude, ResumeLatest: true}, []string{protocol.ClaudeBinary, "--continue", "--model", "opus"}},
-	}
-	for _, c := range cases {
-		got, err := agentTerminalCommand(c.q, args)
-		if err != nil || !slices.Equal(got, c.want) {
-			t.Fatalf("%+v: got %q, %v; want %q", c.q, got, err, c.want)
-		}
-	}
-	t.Setenv("JARA_DATA", t.TempDir())
-	if got, err := agentTerminalCommand(Request{Runtime: protocol.AgentClaude, Agent: "Codex", Conversation: "thread"}, nil); err != nil || got[0] != protocol.CodexBinary || got[1] != "resume" {
-		t.Fatalf("a saved Codex conversation resumes in Codex: %q %v", got, err)
-	}
-	if !terminalBinaryAllowed(protocol.ClaudeBinary) || terminalBinaryAllowed("/bin/sh") {
-		t.Fatal("terminal relay allow-list is wrong")
-	}
-}
-
-func TestBackgroundClaudeKeepsPromptOutOfArguments(t *testing.T) {
-	q := Request{Runtime: protocol.AgentClaude, ResumeLatest: true, Prompt: "--dangerous prompt", CodexArgs: []string{"--permission-mode", "acceptEdits"}}
-	got := backgroundClaudeCommand(q)
-	want := []string{protocol.ClaudeBinary, "--print", "--continue", "--permission-mode", "acceptEdits"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("got %q, want %q", got, want)
-	}
-}
-
-func TestClaudeSessionLabels(t *testing.T) {
-	if got := sessionMenuLabel(Request{Runtime: protocol.AgentClaude}); got != "Claude Code" {
-		t.Fatalf("label %q", got)
-	}
-	if got := sessionMenuLabel(Request{Runtime: protocol.AgentClaude, ResumeLatest: true}); got != "Resume latest Claude Code" {
-		t.Fatalf("label %q", got)
-	}
-	if got := sessionMenuLabel(Request{}); got != "" {
-		t.Fatalf("Codex default label changed: %q", got)
-	}
 }
 
 func TestValidateClaudeToken(t *testing.T) {
