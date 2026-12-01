@@ -12,10 +12,53 @@ support the query and its theme differs from the configured background.
 `JARA_THEME=light` and `JARA_THEME=dark` explicitly select fixed palettes;
 `NO_COLOR` disables styling.
 
-The interface uses warm orange accents, an inset search field, and a bottom
-shortcut bar. Desktop lists are centered at a readable width; phones use the
-available width, with compact spacing on short screens. Selection never
-changes row content. Search includes metadata and titles; long lists paginate.
+Menus are drawn with [Bubble Tea](https://github.com/charmbracelet/bubbletea)
+and [Lip Gloss](https://github.com/charmbracelet/lipgloss): a rounded frame with
+the title set into its top border and the shortcuts into its bottom one, warm
+orange accents, and a selection bar on the chosen row. Lists are centered at a
+readable width on desktops and use the whole width on phones, with each row's
+detail line hidden on short screens. Selection never changes row content.
+Typing searches titles and details; long lists scroll with the selection.
+
+## Launcher
+
+`jara connect` on a host, and the SSH entry point, open the launcher:
+
+```text
+╭─ jara · jellyfish ─────────────────────────────────────────────────╮
+│ PROJECTS                  │ jara                                   │
+│▌ ● jara           desktop │ ● runs on desktop · working            │
+│  ◐ anytoggl          host │ main · krystof.liskovec@gitea          │
+│  ◆ website                │                                        │
+│                           │  + New Codex conversation              │
+│ MORE                      │    Asks where to run it                │
+│  ⇄ Devices                │  ○ Fix sync lockout     desktop        │
+│  ↻ All Codex conversations│    Codex · working · recent            │
+│  ✦ Diagnostics            │  ○ Idle file watcher                   │
+╰─ ↑↓ move  ⏎ open  n new  type search  r refresh  esc quit ─────────╯
+```
+
+The sidebar lists projects, each with where its agent runs now: a device
+(`desktop`, green, orange while a turn runs; `⏾` when it went offline), this
+host (`host`, blue), or nothing. Below them are Devices, Other hosts, Codex's
+own history picker, Terminals and Diagnostics. The right pane shows the
+selected project: where it runs, its branch and origin, a new-conversation row
+per installed agent, and its conversations, newest first. Conversations a
+device checkpointed here are listed too, even when this host never ran them;
+the one a machine has open carries that machine's name.
+
+Starting a new conversation (Enter on its row, or `n`) asks where to run it
+when there is a choice, in the Jara interface:
+
+- **The device running the workspace** — it starts there and you follow it
+  from here, as with any conversation a device runs.
+- **This host** — the device hands the workspace over first (after a running
+  turn), as `/remote` would; the device does not take it back by itself.
+- **Another linked device with the folder** (`jara device allow`) — it claims
+  the workspace and starts the session there.
+
+On a phone-width terminal the launcher shows one pane at a time: Enter opens a
+project, Esc returns to the list.
 
 ## GitLab and Gitea repositories
 
@@ -35,8 +78,9 @@ the repository name; owner and host remain visible in the secondary line to
 distinguish repositories with the same name. Projects sort by the most recently
 updated conversation. Empty registered projects remain available for new chats.
 
-Projects reloads history and terminal counts when you return to the list. Use
-**Refresh projects** to fetch chats created elsewhere while the menu was open.
+Projects reloads history, terminal counts and where each project runs when you
+return to the list. Press `r` in the launcher (or choose **Refresh projects** in
+the plain menus) to fetch chats created elsewhere while it was open.
 History failures display **History unavailable**, rather than a misleading zero
 count; partial results show a lower-bound count and **history incomplete**.
 The Codex history fallback remains available, with the loading error visible.
@@ -118,12 +162,19 @@ Sources: [Codex app-server](https://learn.chatgpt.com/docs/app-server),
 
 ## Keyboard navigation
 
-Up/Down move the selection; Right and Enter open the selected item. Left returns
-to the parent menu. Backspace also returns, except while editing search text;
-after the search is empty, another Backspace returns. These keys work with both
-standard and application-mode terminal arrow sequences.
+Up/Down (or `j`/`k`, Ctrl-P/Ctrl-N) move the selection; Page Up/Down and
+Home/End jump. Right and Enter open the selected item, and `1`–`9` open the
+rows numbered on screen. Left, Escape, `q` and Backspace return to the parent
+menu. Typing any other text searches; `/` starts a search explicitly.
+Backspace edits the search, and once it is empty, another Backspace returns.
+Escape clears a search before it returns. These keys work with both standard
+and application-mode terminal arrow sequences.
 
-Ctrl-C closes the entire Jara interface, including through nested menus and an
-SSH client menu. It never means Back. Jara restores terminal state and exits with
-status 130. Inside an attached agent terminal, that agent handles its own keys.
-The `q` and Escape shortcuts retain their existing Back/search-clear behavior.
+In the launcher, Tab or Right moves from the projects to the selected
+project's rows, Left or Escape moves back, `n` starts a new conversation and
+`r` reloads. Escape on the projects leaves.
+
+Ctrl-C (or Ctrl-D) closes the entire Jara interface, including through nested
+menus and an SSH client menu. It never means Back. Jara restores terminal state
+and exits with status 130. Inside an attached agent terminal, that agent
+handles its own keys.

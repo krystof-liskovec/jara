@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -18,22 +17,6 @@ func TestConversationProjectsGroupDirectoriesAndSortActivity(t *testing.T) {
 	}
 	if projectName(groups[1]) != "project" || projectName(groups[2]) != "beta" {
 		t.Fatalf("incorrect recency: %+v", groups)
-	}
-}
-
-func TestEveryMenuKeepsRowContentStable(t *testing.T) {
-	items := []menuItem{{Title: "First prompt", Detail: "Codex · saved"}, {Title: "Second prompt", Detail: "Codex · 1 live"}}
-	for _, title := range []string{"Projects", "Credentials", "Deployment"} {
-		a := menuLines(title, items, 0, 100, 24)
-		b := menuLines(title, items, 1, 100, 24)
-		for i := range a {
-			if strings.TrimLeft(a[i], "▸ ") != strings.TrimLeft(b[i], "▸ ") {
-				t.Fatalf("selection changed content: %q / %q", a[i], b[i])
-			}
-		}
-		if strings.Contains(strings.Join(a, "\n"), "PREVIEW") {
-			t.Fatal("preview returned")
-		}
 	}
 }
 

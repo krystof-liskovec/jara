@@ -80,7 +80,7 @@ func TestMenuKeyboardNavigation(t *testing.T) {
 						t.Fatalf("helper closed: %s", output)
 					}
 					output += part
-					if !sent && strings.Contains(output, "JARA") {
+					if !sent && strings.Contains(output, "search") {
 						if _, err = terminal.Write([]byte(test.keys)); err != nil {
 							t.Fatal(err)
 						}

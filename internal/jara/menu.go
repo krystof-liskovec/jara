@@ -23,83 +23,9 @@ type menuItem struct {
 	Kind                     string
 	Action                   string
 	Indent                   int
-}
-
-func menuPageSize(width, height int) int {
-	if height < 14 {
-		return max(1, min(9, (height-5)/2))
-	}
-	return max(1, min(9, (height-7)/3))
-}
-
-func menuLines(title string, items []menuItem, selected, width, height int) []string {
-	return menuLinesFiltered(title, items, selected, width, height, "", len(items))
-}
-
-// The layout stays fixed when selection changes; only its highlight moves.
-func menuLinesFiltered(title string, items []menuItem, selected, width, height int, filter string, total int) []string {
-	width = max(1, width-1)
-	if height < 7 || width < 15 {
-		return []string{textutil.FitText("Enlarge terminal · q exits", width)}
-	}
-	if len(items) == 0 {
-		return emptyMenuLines(title, width, height, filter, total)
-	}
-	selected = max(0, min(selected, len(items)-1))
-	size := menuPageSize(width+1, height)
-	start := selected / size * size
-	end := min(start+size, len(items))
-	panel := min(width, 100)
-	gutter := strings.Repeat(" ", max(0, (width-panel)/2))
-	count := menuCount(start, end, len(items), total, filter)
-	lines := []string{textutil.FitText(" JARA  /  "+title, panel), textutil.FitText(" "+count+" · n/p page", panel), textutil.FitText(menuSearchLabel(filter), panel)}
-	spacious := height >= 14
-	if spacious {
-		lines = append(lines, strings.Repeat("─", panel))
-	}
-	for i := start; i < end; i++ {
-		mark := "  "
-		if i == selected {
-			mark = "▸ "
-		}
-		icon := menuKindIcon(items[i].Kind)
-		lines = append(lines, textutil.FitText(mark+fmt.Sprint(i-start+1)+" "+icon+"  "+items[i].Title, panel), textutil.FitText("       "+items[i].Detail, panel))
-		if spacious {
-			lines = append(lines, "")
-		}
-	}
-	if spacious {
-		for len(lines) < height-3 {
-			lines = append(lines, "")
-		}
-		lines = append(lines, strings.Repeat("─", panel))
-	}
-	if filter != "" {
-		lines = append(lines, textutil.FitText(" Backspace edit · → open", panel), textutil.FitText(" ← back · Ctrl-C quit", panel))
-	} else {
-		lines = append(lines, textutil.FitText(" ↑↓ move · →/Enter open", panel), textutil.FitText(" ←/⌫ back · Ctrl-C quit", panel))
-	}
-	for i := range lines {
-		lines[i] = gutter + lines[i]
-	}
-	return lines
-}
-
-func menuCount(start, end, count, total int, filter string) string {
-	if count == 0 {
-		return "No items"
-	}
-	if filter != "" {
-		return fmt.Sprintf("%d–%d of %d matches · %d total", start+1, end, count, total)
-	}
-	return fmt.Sprintf("%d–%d of %d", start+1, end, count)
-}
-
-func menuSearchLabel(filter string) string {
-	if filter == "" {
-		return " /  Search…"
-	}
-	return " /  " + filter + "▏"
+	// Place is where a new conversation runs, chosen in the launcher:
+	// runnerHub or a device; Group then holds the device's folder.
+	Place string
 }
 
 func menuKindIcon(kind string) string {
@@ -131,27 +57,6 @@ func menuKindIcon(kind string) string {
 	}
 }
 
-func menuMatches(items []menuItem, filter string) []int {
-	indices := make([]int, 0, len(items))
-	needle := strings.ToLower(textutil.SanitizeText(filter))
-	for i, item := range items {
-		searchable := strings.ToLower(textutil.SanitizeText(strings.Join([]string{item.Title, item.Detail, item.Workspace, item.Group, item.Kind}, " ")))
-		if needle == "" || strings.Contains(searchable, needle) {
-			indices = append(indices, i)
-		}
-	}
-	return indices
-}
-
-func emptyMenuLines(title string, width, height int, filter string, total int) []string {
-	panel := min(width, 100)
-	gutter := strings.Repeat(" ", max(0, (width-panel)/2))
-	lines := []string{" JARA  /  " + title, fmt.Sprintf(" 0 matches · %d total", total), menuSearchLabel(filter), " No conversations or items found", " Try a shorter search", " Backspace edit · Ctrl-U clear", " ← back · Ctrl-C quit"}
-	for i := range lines {
-		lines[i] = gutter + textutil.FitText(lines[i], panel)
-	}
-	return lines
-}
 func selectMenu(title string, items []menuItem) (int, error) { return selectMenuAt(title, items, 0) }
 func selectMenuAt(title string, items []menuItem, initial int) (int, error) {
 	if len(items) == 0 {

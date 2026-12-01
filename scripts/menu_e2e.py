@@ -58,75 +58,61 @@ def main():
                 fcntl.ioctl(terminal.master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
                 os.kill(terminal.process.pid, signal.SIGWINCH)
 
-            def frame():
-                terminal.drain()
-                text = terminal.output.decode(errors="replace")
-                return ESC.sub("", text.rsplit("\x1b[H\x1b[2J", 1)[-1]).replace("\r", "")
+            mark = 0
 
             def wait(text, timeout=15):
+                """Wait for text drawn since the last mark; Bubble Tea redraws
+                incrementally, so the stream is searched without escapes."""
                 deadline = time.monotonic() + timeout
                 while time.monotonic() < deadline:
-                    screen = frame()
+                    terminal.drain()
+                    screen = ESC.sub("", terminal.output[mark:].decode(errors="replace"))
                     if text in screen: return screen
                     if terminal.process.poll() is not None: break
                     time.sleep(.05)
-                raise AssertionError(f"missing {text!r}: {terminal.output.decode(errors='replace')}")
+                raise AssertionError(f"missing {text!r}: {terminal.output[mark:].decode(errors='replace')}")
 
-            def bounds(screen, cols, rows):
-                lines = screen.splitlines()
-                assert len(lines) <= rows, (cols, rows, lines)
-                assert all(len(line) <= cols - 1 for line in lines), (cols, rows, lines)
-
-            def snapshot(name):
-                if os.environ.get("JARA_MENU_SNAPSHOT_DIR"):
-                    target = Path(os.environ["JARA_MENU_SNAPSHOT_DIR"])
-                    target.mkdir(parents=True, exist_ok=True)
-                    (target / (name + ".txt")).write_text(frame())
+            def key(data):
+                nonlocal mark
+                terminal.drain()
+                mark = len(terminal.output)
+                os.write(terminal.master, data)
 
             terminal = Terminal(ssh + [wrapper], temp, env)
             resize(40, 18)
-            screen = wait("1–6 of 35")
-            wait("1-9 open")
-            bounds(frame(), 40, 18)
-            snapshot("phone-40")
-            os.write(terminal.master, b"n")
-            bounds(wait("7–12 of 35"), 40, 18)
-            os.write(terminal.master, b"p")
-            wait("1–6 of 35")
-            os.write(terminal.master, b"\x1b[B")
-            wait("> 2")
-            resize(80, 14)
-            bounds(wait("1–9 of 35"), 80, 14)
-            snapshot("desktop-80")
-            resize(32, 10)
-            bounds(wait("1–2 of 35"), 32, 10)
-            snapshot("phone-32")
-            resize(40, 4)
-            bounds(wait("Enlarge terminal"), 40, 4)
-            resize(40, 18)
-            wait("1–6 of 35")
-            os.write(terminal.master, b"q")
+            wait("PROJECTS")
+            wait("project-00")
+            key(b"\x1b[B\x1b[B\r")  # a phone shows one pane: open project-02
+            wait("‹ projects")
+            wait("project-02")
+            key(b"\x1b")
+            wait("PROJECTS")
+            mark = len(terminal.output)
+            resize(100, 24)  # a desktop shows the project beside the list
+            wait("New Codex conversation")
+            key(b"\x1b")
             wait("MENU-RESTORED")
             terminal.process.wait(timeout=10)
             assert terminal.process.returncode == 0
             terminal.close(); terminal = None
-            print("PASS: 32/40/80-column SSH layout, live resize, short-screen recovery, pagination, arrow keys and restored terminal", flush=True)
+            print("PASS: launcher over SSH on 40 and 100 columns, live resize, arrow keys and restored terminal", flush=True)
 
+            mark = 0
             terminal = Terminal(ssh + [wrapper], temp, env)
             resize(40, 18)
-            wait("1–6 of 35")
-            os.write(terminal.master, b"\x03")
+            wait("PROJECTS")
+            key(b"\x03")
             wait("MENU-RESTORED")
             terminal.process.wait(timeout=10)
             terminal.close(); terminal = None
-            print("PASS: Ctrl-C exits the browser and restores the shell terminal", flush=True)
+            print("PASS: Ctrl-C exits the launcher and restores the shell terminal", flush=True)
 
-            terminal = Terminal(ssh + ["jara connect"], temp, env)
+            mark = 0
+            terminal = Terminal(ssh + ["jara connect --interface codex"], temp, env)
             resize(40, 18)
-            wait("1–6 of 35")
-            os.write(terminal.master, b"n")
-            wait("7–12 of 35")
-            os.write(terminal.master, b"2")  # New session in project-02, without an Enter key.
+            wait("project-00")
+            key(b"jj")   # down to project-02
+            key(b"n")    # a new terminal there, without Enter
             deadline = time.monotonic() + 20
             while time.monotonic() < deadline:
                 terminal.drain()
@@ -139,7 +125,7 @@ def main():
             else: raise AssertionError(terminal.output.decode(errors="replace"))
             assert len(inventory.splitlines()) == 3, inventory
             terminal.close(abrupt=True); terminal = None
-            terminal = Terminal(ssh + ["jara connect w-02"], temp, env)
+            terminal = Terminal(ssh + ["jara connect --interface codex w-02"], temp, env)
             resize(40, 18)
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
@@ -149,7 +135,7 @@ def main():
                 time.sleep(.1)
             assert "w-02|1" in attached, attached
             terminal.close(); terminal = None
-            print("PASS: single-key new session starts actual Codex on a 40-column SSH terminal; disconnect and reattach preserve it", flush=True)
+            print("PASS: n starts actual Codex in the chosen project on a 40-column SSH terminal; disconnect and reattach preserve it", flush=True)
         finally:
             if terminal: terminal.close(abrupt=True)
             run("docker", "rm", "-fv", project)

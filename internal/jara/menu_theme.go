@@ -3,10 +3,7 @@ package jara
 import (
 	"fmt"
 	"os"
-	"strings"
 	"sync"
-
-	"github.com/rivo/uniseg"
 )
 
 type menuPalette struct{ canvas, surface, selection, text, muted, accent, green, brand string }
@@ -94,87 +91,3 @@ func menuSelectionText(color string) string {
 
 func menuFG(color string) string { return "\x1b[38;2;" + color + "m" }
 func menuBG(color string) string { return "\x1b[48;2;" + color + "m" }
-
-// Paint complete surfaces, including empty space, so the terminal's default
-// background cannot create stripes or change the selected card's contrast.
-func styleMenuLines(lines []string, width int) []string {
-	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
-		return lines
-	}
-	return styleMenuLinesWithPalette(lines, width, menuColors())
-}
-
-func styleMenuLinesWithPalette(lines []string, width int, palette menuPalette) []string {
-	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
-		return lines
-	}
-	styled := make([]string, len(lines))
-	selectedDetail := false
-	previousRow := false
-	for i, line := range lines {
-		content := strings.TrimLeft(line, " ")
-		bg, fg := palette.canvas, palette.muted
-		bold := ""
-		selected := strings.HasPrefix(content, "▸ ")
-		parts := strings.SplitN(content, " ", 3)
-		row := len(parts) == 3 && len(parts[0]) == 1 && parts[0][0] >= '1' && parts[0][0] <= '9' && strings.HasPrefix(parts[2], " ")
-		detail := previousRow
-		switch {
-		case i == 0:
-			fg = palette.brand
-			bold = "\x1b[1m"
-		case i == 2:
-			bg = palette.surface
-			fg = palette.accent
-		case selected:
-			bg = palette.selection
-			fg = menuSelectionText(palette.selection)
-			bold = "\x1b[1m"
-		case selectedDetail:
-			bg = palette.selection
-			fg = menuSelectionText(palette.selection)
-		case row:
-			bg = palette.surface
-			fg = palette.text
-		case detail:
-			bg = palette.surface
-		}
-
-		panel := min(100, max(1, width-1))
-		gutter := max(0, (width-1-panel)/2)
-		if len(line) >= gutter {
-			line = line[gutter:]
-		}
-		padding := strings.Repeat(" ", max(0, panel-uniseg.StringWidth(line)))
-		painted := line
-		if detail || (bg == palette.surface && !row && i > 2) {
-			parts := strings.Split(line, " · ")
-			for j, part := range parts {
-				if strings.Contains(part, "live") || part == "working" {
-					status := palette.green
-					if selectedDetail {
-						if menuBrightness(palette.selection) > 115 {
-							status = "10;92;60"
-						} else {
-							status = "184;248;205"
-						}
-					}
-					parts[j] = menuFG(status) + part + menuFG(fg)
-				}
-			}
-			painted = strings.Join(parts, " · ")
-		}
-		if strings.Contains(line, "Enter open") || strings.Contains(line, "Ctrl-C quit") || strings.Contains(line, "1-9 open") {
-			for _, key := range []string{"1-9", "Enter", "↑↓", "n/p", "/", "←", "→", "Ctrl-C"} {
-				painted = strings.ReplaceAll(painted, key, menuFG(palette.accent)+key+menuFG(fg))
-			}
-		}
-		if i == 0 {
-			painted = strings.Replace(painted, "JARA", menuBG(palette.accent)+menuFG(palette.canvas)+"JARA"+menuBG(bg)+menuFG(fg), 1)
-		}
-		styled[i] = menuBG(palette.canvas) + strings.Repeat(" ", gutter) + menuBG(bg) + menuFG(fg) + bold + painted + padding + menuBG(palette.canvas) + strings.Repeat(" ", max(0, width-1-panel-gutter)) + "\x1b[0m"
-		selectedDetail = selected
-		previousRow = selected || row
-	}
-	return styled
-}

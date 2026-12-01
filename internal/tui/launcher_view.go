@@ -1,0 +1,195 @@
+package tui
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// bodyRows is the height inside the frame.
+func (m launcherModel) bodyRows() int {
+	rows := m.height - 2
+	if m.data.Notice != "" {
+		rows -= 2
+	}
+	return max(1, rows)
+}
+
+// sidebarRows is how many sidebar lines fit, for paging.
+func (m launcherModel) sidebarRows() int { return max(1, m.bodyRows()-4) }
+
+// rowLines is how many lines each project row takes: two, with its detail,
+// when there is room, and a gap between rows on tall screens.
+func (m launcherModel) rowLines() int {
+	switch rows := m.bodyRows(); {
+	case rows >= 28:
+		return 3
+	case rows >= 16:
+		return 2
+	}
+	return 1
+}
+
+func (m launcherModel) rowCapacity() int {
+	header := 5
+	if m.rows.searching || m.rows.filter != "" {
+		header++
+	}
+	return max(1, (m.bodyRows()-header)/m.rowLines())
+}
+
+func (m launcherModel) widths() (side, main int) {
+	inner := m.width - 2
+	if m.narrow() {
+		return inner, inner
+	}
+	side = max(24, min(38, inner*3/10))
+	return side, inner - side - 1
+}
+
+func (m launcherModel) View() tea.View {
+	t := m.theme
+	sideCells, mainCells := m.widths()
+	var body []string
+	if m.data.Notice != "" {
+		body = append(body, t.fg(t.Warn).Render(" "+fit(m.data.Notice, m.width-4)), "")
+	}
+	switch {
+	case m.narrow() && m.focus == sidebarPane:
+		body = append(body, m.sidebar(sideCells)...)
+	case m.narrow():
+		body = append(body, m.main(mainCells)...)
+	default:
+		left, right := m.sidebar(sideCells), m.main(mainCells)
+		divider := t.border().Render("│")
+		for i := 0; i < m.bodyRows(); i++ {
+			l, r := "", ""
+			if i < len(left) {
+				l = left[i]
+			}
+			if i < len(right) {
+				r = right[i]
+			}
+			body = append(body, pad(l, sideCells)+divider+r)
+		}
+	}
+	title := t.accent().Bold(true).Render("jara")
+	if m.data.Host != "" {
+		title += t.faint().Render(" · ") + t.muted().Render(fit(m.data.Host, 32))
+	}
+	return m.view(frame(t, title, m.footer(), body, m.width, m.height))
+}
+
+func (m launcherModel) footer() string {
+	t, cells := m.theme, m.width-8
+	switch m.focus {
+	case placePane:
+		return keys(t, cells, "↑↓", "choose", "⏎", "start", "esc", "cancel")
+	case rowsPane:
+		return keys(t, cells, "↑↓", "move", "⏎", "open", "n", "new", "esc", "projects", "type", "search", "r", "refresh")
+	}
+	pairs := []string{"↑↓", "move", "⏎", "open"}
+	if m.project >= 0 && m.data.Projects[m.project].NewRow >= 0 {
+		pairs = append(pairs, "n", "new")
+	}
+	return keys(t, cells, append(pairs, "type", "search", "r", "refresh", "esc", "quit")...)
+}
+
+// sidebar renders the projects and More entries, keeping the selection in
+// view.
+func (m launcherModel) sidebar(cells int) []string {
+	t := m.theme
+	focused := m.focus == sidebarPane
+	lines := []string{""}
+	if m.side.searching || m.side.filter != "" {
+		lines = append(lines, searchLine(t, m.side.filter, m.side.searching, cells), "")
+	}
+	selectedLine := 0
+	section := ""
+	for i, index := range m.side.visible {
+		name := "PROJECTS"
+		if index >= len(m.data.Projects) {
+			name = "MORE"
+		}
+		if name != section {
+			if section != "" {
+				lines = append(lines, "")
+			}
+			lines = append(lines, t.label().Render(" "+name))
+			section = name
+		}
+		if i == m.side.selected {
+			selectedLine = len(lines)
+		}
+		selected := i == m.side.selected || !focused && index == m.project
+		lines = append(lines, renderItem(t, m.side.items[index], cells, selected, focused && i == m.side.selected, false)...)
+	}
+	if len(m.data.Projects) == 0 && m.side.filter == "" {
+		lines = append(lines[:1], t.muted().Render(" No projects on this host yet"),
+			t.faint().Render(" From a computer: jara --remote NAME"), "")
+		for _, it := range m.data.More {
+			lines = append(lines, renderItem(t, it, cells, false, false, false)...)
+		}
+	}
+	if len(m.side.visible) == 0 && m.side.filter != "" {
+		lines = append(lines, t.muted().Render(" Nothing matches"))
+	}
+	if visible := m.bodyRows(); len(lines) > visible && selectedLine >= visible {
+		lines = lines[selectedLine-visible+1:]
+	}
+	return lines
+}
+
+// main renders the selected project: its name, where it runs, and its rows;
+// or, after choosing a new conversation, where to run it.
+func (m launcherModel) main(cells int) []string {
+	t := m.theme
+	if m.project < 0 {
+		return []string{"", t.muted().Render(" Choose a project on the left")}
+	}
+	p := m.data.Projects[m.project]
+	lines := []string{""}
+	if m.narrow() {
+		lines = append(lines, t.faint().Render(" ‹ projects"))
+	}
+	lines = append(lines, " "+t.title().Render(fit(p.Title, cells-2)))
+	status := p.Status
+	if status == "" {
+		status = "not running"
+	}
+	lines = append(lines, " "+t.fg(t.tone(p.StatusTone)).Render(fit(status, cells-2)))
+	if p.Detail != "" {
+		lines = append(lines, " "+t.muted().Render(fit(p.Detail, cells-2)))
+	}
+	lines = append(lines, "")
+	if m.focus == placePane {
+		lines = append(lines, " "+t.text().Render("Run the new conversation on…"), "")
+		for i, index := range m.places.visible {
+			lines = append(lines, renderItem(t, m.places.items[index], cells, i == m.places.selected, true, true)...)
+			lines = append(lines, "")
+		}
+		return lines
+	}
+	if m.rows.searching || m.rows.filter != "" {
+		lines = append(lines, searchLine(t, m.rows.filter, m.rows.searching, cells))
+	}
+	if len(m.rows.visible) == 0 {
+		message := " No conversations yet"
+		if m.rows.filter != "" {
+			message = " Nothing matches; Esc clears the search"
+		}
+		return append(lines, t.muted().Render(message))
+	}
+	focused, per := m.focus == rowsPane, m.rowLines()
+	end := min(len(m.rows.visible), m.rows.first+m.rowCapacity())
+	for i := m.rows.first; i < end; i++ {
+		lines = append(lines, renderItem(t, m.rows.items[m.rows.visible[i]], cells, focused && i == m.rows.selected, focused, per >= 2)...)
+		if per == 3 {
+			lines = append(lines, "")
+		}
+	}
+	if end < len(m.rows.visible) {
+		lines = append(lines, t.faint().Render(" "+strings.Repeat("·", 3)+" more below"))
+	}
+	return lines
+}

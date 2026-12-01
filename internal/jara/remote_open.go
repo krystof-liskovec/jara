@@ -111,7 +111,7 @@ func remoteOpen(q Request) error {
 		}
 	}
 	if q.ID == "" {
-		selected, err := browseProjects()
+		selected, err := browseProjects(q.UserInterface == "jara")
 		if errors.Is(err, io.EOF) {
 			return nil
 		}
@@ -196,6 +196,11 @@ func remoteOpen(q Request) error {
 
 		q.ID = selected.Workspace
 		q.New = q.New || selected.Kind == "new"
+		if selected.Kind == "new" && selected.Place != "" && q.UserInterface == "jara" {
+			if err = placeWorkspace(q.ID, selected.Place, selected.Group); err != nil {
+				return err
+			}
+		}
 		if selected.Kind == "new" && selected.Agent != "" {
 			q.AgentExplicit = true
 		}

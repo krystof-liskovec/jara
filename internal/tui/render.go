@@ -1,0 +1,207 @@
+package tui
+
+import (
+	"image/color"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/rivo/uniseg"
+	"krystof.liskovec/jara/internal/textutil"
+)
+
+// Item is one row: an icon, a title, a dimmer detail line and a badge on
+// the right, such as where a conversation runs.
+type Item struct {
+	Icon   string
+	Title  string
+	Detail string
+	Badge  string
+	Tone   Tone // colors the icon and badge
+	// AskPlace makes choosing the row ask where to run it first (see
+	// Project.Places).
+	AskPlace bool
+	hint     string // a key that opens the row, shown faintly beside it
+}
+
+func width(s string) int { return uniseg.StringWidth(s) }
+
+func fit(s string, cells int) string { return textutil.FitText(s, cells) }
+
+func pad(s string, cells int) string {
+	if gap := cells - lipgloss.Width(s); gap > 0 {
+		return s + strings.Repeat(" ", gap)
+	}
+	return s
+}
+
+// line builds one row of styled segments, all on the same background, padded
+// to cells.
+type line struct {
+	bg    color.Color
+	b     strings.Builder
+	cells int
+}
+
+func (l *line) add(style lipgloss.Style, s string) {
+	if s == "" {
+		return
+	}
+	if l.bg != nil {
+		style = style.Background(l.bg)
+	}
+	l.b.WriteString(style.Render(s))
+	l.cells += width(s)
+}
+
+func (l *line) finish(cells int) string {
+	if gap := cells - l.cells; gap > 0 {
+		l.add(lipgloss.NewStyle(), strings.Repeat(" ", gap))
+	}
+	return l.b.String()
+}
+
+// renderItem draws an item in cells columns: one line, or two with its
+// detail when roomy. A selected item gets an accent bar and a surface; in an
+// unfocused pane the bar is faint.
+func renderItem(t Theme, it Item, cells int, selected, focused, roomy bool) []string {
+	lines := renderItemLines(t, it, cells-1, selected, focused, roomy)
+	for i := range lines {
+		lines[i] += " " // a margin before the border
+	}
+	return lines
+}
+
+func renderItemLines(t Theme, it Item, cells int, selected, focused, roomy bool) []string {
+	var bg color.Color
+	bar := " "
+	barStyle := t.accent()
+	if selected {
+		bg, bar = t.Selection, "▌"
+		if !focused {
+			barStyle = t.faint()
+		}
+	}
+	icon := it.Icon
+	if icon == "" {
+		icon = "›"
+	}
+	badge := ""
+	if it.Badge != "" {
+		badge = fit(it.Badge, max(8, cells/3))
+	}
+	titleCells := cells - 5 - width(badge)
+	if badge != "" {
+		titleCells -= 2
+	}
+	first := &line{bg: bg}
+	first.add(barStyle, bar)
+	hint := " "
+	if it.hint != "" {
+		hint = it.hint
+	}
+	first.add(t.faint(), hint+" ")
+	first.add(t.fg(t.tone(it.Tone)), icon+" ")
+	titleStyle := t.text()
+	if selected && focused {
+		titleStyle = titleStyle.Bold(true)
+	}
+	title := fit(it.Title, max(1, titleCells))
+	first.add(titleStyle, title)
+	if badge != "" {
+		first.add(lipgloss.NewStyle(), strings.Repeat(" ", max(2, cells-first.cells-width(badge))))
+		first.add(t.fg(t.tone(it.Tone)), badge)
+	}
+	lines := []string{first.finish(cells)}
+	if roomy {
+		second := &line{bg: bg}
+		second.add(barStyle, bar)
+		second.add(t.muted(), "    "+fit(it.Detail, max(1, cells-5)))
+		lines = append(lines, second.finish(cells))
+	}
+	return lines
+}
+
+// frame draws a rounded box of cells×rows with title set into its top border
+// and footer set into its bottom one.
+func frame(t Theme, title, footer string, body []string, cells, rows int) string {
+	inner := cells - 2
+	top := t.border().Render("╭─ ") + title + t.border().Render(" ")
+	if rest := cells - lipgloss.Width(top) - 1; rest > 0 {
+		top += t.border().Render(strings.Repeat("─", rest))
+	}
+	top += t.border().Render("╮")
+	out := []string{top}
+	side := t.border().Render("│")
+	for i := 0; i < rows-2; i++ {
+		content := ""
+		if i < len(body) {
+			content = body[i]
+		}
+		out = append(out, side+pad(content, inner)+side)
+	}
+	bottom := t.border().Render("╰─ ") + footer + t.border().Render(" ")
+	if rest := cells - lipgloss.Width(bottom) - 1; rest > 0 {
+		bottom += t.border().Render(strings.Repeat("─", rest))
+	}
+	bottom += t.border().Render("╯")
+	return strings.Join(append(out, bottom), "\n")
+}
+
+// keys renders shortcut hints, keys accented and descriptions muted, keeping
+// as many as fit in cells.
+func keys(t Theme, cells int, pairs ...string) string {
+	var parts []string
+	used := 0
+	for i := 0; i+1 < len(pairs); i += 2 {
+		cost := width(pairs[i]) + 1 + width(pairs[i+1]) + 2
+		if used+cost > cells {
+			break
+		}
+		parts = append(parts, t.accent().Render(pairs[i])+" "+t.muted().Render(pairs[i+1]))
+		used += cost
+	}
+	return strings.Join(parts, "  ")
+}
+
+// window returns the first index to show so that selected stays visible in
+// a list of count entries with room for visible of them.
+func window(selected, count, visible, first int) int {
+	if visible <= 0 || count <= visible {
+		return 0
+	}
+	if selected < first {
+		first = selected
+	}
+	if selected >= first+visible {
+		first = selected - visible + 1
+	}
+	return max(0, min(first, count-visible))
+}
+
+// searchLine renders the filter field.
+func searchLine(t Theme, filter string, active bool, cells int) string {
+	l := &line{}
+	if !active && filter == "" {
+		l.add(t.faint(), " / ")
+		l.add(t.faint(), "search")
+		return l.finish(cells)
+	}
+	l.add(t.accent(), " / ")
+	l.add(t.text(), fit(filter, max(1, cells-5)))
+	if active {
+		l.add(t.accent(), "▏")
+	}
+	return l.finish(cells)
+}
+
+// matches lists the indices of items whose text contains filter.
+func matches(items []Item, filter string) []int {
+	needle := strings.ToLower(strings.TrimSpace(filter))
+	out := make([]int, 0, len(items))
+	for i, it := range items {
+		if needle == "" || strings.Contains(strings.ToLower(it.Title+" "+it.Detail+" "+it.Badge), needle) {
+			out = append(out, i)
+		}
+	}
+	return out
+}

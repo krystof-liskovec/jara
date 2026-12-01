@@ -145,9 +145,18 @@ func projectDetail(p conversationProject) string {
 	return detail
 }
 
+// browseProjects opens the launcher on a terminal; jaraUI offers running new
+// conversations on devices.
+func browseProjects(jaraUI bool) (menuItem, error) {
+	if menuTerminal() {
+		return browseProjectLauncher(jaraUI)
+	}
+	return browseProjectMenus()
+}
+
 // Each level has one job: choose a project, then a conversation or terminal.
 // Starting something new comes first, since a phone keyboard makes search slow.
-func browseProjects() (menuItem, error) {
+func browseProjectMenus() (menuItem, error) {
 	selectedWorkspace, selectedPath, selected := "", "", 0
 	for {
 		data, err := loadProjectBrowser()
@@ -217,74 +226,24 @@ func browseProject(p conversationProject, terminals []Session) (menuItem, error)
 		if p.HistoryError != nil {
 			rows = append(rows, menuItem{Title: "Open Codex history", Detail: "History unavailable: " + p.HistoryError.Error(), Kind: "history"})
 		}
-		for _, c := range p.Threads {
-			title := strings.TrimSpace(c.Name)
-			if title == "" {
-				title = strings.Join(strings.Fields(c.Preview), " ")
-			}
-			if title == "" {
-				title = "Untitled conversation"
-			}
-			live := 0
-			for _, t := range terminals {
-				if t.Conversation == c.ID && !t.Dead {
-					live++
-				}
-			}
-			detail := c.Agent
-			if live > 0 {
-				detail += fmt.Sprintf(" · %d live", live)
-			}
-			if c.Status.Type == "active" {
-				detail += " · working"
-			}
-			detail += " · " + conversationAge(c.Updated)
-			rows = append(rows, menuItem{Title: title, Detail: detail, Workspace: p.Workspace.ID, Path: c.CWD, Kind: "conversation", Action: c.ID, Agent: c.Agent})
-		}
+		rows = append(rows, projectConversationRows(p, terminals, readProjectRunner(p.Workspace.ID))...)
 		if len(p.Terminals) > 0 {
 			rows = append(rows, menuItem{Title: "Project terminals", Detail: fmt.Sprintf("%d terminals", len(p.Terminals)), Kind: "terminals"})
 		}
 		rows = append(rows, menuItem{Title: "Back to projects", Kind: "back"})
 		i, e := selectMenuAt(projectName(p), rows, selectedConversation)
 		if e != nil {
-			if errors.Is(e, io.EOF) {
-				return menuItem{}, io.EOF
-			}
 			return menuItem{}, e
 		}
 		selectedConversation = i
 		if rows[i].Kind == "back" {
 			return menuItem{}, io.EOF
 		}
-		if rows[i].Kind == "terminals" {
-			chosen, e := browseTerminals(projectName(p)+" · terminals", p.Terminals)
-			if e != nil {
-				if errors.Is(e, io.EOF) {
-					continue
-				}
-				return menuItem{}, e
-			}
-			return chosen, nil
+		chosen, e := resolveProjectRow(p, terminals, rows[i])
+		if errors.Is(e, io.EOF) {
+			continue
 		}
-		if rows[i].Kind == "conversation" {
-			var live []Session
-			for _, t := range terminals {
-				if t.Conversation == rows[i].Action && !t.Dead {
-					live = append(live, t)
-				}
-			}
-			if len(live) == 1 {
-				return sessionItem(p.Workspace, live[0], 1), nil
-			}
-			if len(live) > 0 {
-				chosen, e := browseTerminals("Live terminals", live)
-				if errors.Is(e, io.EOF) {
-					continue
-				}
-				return chosen, e
-			}
-		}
-		return rows[i], nil
+		return chosen, e
 	}
 }
 
