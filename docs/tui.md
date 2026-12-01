@@ -52,8 +52,10 @@ when there is a choice, in the Jara interface:
 
 - **The device running the workspace** — it starts there and you follow it
   from here, as with any conversation a device runs.
-- **This host** — the device hands the workspace over first (after a running
-  turn), as `/remote` would; the device does not take it back by itself.
+- **This host** — the device hands the workspace over first, as `/remote`
+  would, and does not take it back by itself. When a turn is running there,
+  the launcher waits for it to end (Esc stops waiting; the device still hands
+  over after its turn), then opens the new conversation here.
 - **Another linked device with the folder** (`jara device allow`) — it claims
   the workspace and starts the session there.
 

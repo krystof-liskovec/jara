@@ -165,3 +165,32 @@ func TestLauncherRestoresSelectionAndFitsAPhone(t *testing.T) {
 		t.Fatal("esc on a phone did not return to the projects")
 	}
 }
+
+func TestWaitShowsStatusAndEndsWhenDoneOrCancelled(t *testing.T) {
+	polls := 0
+	check := func() (bool, string, error) {
+		polls++
+		return polls >= 3, "a turn is running", nil
+	}
+	m := waitModel{screen: newScreen(Options{Width: 80, Height: 20}), title: "New conversation", message: "laptop is finishing its turn", check: check}
+	var model tea.Model = m
+	for i := 0; i < 2; i++ {
+		var cmd tea.Cmd
+		model, cmd = model.Update(m.poll()())
+		if cmd == nil {
+			t.Fatal("waiting stopped early")
+		}
+	}
+	view := ansi.Strip(model.View().Content)
+	if !strings.Contains(view, "laptop is finishing its turn") || !strings.Contains(view, "a turn is running") {
+		t.Fatalf("wait view:\n%s", view)
+	}
+	model, cmd := model.Update(m.poll()())
+	if _, ok := cmd().(tea.QuitMsg); !ok || model.(waitModel).err != nil {
+		t.Fatal("waiting did not end when done")
+	}
+	model, _ = drive(t, tea.Model(m), "esc")
+	if !errors.Is(model.(waitModel).err, io.EOF) {
+		t.Fatalf("esc = %v", model.(waitModel).err)
+	}
+}

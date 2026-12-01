@@ -76,3 +76,41 @@ func TestLauncherDescribesOfflineDevicesAndTheHost(t *testing.T) {
 		t.Fatalf("not running = %q %q", badge, status)
 	}
 }
+
+func TestNewConversationOnHostWaitsForABusyDevice(t *testing.T) {
+	runnerTestHomes(t)
+	makeRunnerWorkspace(t, "ws1")
+	paths, err := runnerPathSet("ws1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = claimRunner(Request{ID: "ws1", Runner: "laptop"}, paths); err != nil {
+		t.Fatal(err)
+	}
+	held, err := updateRunnerLease(paths, "ws1", func(lease *runnerLease) error {
+		lease.Busy, lease.LastSeen = true, time.Now().Unix()
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handOverPoll = 20 * time.Millisecond
+	t.Cleanup(func() { handOverPoll = time.Second })
+	released := make(chan struct{})
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		_, _ = updateRunnerLease(paths, "ws1", func(lease *runnerLease) error {
+			lease.Owner, lease.Busy = "", false // the turn ended; the laptop hands over
+			return nil
+		})
+		close(released)
+	}()
+	if err = waitForHandOver(paths, "ws1", held); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-released:
+	default:
+		t.Fatal("stopped waiting before the device handed over")
+	}
+}

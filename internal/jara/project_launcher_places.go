@@ -2,14 +2,18 @@ package jara
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"krystof.liskovec/jara/internal/agentrouter"
 	"krystof.liskovec/jara/internal/protocol"
+	"krystof.liskovec/jara/internal/tui"
 )
 
 // checkpointedConversations lists the conversations devices checkpointed to
@@ -73,9 +77,11 @@ func placeWorkspace(id, place, folder string) error {
 			return nil // nobody, or an offline device: opening continues here
 		}
 		fmt.Fprintf(os.Stderr, "Asking %s to hand the workspace over…\n", lease.Owner)
-		lease = askRunnerToHandOver(paths, id, lease)
-		if lease.Owner != "" && lease.online() {
-			return fmt.Errorf("%s is busy with this workspace; it hands over when its turn ends, then start the conversation again", lease.Owner)
+		held := lease
+		if lease = askRunnerToHandOver(paths, id, lease); lease.Owner != "" && lease.online() {
+			// A busy device remembered the request and hands over when its
+			// turn ends: wait for that, then start here.
+			return waitForHandOver(paths, id, held)
 		}
 		return nil
 	}
@@ -95,4 +101,45 @@ func placeWorkspace(id, place, folder string) error {
 	_ = connection.encoder.Encode(map[string]any{"method": "jara/detach"})
 	connection.close()
 	return nil
+}
+
+// handOverPoll is how often a window waiting for a busy device checks it.
+var handOverPoll = time.Second
+
+// waitForHandOver waits until the device holding lease gives the workspace
+// up (after its turn) or goes offline, showing what it is doing. Esc gives
+// up waiting; the device still hands over after its turn.
+func waitForHandOver(paths runnerPaths, id string, held runnerLease) error {
+	check := func() (bool, string, error) {
+		current, _, err := loadRunnerLease(paths, id)
+		if err != nil {
+			return false, "", err
+		}
+		if current.Owner != held.Owner || current.Epoch != held.Epoch || !current.online() {
+			return true, "", nil
+		}
+		if current.Busy {
+			return false, "A turn is running there; it hands the workspace over when the turn ends.", nil
+		}
+		return false, "Saving its last checkpoint…", nil
+	}
+	message := held.Owner + " is finishing its turn"
+	if menuTerminal() {
+		err := tui.Wait("New conversation", message, handOverPoll, check, tui.Options{})
+		if errors.Is(err, tui.ErrQuit) {
+			return ErrUIQuit
+		}
+		if errors.Is(err, io.EOF) {
+			return fmt.Errorf("stopped waiting; %s still hands the workspace over after its turn", held.Owner)
+		}
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "%s; the new conversation starts here after it.\n", message)
+	for {
+		done, _, err := check()
+		if done || err != nil {
+			return err
+		}
+		time.Sleep(handOverPoll)
+	}
 }
