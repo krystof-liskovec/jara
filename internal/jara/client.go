@@ -384,12 +384,12 @@ func run(args []string) error {
 		}
 		return openRemote(r, q)
 	}
-	if err = (earlyClientAction{
+	if handled, err := (earlyClientAction{
 		action: action, remote: r, remoteName: chosen, port: port,
 		target: target, bind: bind, forwards: tunnelForwards, reverses: tunnelReverses,
 		forwardTarget: forwardTarget, reverseTarget: reverseTarget, localBind: localBind,
 		remoteBind: remoteBind, openSession: openSession,
-	}).run(); err != nil {
+	}).run(); handled || err != nil {
 		return err
 	}
 	origin := ""
