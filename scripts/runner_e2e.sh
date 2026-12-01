@@ -163,4 +163,16 @@ B=$R/backup/data
 grep -q standby-file $B/workspaces/$WS/standby.txt || fail "standby lacks the files"
 [ "$(ls $B/runners/$WS.threads/codex-thread-*.json | wc -l)" -ge 2 ] || fail "standby lacks the conversations"
 grep -q '"primary": *"hub"' $B/runners/*.standby.json || fail "standby does not know its primary"
+echo "== 12. a hand edit while idle reaches the remote; the laptop loses power and the phone continues"
+await "laptop runs the agent .* online" || fail "laptop not online"
+echo idle-hand-edit > idle.txt
+for _ in $(seq 20); do grep -qs idle-hand-edit $R/hub/data/workspaces/$WS/idle.txt && break; sleep 0.5; done
+grep -qs idle-hand-edit $R/hub/data/workspaces/$WS/idle.txt || fail "idle edit was not mirrored"
+PROCS="$(laptop_procs)"
+kill -STOP $PROCS
+sleep 6 # longer than JARA_RUNNER_TIMEOUT: the laptop is offline
+chat "after power loss" /detach ssh fakehost "jara connect $WS" > $R/poweroff.out
+kill -CONT $PROCS
+tail -1 $R/fake.log | grep -q "after power loss" || { cat $R/poweroff.out; fail "phone did not continue"; }
+grep -q "codex: for the standby" $R/poweroff.out || fail "phone lacks the laptop conversation"
 echo PASS

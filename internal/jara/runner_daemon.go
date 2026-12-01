@@ -131,6 +131,7 @@ func runLocalRunnerDaemon(q Request) error {
 	runner := newLocalRunner(remote, q, paths, status)
 	go runner.linkLoop(paths.socket)
 	go runner.midTurnCheckpoints(current)
+	go runner.idleSyncs(current)
 	go watchSleep(runner.stop, func(shutdown bool) { runner.goingToSleep(current(), shutdown, sleepBudget) })
 	// Conversations this device had before it was attached, or kept while
 	// another machine ran the workspace, reach the host without waiting for

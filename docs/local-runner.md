@@ -106,6 +106,13 @@ increases whenever the runner changes, and the latest **checkpoint**.
   task resumes from the saved conversation.
 - **An idle device that sleeps** keeps the workspace. If you open the
   conversation elsewhere meanwhile, that machine takes over.
+- **Edits between turns** (your editor, `git commit`, a branch switch) reach
+  the remote host about two seconds after they stop, at most ten seconds
+  after they start, so a device that loses power while idle leaves its latest
+  files. On Linux, inotify reports them; paths sync leaves out (`.gitignore`,
+  `.jaraignore`) and Git's own index updates are not watched. Elsewhere, or
+  beyond the inotify watch limit, the checkout is checked every 15 seconds
+  from Git's status and file times, without reading file contents.
 - **Waking up.** The device learns that another machine took over. Its session
   stops, and its open window reconnects. While the remote host is still busy,
   the window shows the remote session live. When the remote host is idle, it
