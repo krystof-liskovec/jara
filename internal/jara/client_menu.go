@@ -50,7 +50,7 @@ func clientMenuItems(c Config) []menuItem {
 			menuItem{Title: "Choose checkout for this folder", Detail: "Link this folder to an existing remote checkout · " + remote, Kind: "workspace", Action: "choose-workspace"},
 			menuItem{Title: "Projects", Detail: "Conversations on the remote", Kind: "running", Action: "browse"},
 			menuItem{Title: "New blank project", Detail: "Create an empty Git repository on a remote · " + remote, Kind: "new", Action: "new-blank-project"},
-			menuItem{Title: "Browse repositories", Detail: "Search GitLab and Gitea repositories available to your tokens", Kind: "project", Action: "browse-repositories"},
+			menuItem{Title: "Browse repositories", Detail: "Clone from your GitLab and Gitea instances, or add one", Kind: "project", Action: "browse-repositories"},
 			menuItem{Title: "Clean stale Docker containers", Detail: "Remove exited containers stopped for at least 24h", Kind: "tools", Action: "docker-cleanup"},
 			menuItem{Title: "Connections", Detail: fmt.Sprintf("%d configured", len(c.Remotes)), Kind: "remote", Action: "remote"},
 			menuItem{Title: "Credentials", Detail: "Codex, Claude Code and Git", Kind: "tools", Action: "auth"},

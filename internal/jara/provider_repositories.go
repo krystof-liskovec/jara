@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -32,70 +31,6 @@ type RemoteRepository struct {
 	CloneURL    string `json:"clone_url"`
 	WebURL      string `json:"web_url,omitempty"`
 	Private     bool   `json:"private,omitempty"`
-}
-
-func providerCredentialPath(provider string) string {
-	return filepath.Join(fsutil.DataRoot(), "auth", provider+"-repository-browser.json")
-}
-
-func saveProviderCredential(provider, host, secret string) error {
-	if provider != "gitlab" && provider != "gitea" {
-		return nil
-	}
-	return fsutil.WriteJSON(providerCredentialPath(provider), providerCredential{Host: host, Token: secret})
-}
-
-func readProviderCredential(provider string) (providerCredential, error) {
-	var credential providerCredential
-	if provider != "gitlab" && provider != "gitea" {
-		return credential, fmt.Errorf("unsupported repository provider %q", provider)
-	}
-	data, err := os.ReadFile(providerCredentialPath(provider))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return credential, fmt.Errorf("configure %s access first with `jara auth %s`", provider, provider)
-		}
-		return credential, err
-	}
-	if err = json.Unmarshal(data, &credential); err != nil {
-		return credential, fmt.Errorf("read saved %s access: %w", provider, err)
-	}
-	if credential.Host == "" || credential.Token == "" {
-		return credential, fmt.Errorf("saved %s access is incomplete; run `jara auth %s` again", provider, provider)
-	}
-	if err = validateProvider(provider, credential.Host); err != nil {
-		return credential, fmt.Errorf("saved %s host is invalid: %w", provider, err)
-	}
-	return credential, nil
-}
-
-func remoteRepositoryProviders() []RepositoryProvider {
-	var providers []RepositoryProvider
-	for _, name := range []string{"gitlab", "gitea"} {
-		credential, err := readProviderCredential(name)
-		if err == nil {
-			providers = append(providers, RepositoryProvider{Name: name, Host: credential.Host})
-		}
-	}
-	return providers
-}
-
-func remoteRepositories(provider string) ([]RemoteRepository, error) {
-	if provider != "gitlab" && provider != "gitea" {
-		return nil, fmt.Errorf("unsupported repository provider %q", provider)
-	}
-	credential, err := readProviderCredential(provider)
-	if err != nil {
-		return nil, err
-	}
-	switch provider {
-	case "gitlab":
-		return gitLabRepositories(credential)
-	case "gitea":
-		return giteaRepositories(credential)
-	default:
-		return nil, fmt.Errorf("unsupported repository provider %q", provider)
-	}
 }
 
 func gitLabRepositories(credential providerCredential) ([]RemoteRepository, error) {
@@ -221,42 +156,52 @@ func validateRepositoryCloneURL(origin string) (string, error) {
 }
 
 func remoteCloneRepository(q Request) error {
-	if !nameRE.MatchString(q.ID) {
-		return fmt.Errorf("invalid workspace ID")
-	}
-	origin, err := validateRepositoryCloneURL(q.URL)
+	workspace, err := cloneRepositoryWorkspace(q.ID, q.Name, q.URL)
 	if err != nil {
 		return err
 	}
-	unlock, err := lockWorkspace(q.ID)
+	return json.NewEncoder(os.Stdout).Encode(workspace)
+}
+
+// cloneRepositoryWorkspace clones origin into workspace id, or returns the
+// workspace when that repository is already cloned there.
+func cloneRepositoryWorkspace(id, name, url string) (Workspace, error) {
+	if !nameRE.MatchString(id) {
+		return Workspace{}, fmt.Errorf("invalid workspace ID")
+	}
+	origin, err := validateRepositoryCloneURL(url)
 	if err != nil {
-		return err
+		return Workspace{}, err
+	}
+	unlock, err := lockWorkspace(id)
+	if err != nil {
+		return Workspace{}, err
 	}
 	defer unlock()
-	destination, err := workspacePath(q.ID)
+	destination, err := workspacePath(id)
 	if err != nil {
-		return err
+		return Workspace{}, err
 	}
 	if _, err = os.Lstat(destination); err == nil {
-		if existing, infoErr := workspaceInfo(q.ID); infoErr == nil && existing.Ready && existing.URL == origin {
-			return nil
+		if existing, infoErr := workspaceInfo(id); infoErr == nil && existing.Ready && existing.URL == origin {
+			return existing, nil
 		}
-		return fmt.Errorf("destination already exists and does not match this repository: %s", destination)
+		return Workspace{}, fmt.Errorf("destination already exists and does not match this repository: %s", destination)
 	} else if !os.IsNotExist(err) {
-		return err
+		return Workspace{}, err
 	}
 	cmd := exec.Command("git", "clone", "--", origin, destination)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	if err = cmd.Run(); err != nil {
 		_ = os.RemoveAll(destination)
-		return fmt.Errorf("clone failed (%w); verify the URL and configure Git access on the remote with `jara auth gitlab`, `jara auth gitea`, or `jara auth git`", err)
+		return Workspace{}, fmt.Errorf("clone failed (%w); verify the URL and configure Git access on the remote with `jara auth gitlab`, `jara auth gitea`, or `jara auth git`", err)
 	}
 	branch, _ := gitOutput(destination, "symbolic-ref", "--short", "-q", "HEAD")
-	workspace := Workspace{ID: q.ID, Name: q.Name, Path: destination, URL: origin, Branch: branch, Created: time.Now().UTC().Format(time.RFC3339), Ready: true}
+	workspace := Workspace{ID: id, Name: name, Path: destination, URL: origin, Branch: branch, Created: time.Now().UTC().Format(time.RFC3339), Ready: true}
 	if err = fsutil.WriteJSON(destination+".json", workspace); err != nil {
 		_ = os.RemoveAll(destination)
-		return err
+		return Workspace{}, err
 	}
-	return json.NewEncoder(os.Stdout).Encode(workspace)
+	return workspace, nil
 }

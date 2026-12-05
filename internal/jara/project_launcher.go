@@ -259,7 +259,7 @@ func launcherMoreEntries() []menuItem {
 	if hosts := otherNetworkHosts(); len(hosts) > 0 {
 		more = append(more, menuItem{Title: "Other hosts", Detail: fmt.Sprintf("%d hosts", len(hosts)), Kind: "hosts"})
 	}
-	return append(more, blankProjectEntry, menuItem{Title: "Diagnostics", Detail: "Host health", Kind: "diagnostics"})
+	return append(more, blankProjectEntry, browseRepositoriesEntry, menuItem{Title: "Diagnostics", Detail: "Host health", Kind: "diagnostics"})
 }
 
 func openLauncherMore(entry menuItem) (menuItem, error) {
@@ -268,6 +268,8 @@ func openLauncherMore(entry menuItem) (menuItem, error) {
 		return menuItem{}, showHostDiagnostics()
 	case blankProjectEntry.Kind:
 		return newBlankProjectFromBrowser()
+	case browseRepositoriesEntry.Kind:
+		return browseHostRepositories()
 	case "devices":
 		return browseDevices()
 	case "hosts":

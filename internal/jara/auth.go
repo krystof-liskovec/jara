@@ -2,19 +2,15 @@ package jara
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"flag"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 
 	"golang.org/x/term"
-	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/protocol"
 )
 
@@ -130,38 +126,7 @@ func remoteAuth(provider, destination string, usernames ...string) error {
 		}
 		return storeGitCredential(destination, username, string(secret))
 	}
-	fingerprint := sha256.Sum256(append([]byte(provider+"\n"+destination+"\n"), secret...))
-	marker := filepath.Join(fsutil.DataRoot(), "auth", provider+".sha256")
-	if old, e := os.ReadFile(marker); e == nil && string(old) == hex.EncodeToString(fingerprint[:]) {
-		if err := saveProviderCredential(provider, destination, string(secret)); err != nil {
-			return err
-		}
-		fmt.Fprintln(os.Stderr, provider+" credentials already configured")
-		return nil
-	}
-	var cmd *exec.Cmd
-	if provider == "gitlab" {
-		cmd = exec.Command("glab", "auth", "login", "--hostname", destination, "--stdin", "--git-protocol", "https", "--setup-git-credential-helper")
-		cmd.Stdin = bytes.NewReader(secret)
-	} else {
-		cmd = exec.Command("tea", "login", "add", "--name", "jara", "--url", destination, "--git-credentials")
-		cmd.Env = append(os.Environ(), "GITEA_SERVER_TOKEN="+string(secret))
-	}
-	// Provider output is suppressed here so credentials cannot enter startup logs.
-	if err = cmd.Run(); err != nil {
-		return fmt.Errorf("%s authentication failed; verify installed CLI, host and token permissions (for Tea token rotation, remove its managed 'jara' login first)", provider)
-	}
-	if err = saveProviderCredential(provider, destination, string(secret)); err != nil {
-		return err
-	}
-	if err = os.MkdirAll(filepath.Dir(marker), 0700); err != nil {
-		return err
-	}
-	if err = os.WriteFile(marker, []byte(hex.EncodeToString(fingerprint[:])), 0600); err != nil {
-		return err
-	}
-	fmt.Fprintln(os.Stderr, provider+" credentials configured for "+destination)
-	return nil
+	return configureRepositoryInstance(provider, destination, secret)
 }
 
 func gitAuthCommand(remote Remote, username string, tokenStdin bool) error {

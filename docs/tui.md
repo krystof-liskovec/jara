@@ -64,12 +64,20 @@ project, Esc returns to the list.
 
 ## GitLab and Gitea repositories
 
-Choose **Browse repositories** in `jara menu` to select a configured remote and
-provider, then search repositories available to its GitLab or Gitea token. Add a
-token with `jara auth gitlab` or `jara auth gitea`; the matching provider CLI must
-be installed on the remote. Selecting a repository clones it on that remote and
-opens Codex in the new workspace. `jara clone REPOSITORY_URL` does the same for
-an HTTPS or standard SSH URL, with `--remote NAME` to choose the Jara host.
+Choose **Browse repositories** in `jara menu`, or in Projects on the host (handy
+from a phone), to see the GitLab and Gitea instances saved on that host. Pick an
+instance to search the repositories its token can reach; selecting one clones it
+on the host and opens a new conversation in it. A host can save any number of
+instances, including several of each kind.
+
+**Add a GitLab or Gitea instance** at the end of that list asks for the GitLab
+hostname or Gitea URL and an access token (input hidden), with a link to the page
+that creates one. Adding an instance again replaces its token. The same works from
+the command line with `jara auth gitlab --host HOST --token-stdin` or
+`jara auth gitea --url URL --token-stdin`. The matching provider CLI (`glab` or
+`tea`) must be installed on the host; it also sets up Git access for pushing.
+`jara clone REPOSITORY_URL` clones any HTTPS or standard SSH URL, with
+`--remote NAME` to choose the Jara host.
 
 ## Blank projects
 

@@ -164,7 +164,7 @@ func remoteRPC(q Request) error {
 	case "repository-providers":
 		return json.NewEncoder(os.Stdout).Encode(remoteRepositoryProviders())
 	case "repositories":
-		repositories, err := remoteRepositories(q.Provider)
+		repositories, err := remoteRepositories(q.Provider, q.URL)
 		if err != nil {
 			return err
 		}

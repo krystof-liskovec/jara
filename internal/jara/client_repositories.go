@@ -41,50 +41,9 @@ func browseRepositories(c Config) error {
 		return err
 	}
 	remote := c.Remotes[remoteName]
-	var providers []RepositoryProvider
-	if err = rpc(remote, Request{Op: "repository-providers"}, nil, &providers); err != nil {
-		return err
-	}
-	if len(providers) == 0 {
-		return fmt.Errorf("no GitLab or Gitea token is configured on %s; configure one with `jara auth gitlab --remote %s --host HOST --token-stdin` or `jara auth gitea --remote %s --url HTTPS_URL --token-stdin`", remoteName, remoteName, remoteName)
-	}
-	providerItems := make([]menuItem, len(providers))
-	for i, provider := range providers {
-		providerItems[i] = menuItem{Title: strings.ToUpper(provider.Name), Detail: provider.Host, Kind: "remote", Action: provider.Name}
-	}
-	selected, err := selectMenu("Repository provider", providerItems)
+	origin, err := chooseRepository(remoteRepositorySource{remote: remote})
 	if err != nil {
 		return err
-	}
-	provider := providers[selected]
-	var repositories []RemoteRepository
-	if err = rpc(remote, Request{Op: "repositories", Provider: provider.Name}, nil, &repositories); err != nil {
-		return err
-	}
-	if len(repositories) == 0 {
-		return fmt.Errorf("no repositories are available through %s on %s", provider.Name, provider.Host)
-	}
-	items := make([]menuItem, 0, len(repositories))
-	for _, repository := range repositories {
-		detail := repository.Description
-		if repository.Private {
-			if detail != "" {
-				detail += " · "
-			}
-			detail += "private"
-		}
-		if detail == "" {
-			detail = provider.Host
-		}
-		items = append(items, menuItem{Title: repository.Name, Detail: detail, Kind: "project", Action: repository.CloneURL})
-	}
-	selected, err = selectMenu("Repositories on "+provider.Host, items)
-	if err != nil {
-		return err
-	}
-	origin, err := validateRepositoryCloneURL(items[selected].Action)
-	if err != nil {
-		return fmt.Errorf("provider returned an invalid clone URL: %w", err)
 	}
 	return cloneAndOpenRepository(remote, origin)
 }
