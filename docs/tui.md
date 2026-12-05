@@ -71,6 +71,13 @@ be installed on the remote. Selecting a repository clones it on that remote and
 opens Codex in the new workspace. `jara clone REPOSITORY_URL` does the same for
 an HTTPS or standard SSH URL, with `--remote NAME` to choose the Jara host.
 
+## Blank projects
+
+Choose **New blank project** in `jara menu` (or in the Projects list on the
+host) and enter a name. Jara creates an empty Git repository on the chosen remote,
+registers it as a project, and opens a new conversation in it. The repository has
+no commits and no origin; add one with `git remote add` when you want to push.
+
 ## Projects and conversations
 
 The SSH entry point and `jara sessions` open Projects. Jara combines registered

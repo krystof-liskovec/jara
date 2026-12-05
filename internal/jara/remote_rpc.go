@@ -180,6 +180,8 @@ func remoteRPC(q Request) error {
 		return syncGitRPC(q)
 	case "clone":
 		return remoteCloneRepository(q)
+	case "create-blank":
+		return remoteCreateBlankWorkspace(q)
 	case "docker-stale-list":
 		age, err := dockerCleanupAge(q.OlderThan)
 		if err != nil {

@@ -174,7 +174,7 @@ func browseProjectMenus() (menuItem, error) {
 			}
 			items = append(items, menuItem{Title: "Other hosts", Detail: strings.Join(names, ", "), Kind: "hosts"})
 		}
-		items = append(items, menuItem{Title: "Diagnostics", Detail: "Host health", Kind: "diagnostics"}, menuItem{Title: "Refresh projects", Detail: "Reload conversations", Kind: "refresh"})
+		items = append(items, blankProjectEntry, menuItem{Title: "Diagnostics", Detail: "Host health", Kind: "diagnostics"}, menuItem{Title: "Refresh projects", Detail: "Reload conversations", Kind: "refresh"})
 		if selectedWorkspace != "" || selectedPath != "" {
 			selected = 1 + projectBrowserSelection(projects, selectedWorkspace, selectedPath)
 		}
@@ -189,6 +189,8 @@ func browseProjectMenus() (menuItem, error) {
 			continue
 		case "diagnostics":
 			e = showHostDiagnostics()
+		case blankProjectEntry.Kind:
+			chosen, e = newBlankProjectFromBrowser()
 		case "new-conversation":
 			chosen, e = chooseNewConversation(projects)
 		case "devices":
