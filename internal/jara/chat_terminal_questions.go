@@ -18,6 +18,11 @@ type chatQuestionMenu struct {
 	checked  map[int]bool
 	required bool // Submit was pressed with nothing checked
 	noting   bool // the input box holds a note for the answer
+	// draft is set while the input box still holds a prompt typed before the
+	// question appeared: Enter then chooses the highlighted option and leaves
+	// the prompt in the box, instead of sending it or using it as the answer.
+	// Clearing the box, or highlighting "Type your own answer", ends it.
+	draft bool
 }
 
 // noteKeyStarts reports whether n starts a note rather than typing: it does
@@ -70,7 +75,10 @@ func (t *chatTerminal) questionMenu() (*chatQuestionMenu, chatQuestion, int, boo
 	}
 	key := string(t.u.questionRequests[0].message.ID) + "\x00" + question.ID
 	if t.question.key != key {
-		t.question = chatQuestionMenu{key: key, checked: map[int]bool{}}
+		t.question = chatQuestionMenu{key: key, checked: map[int]bool{}, draft: t.editor.Text() != ""}
+	}
+	if t.editor.Text() == "" {
+		t.question.draft = false
 	}
 	return &t.question, question, number, true
 }
@@ -105,6 +113,8 @@ func (t *chatTerminal) questionChoices() ([]chatCompletionChoice, bool) {
 	switch {
 	case menu.required:
 		hint = "Check at least one option first"
+	case menu.draft && menu.cursor != other:
+		hint = "↑↓ choose · Enter select · your prompt stays in the box"
 	case menu.noting && question.MultiSelect:
 		hint = "Type a note · it goes with Submit · Esc stops"
 	case menu.noting:
@@ -185,6 +195,9 @@ func (t *chatTerminal) handleQuestionKey(input chatEditorInput) (bool, error) {
 	if menu.noting && options > 0 {
 		note, typed = typed, ""
 	}
+	if menu.draft && menu.cursor != other {
+		typed = "" // the prompt waits in the box while an option is chosen
+	}
 	switch {
 	case input.Key == chatEditorText && (input.Text == "n" || input.Text == "N") && text == "" && menu.noteKeyStarts(question):
 		menu.noting = true
@@ -199,6 +212,7 @@ func (t *chatTerminal) handleQuestionKey(input chatEditorInput) (bool, error) {
 	case input.Key != chatEditorEnter:
 		return false, nil
 	case typed != "" && other >= 0:
+		menu.draft = false
 		return true, t.answerQuestion(number, append(menu.checkedLabels(question), typed), "")
 	case typed != "":
 		return false, nil // no own answers here; Enter sends the text as usual
@@ -238,10 +252,12 @@ func (m *chatQuestionMenu) checkedLabels(question chatQuestion) []string {
 }
 
 // answerQuestion sends the menu's answer, with the note if one was written,
-// and clears the input box.
+// and clears the input box unless it holds a prompt from before the question.
 func (t *chatTerminal) answerQuestion(number int, values []string, note string) error {
-	t.editor.SetText("")
-	t.u.noteChatComposer("", 0)
+	if !t.question.draft {
+		t.editor.SetText("")
+		t.u.noteChatComposer("", 0)
+	}
 	shown := strings.Join(values, ", ")
 	if note != "" {
 		shown += " — note: " + note

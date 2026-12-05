@@ -205,3 +205,43 @@ func TestQuestionOptionDescriptionsWrapUnderTheMenu(t *testing.T) {
 		t.Fatalf("a very long description is not capped: %d rows", len(rows))
 	}
 }
+
+// A prompt typed before the question appeared is not an answer: Enter chooses
+// the highlighted option and the prompt waits in the box, unsent.
+func TestChatTerminalQuestionKeepsAnEarlierPrompt(t *testing.T) {
+	term, wire := newTestChatTerminal(t)
+	term.editor.SetText("also update the docs")
+	askChatTerminalQuestion(t, term, `[{"id":"db","question":"Which database?","isOther":true,"options":[{"label":"Postgres"},{"label":"SQLite"}]}]`)
+	if hint := term.suggestions()[0].Description; !strings.Contains(hint, "prompt stays") {
+		t.Fatalf("hint %q", hint)
+	}
+	typeChatKeys(t, term, "\x1b[B\r")
+	reply := chatQuestionReply(t, wire)
+	if !strings.Contains(reply, `"db":{"answers":["SQLite"]}`) {
+		t.Fatalf("reply %q", wire.String())
+	}
+	if strings.Contains(wire.String(), "also update the docs") || term.editor.Text() != "also update the docs" {
+		t.Fatalf("the earlier prompt was sent or lost: box %q, wire %q", term.editor.Text(), wire.String())
+	}
+
+	// Highlighting "Type your own answer" makes the text the answer.
+	wire.Reset()
+	term.editor.SetText("DuckDB")
+	askChatTerminalQuestion(t, term, `[{"id":"db","question":"Which database?","isOther":true,"options":[{"label":"Postgres"}]}]`)
+	typeChatKeys(t, term, "\x1b[B\r")
+	if reply := chatQuestionReply(t, wire); !strings.Contains(reply, `"db":{"answers":["DuckDB"]}`) || term.editor.Text() != "" {
+		t.Fatalf("own answer %q, box %q", wire.String(), term.editor.Text())
+	}
+}
+
+func TestChatTerminalQuestionTapKeepsTypedText(t *testing.T) {
+	term, wire := newTestChatTerminal(t)
+	askChatTerminalQuestion(t, term, `[{"id":"db","question":"Which database?","isOther":true,"options":[{"label":"Postgres"},{"label":"SQLite"}]}]`)
+	typeChatKeys(t, term, "later prompt")
+	if _, err := term.tapSuggestion(2); err != nil { // row 0 is the heading
+		t.Fatal(err)
+	}
+	if reply := chatQuestionReply(t, wire); !strings.Contains(reply, `"db":{"answers":["SQLite"]}`) || term.editor.Text() != "later prompt" {
+		t.Fatalf("tap answered %q, box %q", wire.String(), term.editor.Text())
+	}
+}

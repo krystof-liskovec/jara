@@ -136,6 +136,10 @@ Prompts typed while a window reconnects wait in that window until it is back.
   sent with Enter is your own answer, added to any checked options. `n` in an
   empty input box, once you chose an option with the keys, starts a note sent
   with that option instead (Claude Code gets it as the note). Escape stops it.
+  A prompt already in the input box when the question appears is not an
+  answer: Enter (or tapping an option) chooses the highlighted option and the
+  prompt stays in the box, unsent. Highlight "Type your own answer", or clear
+  the box and type, to answer with text instead.
 - `/quit` stops an idle persistent session. During an active turn it closes the
   UI and leaves the agent running until that turn finishes. Use `/stop` to stop
   immediately and release its workspace lock.

@@ -106,6 +106,12 @@ func (t *chatTerminal) tapSuggestion(index int) (done bool, err error) {
 	default:
 		if _, ok := t.questionChoices(); ok {
 			t.question.cursor = choice.Index
+			// A tapped option is the answer; text in the box stays there.
+			if menu, question, _, ok := t.questionMenu(); ok && t.editor.Text() != "" {
+				if _, other, _ := chatQuestionRows(question); choice.Index != other {
+					menu.draft = true
+				}
+			}
 			_, err = t.handleQuestionKey(chatEditorInput{Key: chatEditorEnter})
 			t.dirty = true
 			return false, err
