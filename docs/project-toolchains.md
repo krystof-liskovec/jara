@@ -14,6 +14,11 @@ arguments; see the [security review](security-review.md).
 These build and package caches are regenerated after container recreation;
 installed Node/Go versions remain persistent.
 
+The image also includes Debian's Python 3 (`python3`, with `pip` and `venv`).
+Use `python3 -m venv .venv` for project packages; Debian blocks system-wide
+`pip install`. A project that needs another Python version can request it in
+`mise.toml` like any other tool.
+
 ## Configure a project
 
 Commit a `mise.toml` (or `.mise.toml`) in the repository:

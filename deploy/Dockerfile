@@ -37,7 +37,7 @@ ARG CLAUDE_CODE_VERSION=""
 ARG EDITOR_PACKAGES=""
 RUN test -n "$CODEX_VERSION" \
  && apt-get update \
- && apt-get install -y --no-install-recommends openssh-server openssh-client mosh git tmux bubblewrap bash ca-certificates curl tar xz-utils libatomic1 ${EDITOR_PACKAGES} \
+ && apt-get install -y --no-install-recommends openssh-server openssh-client mosh git tmux bubblewrap bash ca-certificates curl tar xz-utils libatomic1 python3 python3-pip python3-venv ${EDITOR_PACKAGES} \
  && rm -rf /var/lib/apt/lists/* \
  && npm install --global "@openai/codex@${CODEX_VERSION}" \
  && if [ -n "$CLAUDE_CODE_VERSION" ]; then \
