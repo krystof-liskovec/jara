@@ -38,8 +38,16 @@ input. Raw SSH/editor connections also cause deferral when detected.
 A persistent Jara chat session with no running turn, pending scheduled prompt or
 crunch task does not defer updates, provided every attached client reconnects by
 itself. The local `jara` client does; a client run in a direct SSH session on the
-host does not, so it still defers. When the update takes its lease, it asks the
-session to stop. Local clients show that they are reconnecting, queue prompts
+host (Termius, for example) does not, so it defers while someone is using it.
+
+A direct SSH terminal with no keyboard input for 2 minutes does not defer
+updates when it runs only a shell prompt or a Jara client: the update
+disconnects it, and you reconnect afterwards. This also covers connections a
+closed phone app left behind. Any other program in the terminal, such as an
+editor or a build, still defers, as do running turns and pending work. Device
+handoffs still wait for such clients.
+
+When the update takes its lease, it asks each idle session to stop. Local clients show that they are reconnecting, queue prompts
 typed meanwhile, and resume the conversation once the environment is back. The
 SSH connections carrying these clients do not count as open SSH connections.
 

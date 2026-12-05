@@ -78,14 +78,14 @@ func TestStopTellsOtherClientsNotToReconnect(t *testing.T) {
 func TestReconnectingClientsDoNotBlockUpdates(t *testing.T) {
 	t.Setenv("JARA_DATA", t.TempDir())
 	lock, _ := writeIdleDaemonLock(t, "w-rc", chatDaemonState{AttachedClients: 2, ReconnectingClients: 2, Attached: true})
-	if _, idle := idleChatDaemonWorkspace(lock, false); idle {
+	if _, idle := idleChatDaemonWorkspace(lock, chatStopHandoff); idle {
 		t.Fatal("sync treated a session with attached clients as idle")
 	}
-	if _, idle := idleChatDaemonWorkspace(lock, true); !idle {
+	if _, idle := idleChatDaemonWorkspace(lock, chatStopSuspend); !idle {
 		t.Fatal("update blocked by clients that reconnect by themselves")
 	}
 	lock, _ = writeIdleDaemonLock(t, "w-mixed", chatDaemonState{AttachedClients: 2, ReconnectingClients: 1, Attached: true})
-	if _, idle := idleChatDaemonWorkspace(lock, true); idle {
+	if _, idle := idleChatDaemonWorkspace(lock, chatStopSuspend); idle {
 		t.Fatal("update ignored a client that does not reconnect")
 	}
 }

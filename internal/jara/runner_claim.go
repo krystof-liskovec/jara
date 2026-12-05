@@ -60,7 +60,7 @@ func claimRunner(q Request, paths runnerPaths) (runnerClaim, error) {
 			}
 			lease.replaceDevice()
 		}
-		if stopErr := stopIdleChatDaemon(q.ID, true); stopErr != nil {
+		if stopErr := stopIdleChatDaemon(q.ID, chatStopSuspend); stopErr != nil {
 			if !q.Wait {
 				return fmt.Errorf("the remote host is running this workspace's agent: %w", stopErr)
 			}

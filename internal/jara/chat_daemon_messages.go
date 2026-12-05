@@ -21,6 +21,7 @@ type chatDaemonClientClosed struct {
 	stop         bool
 	handoff      bool
 	suspend      bool
+	idleClients  bool // with suspend: clients in idle terminals may be disconnected too
 	release      bool // a local runner is asked to hand the workspace over
 	disconnected bool
 }
@@ -43,17 +44,19 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 	requestedStop := false
 	requestedHandoff := false
 	requestedSuspend := false
+	requestedIdleClients := false
 	requestedRelease := false
 	for scanner.Scan() {
 		line := append([]byte(nil), scanner.Bytes()...)
 		var message appMessage
 		if json.Unmarshal(line, &message) == nil {
-			if message.Method == "jara/close" || message.Method == "jara/detach" || message.Method == "jara/stop" || message.Method == "jara/handoff" || message.Method == "jara/suspend" || message.Method == "jara/release" {
+			if message.Method == "jara/close" || message.Method == "jara/detach" || message.Method == "jara/stop" || message.Method == "jara/handoff" || message.Method == "jara/suspend" || message.Method == "jara/suspend-idle" || message.Method == "jara/release" {
 				requestedClose = message.Method == "jara/close" || message.Method == "jara/stop"
 				requestedDetach = message.Method == "jara/detach"
 				requestedStop = message.Method == "jara/stop"
 				requestedHandoff = message.Method == "jara/handoff"
-				requestedSuspend = message.Method == "jara/suspend"
+				requestedSuspend = message.Method == "jara/suspend" || message.Method == "jara/suspend-idle"
+				requestedIdleClients = message.Method == "jara/suspend-idle"
 				requestedRelease = message.Method == "jara/release"
 				break
 			}
@@ -252,7 +255,7 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 	}
 	closed <- chatDaemonClientClosed{
 		client: client, close: requestedClose, detach: requestedDetach,
-		stop: requestedStop, handoff: requestedHandoff, suspend: requestedSuspend, release: requestedRelease,
+		stop: requestedStop, handoff: requestedHandoff, suspend: requestedSuspend, idleClients: requestedIdleClients, release: requestedRelease,
 		disconnected: !requestedClose && !requestedDetach && !requestedStop && !requestedHandoff && !requestedSuspend && !requestedRelease,
 	}
 }

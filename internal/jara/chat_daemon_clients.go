@@ -12,6 +12,7 @@ type chatDaemonClient struct {
 	conn       net.Conn
 	writeMu    sync.Mutex
 	reconnects bool // a relay for a client that reconnects after the session stops
+	pid        int  // the client process on the other end, 0 when unknown
 }
 
 func (c *chatDaemonClient) write(line []byte) error {
@@ -38,7 +39,7 @@ func newChatDaemonClientHub(requests *chatDaemonRequestQueue) *chatDaemonClientH
 func (h *chatDaemonClientHub) attach(conn net.Conn, ready remoteChatServerReady) (*chatDaemonClient, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	client := &chatDaemonClient{conn: conn, reconnects: chatClientReconnects(conn)}
+	client := &chatDaemonClient{conn: conn, reconnects: chatClientReconnects(conn), pid: chatPeerPID(conn)}
 	if err := writeChatDaemonReady(conn, ready); err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -87,6 +88,20 @@ func (h *chatDaemonClientHub) reconnecting() int {
 		}
 	}
 	return count
+}
+
+// stayingPIDs lists the processes of attached clients that do not reconnect by
+// themselves, so an update can tell whether their terminals are idle.
+func (h *chatDaemonClientHub) stayingPIDs() []int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var pids []int
+	for client := range h.clients {
+		if !client.reconnects {
+			pids = append(pids, client.pid)
+		}
+	}
+	return pids
 }
 
 func (h *chatDaemonClientHub) broadcast(line []byte, message appMessage) {

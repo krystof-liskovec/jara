@@ -69,6 +69,7 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 		stateMu.Lock()
 		state.AttachedClients = clients.count()
 		state.ReconnectingClients = clients.reconnecting()
+		state.ClientPIDs = clients.stayingPIDs()
 		state.Attached = state.AttachedClients > 0
 		snapshot := state
 		stateMu.Unlock()
@@ -219,10 +220,15 @@ running:
 			if event.suspend {
 				// Updates may stop a session whose remaining clients all
 				// reconnect by themselves; closing them starts that reconnect.
+				// For an update, clients in idle terminals are let go as well.
 				stateMu.Lock()
 				idle := !state.ActiveTurn
 				stateMu.Unlock()
-				if idle && clients.count() == clients.reconnecting() && !schedules.hasPending() && !crunch.hasPending() {
+				stoppable := clients.reconnecting()
+				if event.idleClients {
+					stoppable += idleTerminalClients(clients.stayingPIDs())
+				}
+				if idle && clients.count() <= stoppable && !schedules.hasPending() && !crunch.hasPending() {
 					reconnect = true
 					shutdown.Store(true)
 					break running
@@ -360,6 +366,7 @@ drained:
 	state.ActiveTurn, state.TurnThread = false, ""
 	state.Attached = false
 	state.AttachedClients = 0
+	state.ClientPIDs = nil
 	snapshot := state
 	stateMu.Unlock()
 	_ = writeChatDaemonState(paths, snapshot)

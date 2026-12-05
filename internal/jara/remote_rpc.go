@@ -141,7 +141,7 @@ func remoteRPC(q Request) error {
 		return json.NewEncoder(os.Stdout).Encode(w)
 	case "chat-session-state":
 		state, active := readChatDaemonState(q.ID)
-		_, busy := chatDaemonIdleState(q.ID, false)
+		_, busy := chatDaemonIdleState(q.ID, chatStopHandoff)
 		return json.NewEncoder(os.Stdout).Encode(struct {
 			Active bool            `json:"active"`
 			Idle   bool            `json:"idle,omitempty"`
@@ -329,7 +329,7 @@ func remoteRPC(q Request) error {
 		}
 		// Pulling only reads remote files, so an idle, detached Jara session may stay.
 		lock, _ := workspacePath(q.ID)
-		_, idleJara := idleChatDaemonWorkspace(lock+".lock", false)
+		_, idleJara := idleChatDaemonWorkspace(lock+".lock", chatStopHandoff)
 		if locked && !idleJara {
 			return fmt.Errorf("workspace operation or local-client agent is active; wait before pulling files")
 		}

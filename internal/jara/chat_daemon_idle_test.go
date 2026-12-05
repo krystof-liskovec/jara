@@ -39,7 +39,7 @@ func writeIdleDaemonLock(t *testing.T, id string, state chatDaemonState) (string
 func TestIdleDetachedChatDaemonDoesNotBlockUpdates(t *testing.T) {
 	t.Setenv("JARA_DATA", t.TempDir())
 	lock, _ := writeIdleDaemonLock(t, "w-idle", chatDaemonState{Conversation: "th-1"})
-	if id, idle := idleChatDaemonWorkspace(lock, false); !idle || id != "w-idle" {
+	if id, idle := idleChatDaemonWorkspace(lock, chatStopHandoff); !idle || id != "w-idle" {
 		t.Fatalf("idle detached session = %q %v, want stoppable", id, idle)
 	}
 }
@@ -71,7 +71,7 @@ func TestBusyChatDaemonBlocksUpdates(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, idle := idleChatDaemonWorkspace(lock, false); idle {
+			if _, idle := idleChatDaemonWorkspace(lock, chatStopHandoff); idle {
 				t.Fatal("busy session treated as idle")
 			}
 		})
@@ -84,13 +84,13 @@ func TestWorkspaceOperationLockBlocksUpdates(t *testing.T) {
 	if err := os.Remove(filepath.Join(lock, "chat-daemon.pid")); err != nil {
 		t.Fatal(err)
 	}
-	if _, idle := idleChatDaemonWorkspace(lock, false); idle {
+	if _, idle := idleChatDaemonWorkspace(lock, chatStopHandoff); idle {
 		t.Fatal("non-daemon workspace operation treated as an idle session")
 	}
 	if err := os.WriteFile(filepath.Join(lock, "chat-daemon.pid"), []byte("1\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, idle := idleChatDaemonWorkspace(lock, false); idle {
+	if _, idle := idleChatDaemonWorkspace(lock, chatStopHandoff); idle {
 		t.Fatal("lock owned by another process treated as an idle session")
 	}
 }

@@ -31,9 +31,11 @@ type chatDaemonState struct {
 	Attached        bool   `json:"attached,omitempty"`
 	AttachedClients int    `json:"attached_clients,omitempty"`
 	// ReconnectingClients counts attached clients that reconnect by themselves.
-	ReconnectingClients int   `json:"reconnecting_clients,omitempty"`
-	PID                 int   `json:"pid"`
-	CreatedAt           int64 `json:"created_at"`
+	ReconnectingClients int `json:"reconnecting_clients,omitempty"`
+	// ClientPIDs are the processes of the other attached clients (0 when unknown).
+	ClientPIDs []int `json:"client_pids,omitempty"`
+	PID        int   `json:"pid"`
+	CreatedAt  int64 `json:"created_at"`
 	// opened lists the conversations windows opened in this session.
 	opened map[string]bool
 }

@@ -18,10 +18,19 @@ import (
 // running, so an idle, detached session need not block other operations: it
 // can stop, and the next connection restarts it on the saved conversation.
 
+// chatStopMode says which attached clients may be disconnected when an idle
+// persistent session stops.
+type chatStopMode int
+
+const (
+	chatStopHandoff chatStopMode = iota // none: every attached client keeps the session
+	chatStopSuspend                     // clients that reconnect by themselves
+	chatStopUpdate                      // those, and clients in terminals idle for idleTerminalAfter
+)
+
 // chatDaemonIdleState reports whether the workspace has a running persistent
-// session and, if so, why it cannot stop now ("" when it is idle). With
-// allowReconnecting, attached clients that reconnect by themselves do not count.
-func chatDaemonIdleState(id string, allowReconnecting bool) (running bool, busy string) {
+// session and, if so, why it cannot stop now ("" when it is idle) in mode.
+func chatDaemonIdleState(id string, mode chatStopMode) (running bool, busy string) {
 	paths, err := chatDaemonPathSet(id)
 	if err != nil || chatDaemonPID(paths) == 0 {
 		return false, ""
@@ -34,7 +43,7 @@ func chatDaemonIdleState(id string, allowReconnecting bool) (running bool, busy 
 		return true, "a Jara turn is running in this workspace"
 	case state.Attached && state.AttachedClients == 0:
 		return true, "a Jara client is attached to this workspace"
-	case state.AttachedClients > 0 && !(allowReconnecting && state.ReconnectingClients >= state.AttachedClients):
+	case state.AttachedClients > 0 && !stoppableClients(state, mode):
 		return true, "a Jara client is attached to this workspace"
 	case chatWorkPending(paths):
 		return true, "the persistent Jara session has scheduled or crunch work pending"
@@ -44,7 +53,7 @@ func chatDaemonIdleState(id string, allowReconnecting bool) (running bool, busy 
 
 // idleChatDaemonWorkspace reports the workspace ID when the lock is held only
 // by an idle persistent session (see chatDaemonIdleState).
-func idleChatDaemonWorkspace(lock string, allowReconnecting bool) (string, bool) {
+func idleChatDaemonWorkspace(lock string, mode chatStopMode) (string, bool) {
 	id := strings.TrimSuffix(filepath.Base(lock), ".lock")
 	if !nameRE.MatchString(id) {
 		return "", false
@@ -59,7 +68,7 @@ func idleChatDaemonWorkspace(lock string, allowReconnecting bool) (string, bool)
 	if state, ok := readChatDaemonState(id); !ok || state.PID != daemon {
 		return "", false
 	}
-	if running, busy := chatDaemonIdleState(id, allowReconnecting); !running || busy != "" {
+	if running, busy := chatDaemonIdleState(id, mode); !running || busy != "" {
 		return "", false
 	}
 	return id, true
@@ -110,11 +119,11 @@ func chatWorkPending(paths chatDaemonPaths) bool {
 }
 
 // stopIdleChatDaemon stops the workspace's persistent session when it is idle.
-// With suspend, clients that reconnect by themselves may stay attached; they
-// are disconnected and reconnect later. It returns nil when no session runs and
+// Beyond chatStopHandoff, the clients mode allows may stay attached; they are
+// disconnected, and those that can reconnect do so later. It returns nil when no session runs and
 // an error naming the reason when the session is busy.
-func stopIdleChatDaemon(id string, suspend bool) error {
-	running, busy := chatDaemonIdleState(id, suspend)
+func stopIdleChatDaemon(id string, mode chatStopMode) error {
+	running, busy := chatDaemonIdleState(id, mode)
 	if !running {
 		return nil
 	}
@@ -130,8 +139,11 @@ func stopIdleChatDaemon(id string, suspend bool) error {
 		return err
 	}
 	method := "jara/handoff"
-	if suspend {
+	switch mode {
+	case chatStopSuspend:
 		method = "jara/suspend"
+	case chatStopUpdate:
+		method = "jara/suspend-idle"
 	}
 	if err = requestChatDaemonControl(paths, method); err != nil {
 		return err
@@ -143,7 +155,7 @@ func stopIdleChatDaemon(id string, suspend bool) error {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			if _, busy = chatDaemonIdleState(id, suspend); busy != "" {
+			if _, busy = chatDaemonIdleState(id, mode); busy != "" {
 				return errors.New(busy)
 			}
 			return fmt.Errorf("the persistent Jara session did not stop")
@@ -161,11 +173,11 @@ func stopIdleChatDaemonsForUpdate() (maintenanceStatus, error) {
 	}
 	var blockers updateBlockers
 	for _, lock := range locks {
-		id, idle := idleChatDaemonWorkspace(lock, true)
+		id, idle := idleChatDaemonWorkspace(lock, chatStopUpdate)
 		if !idle {
 			continue
 		}
-		if err = stopIdleChatDaemon(id, true); err != nil {
+		if err = stopIdleChatDaemon(id, chatStopUpdate); err != nil {
 			blockers.add("Jara sessions did not stop", fmt.Sprintf("Jara session in %s did not stop: %v", workspaceBlockerLabel(id), err))
 		}
 	}
@@ -175,7 +187,7 @@ func stopIdleChatDaemonsForUpdate() (maintenanceStatus, error) {
 // releaseIdleChatDaemon frees a workspace held only by an idle persistent
 // session before an operation that must take the workspace lock.
 func releaseIdleChatDaemon(id string) error {
-	if err := stopIdleChatDaemon(id, false); err != nil {
+	if err := stopIdleChatDaemon(id, chatStopHandoff); err != nil {
 		return fmt.Errorf("%v; wait for it or stop the session with /stop", err)
 	}
 	return nil
@@ -206,4 +218,27 @@ func linkArgs(args []string) bool {
 		return decode(args[index+2], &request) == nil && request.Link != ""
 	}
 	return false
+}
+
+// stoppableClients reports whether mode allows disconnecting every attached client.
+func stoppableClients(state chatDaemonState, mode chatStopMode) bool {
+	switch mode {
+	case chatStopSuspend:
+		return state.ReconnectingClients >= state.AttachedClients
+	case chatStopUpdate:
+		return state.ReconnectingClients+idleTerminalClients(state.ClientPIDs) >= state.AttachedClients
+	}
+	return false
+}
+
+// idleTerminalClients counts clients whose terminals have been idle long
+// enough that stopping the session for an update loses nothing typed.
+func idleTerminalClients(pids []int) int {
+	idle := 0
+	for _, pid := range pids {
+		if idleTerminalClient(pid) {
+			idle++
+		}
+	}
+	return idle
 }

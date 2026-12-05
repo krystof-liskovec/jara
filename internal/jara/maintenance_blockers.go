@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/textutil"
@@ -85,12 +86,12 @@ func workspaceUpdateBlockers(b *updateBlockers) error {
 		return err
 	}
 	for _, lock := range locks {
-		if _, idle := idleChatDaemonWorkspace(lock, true); idle {
+		if _, idle := idleChatDaemonWorkspace(lock, chatStopUpdate); idle {
 			continue
 		}
 		id := strings.TrimSuffix(filepath.Base(lock), ".lock")
 		label := workspaceBlockerLabel(id)
-		if running, busy := chatDaemonIdleState(id, true); running && busy != "" {
+		if running, busy := chatDaemonIdleState(id, chatStopUpdate); running && busy != "" {
 			b.add("workspace operation in progress", fmt.Sprintf("Jara session in %s: %s", label, busy))
 			continue
 		}
@@ -135,8 +136,13 @@ func sshUpdateBlockers(b *updateBlockers) error {
 		}
 		processes[pid] = processInfo{parent: parentPID(pid), sshd: sshdProcess(pid), command: processCommand(pid)}
 	}
-	// Connections that only carry reconnecting Jara clients do not count.
+	// Connections that only carry reconnecting Jara clients do not count, nor
+	// idle terminals running only a shell or Jara (see idleTerminalAfter).
+	now := time.Now()
 	for _, root := range sshConnectionRoots(processes, reconnectingRelayAncestors()) {
+		if idleSSHConnection(root, processes, now) {
+			continue
+		}
 		b.add("SSH connections are open", describeSSHConnection(root, processes))
 	}
 	return nil
