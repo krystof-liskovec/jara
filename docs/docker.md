@@ -60,6 +60,16 @@ UID; other nested users may require the usual bind-mount ownership adjustments.
 Use named volumes for databases. Images, containers and named volumes live in a
 separate persistent daemon volume; workspace files remain in `agent-home`.
 
+## Timezone
+
+The container runs in the timezone of the device that set up the deployment,
+recorded as `JARA_TIMEZONE` (an IANA name such as `Europe/Prague`) in the
+deployment's `.env`. Deployments created before this setting existed get it on
+their next `jara deployment upgrade`, from the upgrading device. The container
+receives it as `TZ`, and so do SSH sessions, agents and schedules. To change it,
+edit `JARA_TIMEZONE` in the deployment's `.env` and upgrade again; an existing
+value is never replaced automatically. Without it, the container uses UTC.
+
 ## Ports and lifecycle
 
 The agent shares the daemon sidecar's network namespace. A nested service published

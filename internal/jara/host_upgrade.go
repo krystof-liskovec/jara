@@ -217,11 +217,12 @@ func upgradeGuidedHost(name string, saved HostDeployment, bundle []byte, desired
 	if _, err = runner.shell(30*time.Second, copySettings, nil, false); err != nil {
 		return fmt.Errorf("preserve host settings in the candidate source tree: %w", err)
 	}
-	if targetCodexVersion != codexVersion || claudeAdded || claudeTarget != "" {
-		updatedEnv := envBefore
+	timezoneEnv, timezoneAdded := addMissingTimezone(envBefore, settings)
+	if targetCodexVersion != codexVersion || claudeAdded || claudeTarget != "" || timezoneAdded {
+		updatedEnv := timezoneEnv
 		if targetCodexVersion != codexVersion {
 			var pinErr error
-			if updatedEnv, pinErr = replaceCodexPin(envBefore, targetCodexVersion); pinErr != nil {
+			if updatedEnv, pinErr = replaceCodexPin(updatedEnv, targetCodexVersion); pinErr != nil {
 				return pinErr
 			}
 		}
@@ -393,6 +394,9 @@ func upgradeGuidedHost(name string, saved HostDeployment, bundle []byte, desired
 		summary += ", Claude Code " + settings["CLAUDE_CODE_VERSION"] + " added"
 	} else if claudeTarget != "" {
 		summary += ", Claude Code → " + claudeTarget
+	}
+	if timezoneAdded {
+		summary += ", timezone " + settings[timezoneSetting]
 	}
 	log.finish(summary)
 	if previousRemoved && !hold.interrupted() {

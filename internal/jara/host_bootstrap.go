@@ -255,6 +255,9 @@ func deployJara(admin Remote, name string, port int, bind, serviceUser, publicKe
 	if err != nil {
 		return err
 	}
+	if withTimezone, added := addMissingTimezone([]byte(text), config); added {
+		text = string(withTimezone)
+	}
 	deployment := newNativeDeployment(name, bind, port)
 	deployment.SSHUser = serviceUser
 	manifest, err := nativeManifestBytes(deployment)

@@ -81,6 +81,9 @@ func nativeRunArgs(d nativeDeployment, settings map[string]string, image, deploy
 		args = append(args, "--env", key+"="+settings[key])
 	}
 	args = append(args, "--env", "JARA_SSH_USER="+nativeSSHUser(d))
+	if tz := settings[timezoneSetting]; validTimezone(tz) {
+		args = append(args, "--env", "TZ="+tz)
+	}
 	return append(args, image)
 }
 

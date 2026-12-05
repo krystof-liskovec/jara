@@ -110,6 +110,12 @@ if [ "${JARA_DOCKER:-0}" = 1 ]; then
   printf '%s' ' JARA_DOCKER=1 DOCKER_HOST=unix:///run/jara-docker/docker.sock BUILDX_CONFIG=/tmp/jara-cache/docker-buildx' >> /run/jara/sshd-env.conf
   echo 'export JARA_DOCKER=1 DOCKER_HOST=unix:///run/jara-docker/docker.sock BUILDX_CONFIG=/tmp/jara-cache/docker-buildx' > /run/jara/docker.env
 fi
+# Sessions over SSH use the deployment's timezone (see JARA_TIMEZONE).
+case "${TZ:-}" in
+  '') ;;
+  *[!A-Za-z0-9_+/-]*) echo "Ignoring invalid TZ '$TZ'." >&2 ;;
+  *) printf ' TZ=%s' "$TZ" >> /run/jara/sshd-env.conf ;;
+esac
 printf '\n' >> /run/jara/sshd-env.conf
 chmod 644 /run/jara/sshd-env.conf /run/jara/docker.env
 if [ "$session_idle_timeout" != 0 ]; then
