@@ -110,7 +110,13 @@ func chatDiffSyntax(file, raw string) (kind string, spans []chatSyntaxSpan) {
 
 // wrapChatSyntaxSpans splits spans into rows of at most width cells.
 func wrapChatSyntaxSpans(spans []chatSyntaxSpan, width int) [][]chatSyntaxSpan {
-	width = max(1, width)
+	return wrapChatSyntaxSpanRows(spans, width, width)
+}
+
+// wrapChatSyntaxSpanRows wraps spans into a first row of firstWidth cells and
+// later rows of nextWidth cells.
+func wrapChatSyntaxSpanRows(spans []chatSyntaxSpan, firstWidth, nextWidth int) [][]chatSyntaxSpan {
+	width := max(1, firstWidth)
 	rows := [][]chatSyntaxSpan{nil}
 	used := 0
 	for _, span := range spans {
@@ -127,7 +133,7 @@ func wrapChatSyntaxSpans(spans []chatSyntaxSpan, width int) [][]chatSyntaxSpan {
 			if used+cell > width && used > 0 {
 				flush()
 				rows = append(rows, nil)
-				used = 0
+				used, width = 0, max(1, nextWidth)
 			}
 			current.WriteString(graphemes.Str())
 			used += cell

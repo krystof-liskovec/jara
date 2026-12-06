@@ -87,11 +87,3 @@ func chatApprovalSummary(m appMessage) (itemID, command string) {
 	_ = json.Unmarshal(m.Params, &request)
 	return request.ItemID, request.Command
 }
-
-func chatItemCommand(raw json.RawMessage) string {
-	var item struct {
-		Command string `json:"command"`
-	}
-	_ = json.Unmarshal(raw, &item)
-	return item.Command
-}

@@ -395,6 +395,9 @@ func chatAgentStripWindow(lines []chatViewLine, targets []string, rows int, shor
 	if rows >= len(window) {
 		return window
 	}
+	if rows <= 0 {
+		return nil // the input box left no room for the strip
+	}
 	if short {
 		for index, line := range window {
 			if line.kind == "completion" && index >= rows {

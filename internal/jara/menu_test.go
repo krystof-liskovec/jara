@@ -24,11 +24,11 @@ func TestWorkspaceMenuNames(t *testing.T) {
 }
 
 func TestMenuItemsKeepSessionNumbersAndCleanText(t *testing.T) {
-	items := menuTUIItems([]menuItem{{Title: "  indented", Indent: 1}, {Title: "bad\x1b[2Jtitle", Detail: "ok‮", Kind: "new"}})
+	items := menuTUIItems([]menuItem{{Title: "  indented", Indent: 1}, {Title: "bad\x1b[2Jtitle", Detail: "ok\u202e", Kind: "new"}})
 	if !strings.HasPrefix(items[0].Title, "    indented") {
 		t.Fatalf("indent lost: %q", items[0].Title)
 	}
-	if strings.ContainsAny(items[1].Title+items[1].Detail, "\x1b‮") || items[1].Tone != tui.ToneAccent {
+	if strings.ContainsAny(items[1].Title+items[1].Detail, "\x1b\u202e") || items[1].Tone != tui.ToneAccent {
 		t.Fatalf("control text or tone: %+v", items[1])
 	}
 }

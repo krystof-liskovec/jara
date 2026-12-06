@@ -90,6 +90,9 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 		Motion:            t.motion, Tick: int(now.UnixMilli() / chatShimmerStep.Milliseconds()),
 		Mark: chatWelcomeMark(t.motion, now), Welcome: chatWelcome{Workspace: u.welcomeWorkspace(), Note: u.welcomeNote},
 	}, width, height, t.palette, color)
+	// The view never scrolls past the oldest line; keep the offset there too
+	// so scrolling back down responds at once.
+	t.scrollOffset = min(t.scrollOffset, max(0, len(transcript)-frame.TranscriptRows))
 	if paneWidth > 0 {
 		pane := renderChatDiffPane(&u.diff, paneWidth-1, height, now, t.motion, t.palette, color)
 		frame = composeChatScreen(frame, pane, t.palette, color)

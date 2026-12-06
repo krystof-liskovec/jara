@@ -280,16 +280,19 @@ func wrapChatInline(spans []chatSyntaxSpan, firstWidth, nextWidth int) [][]chatS
 			continue
 		}
 		if used > 0 {
-			rows, used, width = append(rows, nil), 0, nextWidth
+			rows, width = append(rows, nil), nextWidth
 			last++
 		}
 		if w.width <= width {
 			rows[last], used = w.spans, w.width
 			continue
 		}
-		parts := wrapChatSyntaxSpans(w.spans, width)
+		parts := wrapChatSyntaxSpanRows(w.spans, width, nextWidth)
 		rows = append(rows[:last], parts...)
 		used = uniseg.StringWidth(chatSyntaxText(parts[len(parts)-1]))
+		if len(parts) > 1 {
+			width = nextWidth
+		}
 	}
 	return rows
 }

@@ -190,15 +190,16 @@ func wrapChatWords(text string, firstWidth, nextWidth int) []string {
 		}
 		if line != "" {
 			lines = append(lines, line)
-			line, width = "", nextWidth
+			width = nextWidth
 		}
 		if wordWidth <= width {
 			line = word
 			continue
 		}
-		parts := wrapChatHard(word, width)
+		parts := wrapChatHardRows(word, width, nextWidth)
 		if len(parts) > 1 {
 			lines = append(lines, parts[:len(parts)-1]...)
+			width = nextWidth
 		}
 		line = parts[len(parts)-1]
 	}
@@ -208,8 +209,12 @@ func wrapChatWords(text string, firstWidth, nextWidth int) []string {
 	return lines
 }
 
-func wrapChatHard(text string, width int) []string {
-	width = max(1, width)
+func wrapChatHard(text string, width int) []string { return wrapChatHardRows(text, width, width) }
+
+// wrapChatHardRows splits text into a first row of firstWidth cells and later
+// rows of nextWidth cells.
+func wrapChatHardRows(text string, firstWidth, nextWidth int) []string {
+	width := max(1, firstWidth)
 	if text == "" {
 		return []string{""}
 	}
@@ -222,7 +227,7 @@ func wrapChatHard(text string, width int) []string {
 		if used+cells > width && used > 0 {
 			lines = append(lines, line.String())
 			line.Reset()
-			used = 0
+			used, width = 0, max(1, nextWidth)
 		}
 		line.WriteString(part)
 		used += cells

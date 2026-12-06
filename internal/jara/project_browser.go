@@ -212,21 +212,17 @@ func browseProjectMenus() (menuItem, error) {
 }
 
 func browseProject(p conversationProject) (menuItem, error) {
-	selectedConversation := 0
-	for {
-		rows := newConversationRows(p)
-		rows = append(rows, projectConversationRows(p, readProjectRunner(p.Workspace.ID))...)
-		rows = append(rows, menuItem{Title: "Back to projects", Kind: "back"})
-		i, e := selectMenuAt(projectName(p), rows, selectedConversation)
-		if e != nil {
-			return menuItem{}, e
-		}
-		selectedConversation = i
-		if rows[i].Kind == "back" {
-			return menuItem{}, io.EOF
-		}
-		return rows[i], nil
+	rows := newConversationRows(p)
+	rows = append(rows, projectConversationRows(p, readProjectRunner(p.Workspace.ID))...)
+	rows = append(rows, menuItem{Title: "Back to projects", Kind: "back"})
+	i, e := selectMenu(projectName(p), rows)
+	if e != nil {
+		return menuItem{}, e
 	}
+	if rows[i].Kind == "back" {
+		return menuItem{}, io.EOF
+	}
+	return rows[i], nil
 }
 
 func conversationAge(at int64) string {

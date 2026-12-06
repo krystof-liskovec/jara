@@ -90,3 +90,35 @@ func TestInlineStylesPaintInTheRowColors(t *testing.T) {
 		t.Fatalf("long code rows %+v", long)
 	}
 }
+
+func TestChatAgentStripWindowWithoutRoomDoesNotPanic(t *testing.T) {
+	lines := []chatViewLine{{text: "main", kind: "completion"}, {text: "agent"}}
+	for _, rows := range []int{0, -1} {
+		if got := chatAgentStripWindow(lines, nil, rows, true); len(got) != 0 {
+			t.Fatalf("rows %d: got %d lines, want none", rows, len(got))
+		}
+	}
+	if got := chatAgentStripWindow([]chatViewLine{{text: "main"}, {text: "agent", kind: "completion"}}, nil, 1, true); len(got) != 1 || got[0].text != "agent" {
+		t.Fatalf("one row should keep the viewed agent, got %+v", got)
+	}
+}
+
+func TestWrappedHeadingRowsFitWidth(t *testing.T) {
+	for _, text := range []string{"# abcdefghijklmnop", "# ab abcdefghijklmnopqrstuvwxyz cd ef gh ij kl"} {
+		for _, line := range expandChatMessage(text, 10, "assistant") {
+			if w := uniseg.StringWidth(line.text); w > 10 {
+				t.Fatalf("%q: row %q is %d cells wide, want at most 10", text, line.text, w)
+			}
+		}
+	}
+	got := wrapChatWords("abcdefghij kl", 4, 3)
+	for i, line := range got {
+		limit := 3
+		if i == 0 {
+			limit = 4
+		}
+		if uniseg.StringWidth(line) > limit {
+			t.Fatalf("row %d %q wider than %d: %q", i, line, limit, got)
+		}
+	}
+}
