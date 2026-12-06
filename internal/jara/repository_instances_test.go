@@ -82,6 +82,44 @@ func TestGiteaInstancesGetSeparateTeaLogins(t *testing.T) {
 	}
 }
 
+// Tea refuses to add a login that exists, so a rotated token replaces the
+// login Jara added for that instance and no other.
+func TestGiteaTokenRotationReplacesItsTeaLogin(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture")
+	}
+	dir := t.TempDir()
+	t.Setenv("JARA_DATA", filepath.Join(dir, "data"))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("LOGINS", filepath.Join(dir, "logins"))
+	script := `#!/bin/sh
+touch "$LOGINS"
+case "$2" in
+add) grep -qx "$4" "$LOGINS" && exit 1; echo "$4" >> "$LOGINS";;
+delete) grep -vx "$3" "$LOGINS" > "$LOGINS.new"; mv "$LOGINS.new" "$LOGINS";;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "tea"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "logins"), []byte("personal\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	host := "https://git.example.org"
+	for _, token := range []string{"first", "first", "rotated"} {
+		if err := configureRepositoryInstance("gitea", host, []byte(token)); err != nil {
+			t.Fatalf("token %s: %v", token, err)
+		}
+	}
+	logins, _ := os.ReadFile(filepath.Join(dir, "logins"))
+	if lines := strings.Fields(string(logins)); len(lines) != 2 || lines[0] != "personal" || !strings.HasPrefix(lines[1], "jara-") {
+		t.Fatalf("logins %q", lines)
+	}
+	if found, err := findRepositoryInstance("gitea", host); err != nil || found.Token != "rotated" {
+		t.Fatalf("found %+v, %v", found, err)
+	}
+}
+
 func TestNormalizeInstanceAddress(t *testing.T) {
 	for _, c := range []struct{ provider, in, want string }{
 		{"gitlab", "https://gitlab.example.org/", "gitlab.example.org"},

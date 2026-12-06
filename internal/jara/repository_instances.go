@@ -147,12 +147,18 @@ func configureRepositoryInstance(provider, destination string, secret []byte) er
 		cmd.Stdin = bytes.NewReader(secret)
 	} else {
 		// Each Gitea instance gets its own Tea login, so adding one keeps the others.
-		cmd = exec.Command("tea", "login", "add", "--name", "jara-"+suffix, "--url", destination, "--git-credentials")
+		login := "jara-" + suffix
+		if _, err := os.Stat(marker); err == nil {
+			// A rotated token: tea refuses to add a login that exists, so
+			// drop the one Jara added for this instance first.
+			_ = exec.Command("tea", "login", "delete", login).Run()
+		}
+		cmd = exec.Command("tea", "login", "add", "--name", login, "--url", destination, "--git-credentials")
 		cmd.Env = append(os.Environ(), "GITEA_SERVER_TOKEN="+string(secret))
 	}
 	// Provider output is suppressed here so credentials cannot enter startup logs.
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s authentication failed; verify installed CLI, host and token permissions (for Tea token rotation, remove its managed 'jara-%s' login first)", provider, suffix)
+		return fmt.Errorf("%s authentication failed; verify installed CLI, host and token permissions", provider)
 	}
 	if err := saveRepositoryInstance(provider, destination, string(secret)); err != nil {
 		return err

@@ -449,7 +449,8 @@ absolute token-file paths, and set `GITLAB_HOST` / `GITEA_URL`. Startup configur
 the selected provider CLI and HTTPS Git credential helper. Install that CLI in
 the image first. Tokens are stored by the provider in the persistent agent home;
 they are not build arguments or image-layer inputs. Repeated startup with the
-same token is skipped. To rotate Tea's token, remove its managed `jara` login first.
+same token is skipped; a new token replaces the Tea login Jara manages for that
+instance.
 Jara also stores the token with permissions 0600 for repository API browsing.
 
 ## Status and verification
