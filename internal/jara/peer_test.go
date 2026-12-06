@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPeerKeyMayOnlyRunStandbyOperations(t *testing.T) {
@@ -165,6 +166,36 @@ func TestStandbyKnownHostsMatchOpenSSHLookup(t *testing.T) {
 	want := "standby.example " + key + "\n[other.example]:2222 " + key + "\n"
 	if string(data) != want {
 		t.Fatalf("known_hosts %q, want %q", data, want)
+	}
+}
+
+// The forwarder reads stored session files only while no checkpoint is
+// being stored: a checkpoint appends to them in place.
+func TestStandbyForwardWaitsForCheckpointBeingStored(t *testing.T) {
+	t.Setenv("JARA_DATA", t.TempDir())
+	paths, err := runnerPathSet("w-forward")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := lockRunner(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		sent := &runnerSentState{Prev: map[string]runnerSentFile{}, Next: map[string]runnerSentFile{}}
+		_, _, err := exportStoredSnapshot(paths, "w-forward", 0, sent)
+		done <- err
+	}()
+	select {
+	case <-done:
+		unlock()
+		t.Fatal("forwarder exported while a checkpoint held the lease lock")
+	case <-time.After(100 * time.Millisecond):
+	}
+	unlock()
+	if err = <-done; err != nil {
+		t.Fatal(err)
 	}
 }
 

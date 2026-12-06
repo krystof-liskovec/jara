@@ -158,7 +158,9 @@ func forwardToStandby(id string, paths runnerPaths, standby peerStandby, status 
 	}
 	_, stored, err := sendCheckpoint(status.Sent, !lease.Busy, standby.Name,
 		func(sent *runnerSentState) (runnerCheckpoint, error) {
-			return exportStoredCheckpoint(paths, lease, status.Seq, sent)
+			var checkpoint runnerCheckpoint
+			lease, checkpoint, err = exportStoredSnapshot(paths, id, status.Seq, sent)
+			return checkpoint, err
 		},
 		func(checkpoint runnerCheckpoint) (runnerCheckpointAnswer, error) {
 			var answer runnerCheckpointAnswer
@@ -192,6 +194,24 @@ func forwardCommits(remote Remote, id, root string, local gitCheckoutState, prep
 		bundle = reader
 	}
 	return rpc(remote, Request{Op: "standby-git", ID: id, Branch: local.Branch, Commit: local.Head}, bundle, nil)
+}
+
+// exportStoredSnapshot exports the stored checkpoint under the lease lock: a
+// checkpoint arriving meanwhile appends to the stored session files, so read
+// unlocked they could end in a cut-off line, or hold more than the lease the
+// standby receives with them records.
+func exportStoredSnapshot(paths runnerPaths, id string, since int64, sent *runnerSentState) (runnerLease, runnerCheckpoint, error) {
+	unlock, err := lockRunner(paths)
+	if err != nil {
+		return runnerLease{}, runnerCheckpoint{}, err
+	}
+	defer unlock()
+	lease, _, err := loadRunnerLease(paths, id)
+	if err != nil {
+		return runnerLease{}, runnerCheckpoint{}, err
+	}
+	checkpoint, err := exportStoredCheckpoint(paths, lease, since, sent)
+	return lease, checkpoint, err
 }
 
 // exportStoredCheckpoint collects the conversations checkpointed after since

@@ -97,7 +97,14 @@ func runnerRPC(q Request) error {
 				return fmt.Errorf("read export request: %w", err)
 			}
 		}
+		// Under the lease lock, so no checkpoint appends to the session
+		// files while they are read.
+		unlock, err := lockRunner(paths)
+		if err != nil {
+			return err
+		}
 		checkpoint, err := exportRunnerCheckpoint(paths, q.ID, q.Since, request.Haves)
+		unlock()
 		if err != nil {
 			return err
 		}
