@@ -261,6 +261,8 @@ func (s *claudeSession) startTurnRecorded(id json.RawMessage, message, transcrip
 		s.thread.Model, s.thread.Effort = model, effort
 		if id != nil {
 			s.r.fail(id, err.Error())
+		} else {
+			s.r.failUnrequestedTurn(s, transcript, err)
 		}
 		return nil
 	}

@@ -105,6 +105,23 @@ func (r *agentRouter) continueGoal(threadID string) {
 	_ = thread.claude.startTurn(nil, goalPreamble(thread.Goal)+"Continue working toward the goal.", "(continuing toward the goal)")
 }
 
+// failUnrequestedTurn reports a turn the router started by itself, like a
+// goal continuation or a wake-up after a background subagent, that could not
+// start: no request awaits an answer, so the conversation is told instead,
+// and the goal is blocked rather than left active with nothing driving it.
+func (r *agentRouter) failUnrequestedTurn(s *claudeSession, label string, err error) {
+	s.compacting = false
+	if s.goalTurn {
+		s.goalTurn = false
+		r.updateGoalStatus(s.thread, "blocked")
+	}
+	message := "Claude Code could not start"
+	if label != "" {
+		message += " " + label
+	}
+	r.notify("error", map[string]any{"threadId": s.thread.ID, "willRetry": false, "error": map[string]any{"message": message + ": " + err.Error()}})
+}
+
 func (r *agentRouter) updateGoalStatus(thread *Thread, status string) {
 	if thread.Goal == nil {
 		return

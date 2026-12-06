@@ -20,7 +20,6 @@ import (
 const AccountContinuation = "Your previous message stopped at an account's usage limit and Jara switched to another account. Continue exactly where you left off."
 
 type accountSwitches struct {
-	held       map[string]bool   // Codex thread → its usage-limit error was held back
 	continuing map[string]string // Codex thread → the turn its next turn continues
 	alias      map[string]string // continuation turn → the turn clients know
 	latest     map[string]string // the turn clients know → the one running now
@@ -86,11 +85,7 @@ func (r *agentRouter) holdForAccountSwitch(m *rpcMessage) bool {
 	case "error":
 		if !event.WillRetry && event.Error != nil && !r.codexChildren[thread] &&
 			protocol.IsUsageLimit(event.Error.CodexErrorInfo, event.Error.Message) && accountAvailable(protocol.AgentCodex, sw.account[thread]) {
-			if sw.held == nil {
-				sw.held = map[string]bool{}
-			}
-			sw.held[thread] = true
-			return true
+			return true // turn/completed reports the failure if no account takes over
 		}
 	case "turn/started":
 		if current, ok := currentAccount(protocol.AgentCodex); ok {
@@ -105,7 +100,6 @@ func (r *agentRouter) holdForAccountSwitch(m *rpcMessage) bool {
 	case "item/started", "item/completed":
 		return event.Item.Type == "userMessage" && bytes.Contains(m.Params, []byte(AccountContinuation))
 	case "turn/completed":
-		delete(sw.held, thread)
 		failure := event.Turn.Error
 		if event.Turn.Status == "failed" && failure != nil && !r.codexChildren[thread] &&
 			protocol.IsUsageLimit(failure.CodexErrorInfo, failure.Message) && r.continueCodexTurn(thread, event.Turn.ID) {
