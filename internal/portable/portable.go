@@ -110,7 +110,7 @@ func CodexRolloutDestination(rel, id string) (string, error) {
 
 // RewritePath replaces the directory from with to wherever from appears as a
 // whole path or path prefix. "/a/b" is replaced in "/a/b" and "/a/b/c" but
-// not in "/a/bc". JSON-escaped slashes are handled too.
+// not in "/a/bc" or "/x/a/b". JSON-escaped slashes are handled too.
 func RewritePath(data []byte, from, to string) []byte {
 	from, to = strings.TrimRight(from, "/"), strings.TrimRight(to, "/")
 	if from == "" || to == "" || from == to {
@@ -135,11 +135,20 @@ func rewriteExact(data, from, to []byte) []byte {
 			return append(out, data...)
 		}
 		end := index + len(from)
-		if end < len(data) && pathByte(data[end]) {
-			out = append(out, data[:end]...)
-		} else {
-			out = append(append(out, data[:index]...), to...)
+		// The match must be a whole path: "/a/b" inside "/x/a/b" or "/a/bc"
+		// names another directory.
+		before := byte(0)
+		if index > 0 {
+			before = data[index-1]
+		} else if len(out) > 0 {
+			before = out[len(out)-1]
 		}
+		if pathByte(before) || end < len(data) && pathByte(data[end]) {
+			out = append(out, data[:index+1]...)
+			data = data[index+1:]
+			continue
+		}
+		out = append(append(out, data[:index]...), to...)
 		data = data[end:]
 	}
 }

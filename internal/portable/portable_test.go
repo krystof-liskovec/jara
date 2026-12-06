@@ -15,6 +15,15 @@ func TestRewritePathKeepsSiblingDirectories(t *testing.T) {
 	}
 }
 
+func TestRewritePathKeepsPathsThatEndWithTheRoot(t *testing.T) {
+	input := `{"cwd":"/a/b","nested":"/x/a/b/c","escaped":"\/x\/a\/b","dotted":"/x./a/b","uri":"file:///a/b/c"}`
+	got := string(RewritePath([]byte(input), "/a/b", "/n"))
+	want := `{"cwd":"/n","nested":"/x/a/b/c","escaped":"\/x\/a\/b","dotted":"/x./a/b","uri":"file:///n/c"}`
+	if got != want {
+		t.Fatalf("rewrite:\n got %s\nwant %s", got, want)
+	}
+}
+
 func TestRewritePathHandlesEscapedSlashes(t *testing.T) {
 	got := string(RewritePath([]byte(`"\/srv\/w\/x"`), "/srv/w", "/l"))
 	if got != `"\/l\/x"` {
