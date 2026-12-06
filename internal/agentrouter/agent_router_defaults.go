@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/protocol"
 	"krystof.liskovec/jara/internal/textutil"
 )
@@ -205,9 +206,5 @@ func writeClaudeDefaultModel(model string) error {
 	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
-	temporary := path + ".jara-tmp"
-	if err = os.WriteFile(temporary, append(encoded, '\n'), 0600); err != nil {
-		return err
-	}
-	return os.Rename(temporary, path)
+	return fsutil.ReplaceFile(path, append(encoded, '\n'))
 }

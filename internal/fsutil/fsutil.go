@@ -24,13 +24,36 @@ func WriteJSON(p string, v any) error {
 // returns, so a crash or power loss leaves either the old or the new file,
 // never an empty one.
 func WritePrivateFile(p string, data []byte) error {
+	return writeFileAtomic(p, data, 0600)
+}
+
+// ReplaceFile atomically rewrites a file another program owns, like an
+// agent's settings. A symlinked file, as dotfile managers make, has its
+// target rewritten and stays a link; the file keeps its permissions, and a
+// new one is readable only by its owner.
+func ReplaceFile(p string, data []byte) error {
+	target, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return err
+		}
+		target = p
+	}
+	perm := os.FileMode(0600)
+	if info, err := os.Stat(target); err == nil {
+		perm = info.Mode().Perm()
+	}
+	return writeFileAtomic(target, data, perm)
+}
+
+func writeFileAtomic(p string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(p)
 	f, err := os.CreateTemp(dir, ".jara-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	if err = f.Chmod(0600); err == nil {
+	if err = f.Chmod(perm); err == nil {
 		_, err = f.Write(data)
 	}
 	if err == nil {

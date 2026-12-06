@@ -132,5 +132,5 @@ func MarkClaudeOnboarded() error {
 	if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
-	return fsutil.WritePrivateFile(path, append(encoded, '\n'))
+	return fsutil.ReplaceFile(path, append(encoded, '\n'))
 }
