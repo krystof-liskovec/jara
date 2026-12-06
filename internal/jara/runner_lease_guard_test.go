@@ -3,6 +3,7 @@ package jara
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -78,5 +79,24 @@ func TestFailedCheckpointLeavesLeaseUnchanged(t *testing.T) {
 	}
 	if lease.Seq != before.Seq || lease.Conversation != "old" || lease.HubSeq != 0 || len(lease.Threads) != 1 || lease.Threads["new"] != 0 {
 		t.Fatalf("lease changed by a failed store: %+v", lease)
+	}
+}
+
+// The lease lock is a kernel lock: a directory left by an older Jara's lock
+// does not block it, and it serializes holders without any takeover.
+func TestRunnerLeaseLockIgnoresOldLockDirectories(t *testing.T) {
+	runnerTestHomes(t)
+	paths, err := runnerPathSet("ws-lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(filepath.Join(paths.dir, "ws-lock.lock"), 0700); err != nil { // the old lock, left behind
+		t.Fatal(err)
+	}
+	if _, err = updateRunnerLease(paths, "ws-lock", func(lease *runnerLease) error { lease.Owner = "laptop"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if lease, _, _ := loadRunnerLease(paths, "ws-lock"); lease.Owner != "laptop" {
+		t.Fatalf("lease = %+v", lease)
 	}
 }

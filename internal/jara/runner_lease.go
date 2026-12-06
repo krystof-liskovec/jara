@@ -93,7 +93,7 @@ func runnerPathSet(id string) (runnerPaths, error) {
 	}
 	sum := sha256.Sum256([]byte(id))
 	key := hex.EncodeToString(sum[:6])
-	return runnerPaths{lease: filepath.Join(dir, id+".json"), lock: filepath.Join(dir, id+".lock"),
+	return runnerPaths{lease: filepath.Join(dir, id+".json"), lock: filepath.Join(dir, id+".lease-lock"),
 		threads: filepath.Join(dir, id+".threads"), dir: dir, key: key}, nil
 }
 
@@ -136,25 +136,15 @@ func runnerLeaseExists(id string) bool {
 
 // lockRunner serializes lease changes. Lease operations are short, so a lock
 // older than two minutes belongs to a process that died.
+// lockRunner serializes changes to a workspace's runner lease. It is a
+// kernel lock, so a holder that dies releases it and none is ever taken
+// over while still held.
 func lockRunner(paths runnerPaths) (func(), error) {
-	deadline := time.Now().Add(15 * time.Second)
-	for {
-		err := os.Mkdir(paths.lock, 0700)
-		if err == nil {
-			return func() { _ = os.Remove(paths.lock) }, nil
-		}
-		if !os.IsExist(err) {
-			return nil, err
-		}
-		if info, statErr := os.Stat(paths.lock); statErr == nil && time.Since(info.ModTime()) > 2*time.Minute {
-			_ = os.Remove(paths.lock)
-			continue
-		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("another runner change is in progress for this workspace; retry shortly")
-		}
-		time.Sleep(50 * time.Millisecond)
+	unlock, err := fsutil.LockFile(paths.lock, 15*time.Second)
+	if errors.Is(err, fsutil.ErrLockTimeout) {
+		return nil, fmt.Errorf("another runner change is in progress for this workspace; retry shortly")
 	}
+	return unlock, err
 }
 
 // updateRunnerLease applies change under the lease lock.
