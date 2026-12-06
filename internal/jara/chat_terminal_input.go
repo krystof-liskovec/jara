@@ -204,22 +204,35 @@ func chatMenuArrow(input chatEditorInput) chatEditorInput {
 }
 
 // handlePickerKey drives an open model, reasoning, default, fallback, or
-// rewind picker. Any other key closes it and goes on to the input box.
+// rewind picker: typing searches it and 1–9 choose numbered rows. Any other
+// key closes it and goes on to the input box.
 func (t *chatTerminal) handlePickerKey(input chatEditorInput) bool {
 	if !t.picker.active() {
 		return false
 	}
 	input = chatMenuArrow(input)
+	used, pick := t.picker.searchKey(t.u, input)
+	if pick {
+		input.Key = chatEditorEnter
+	} else if used {
+		return true
+	}
 	switch input.Key {
 	case chatEditorUp:
 		t.picker.move(t.u, -1)
 	case chatEditorDown:
 		t.picker.move(t.u, 1)
-	case chatEditorEscape:
-		if !t.picker.back(t.u) {
+	case chatEditorEscape, chatEditorBackspace:
+		if t.picker.filter != "" { // Escape clears a search first
+			t.picker.filter = ""
+		} else if !t.picker.back(t.u) {
 			t.picker.close()
 		}
 	case chatEditorEnter:
+		if len(chatPickerShown(t.picker.choices(t.u))) == 0 {
+			return true // nothing matches the search
+		}
+		t.picker.filter = "" // a further step starts unfiltered
 		if err := t.picker.choose(t.u); err != nil {
 			t.transcript.append("system", err.Error()+"\n")
 		}

@@ -95,16 +95,19 @@ Use the arrow keys to choose a conversation, Enter to open it, or Escape to
 return to the chat. `/resume ID` still opens a specific conversation directly.
 
 `/models` and bare `/model` open an interactive model picker. Use F2 from any
-prompt to open it directly. `/reasoning` and F3 open the selected model's
-supported reasoning choices. Use the arrow keys and Enter to choose, or Escape
-to close. Shift+Up raises reasoning effort and Shift+Down lowers it.
+prompt to open it directly. It lists the providers first, then the chosen
+provider's models; Escape goes back to the providers. `/reasoning` and F3 open
+the selected model's supported reasoning choices. Use the arrow keys and Enter
+to choose, or Escape to close. As in Jara's other menus, typing searches the
+picker's rows (Backspace edits the search, Escape clears it) and, while no
+search is active, `1`–`9` choose the numbered rows. Shift+Up raises reasoning effort and Shift+Down lowers it.
 Model and reasoning changes made during a turn apply to the next prompt Jara
 starts, including queued prompts. The controls show the selection below the
 composer. For Claude Code's default entry, the model control shows the concrete
 model Claude Code reports once it starts.
 
-`/default` opens the same picker to set the default model for new conversations
-on this host; `/default ID` or `/default N` sets it directly. The default model
+`/default` opens the same picker, providers first, to set the default model for
+new conversations on this host; `/default ID` or `/default N` sets it directly. The default model
 also picks the provider: with a Claude default, new conversations start on
 Claude Code even when the configured agent is Codex. Only an explicit choice
 (`--agent`) overrides it, and
@@ -113,7 +116,7 @@ default model. Jara
 also saves the model in the agent's own configuration (`model` in Codex's
 `config.toml`, or in Claude Code's `settings.json`).
 
-`/fallback` picks a model, typically from the other provider, that takes over
+`/fallback` picks a model in the same picker, typically from the other provider, that takes over
 when the current one reaches its usage limit. `/crunch` and `/goalcrunch`
 switch to it once instead of waiting for the reset, and wait only if the
 fallback reaches its limit too. An ordinary turn that hits the limit is retried

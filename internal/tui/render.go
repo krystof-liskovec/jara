@@ -196,12 +196,19 @@ func searchLine(t Theme, filter string, active bool, cells int) string {
 
 // matches lists the indices of items whose text contains filter.
 func matches(items []Item, filter string) []int {
-	needle := strings.ToLower(strings.TrimSpace(filter))
 	out := make([]int, 0, len(items))
 	for i, it := range items {
-		if needle == "" || strings.Contains(strings.ToLower(it.Title+" "+it.Detail+" "+it.Badge), needle) {
+		if Matches(it.Title+" "+it.Detail+" "+it.Badge, filter) {
 			out = append(out, i)
 		}
 	}
 	return out
+}
+
+// Matches reports whether a menu row's text matches what was typed to
+// search it: the typed text, trimmed, anywhere in it, ignoring case. Every
+// Jara menu searches this way, the conversation's own menus included.
+func Matches(text, filter string) bool {
+	needle := strings.ToLower(strings.TrimSpace(filter))
+	return needle == "" || strings.Contains(strings.ToLower(text), needle)
 }

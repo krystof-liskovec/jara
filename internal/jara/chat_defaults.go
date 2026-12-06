@@ -176,10 +176,10 @@ func claudeModelPrettyName(id string) string {
 	return name + suffix
 }
 
-// chatDefaultPickerChoices lists models for /default or /fallback, marking
-// the current choice.
-func chatDefaultPickerChoices(u *chatUI, selected int, kind string) []chatCompletionChoice {
-	choices := chatModelPickerChoices(u.models, "", "", selected, "")
+// chatDefaultPickerChoices lists one provider's models for /default or
+// /fallback, marking the current choice.
+func chatDefaultPickerChoices(u *chatUI, selected int, kind, provider string) []chatCompletionChoice {
+	choices := chatModelPickerChoices(u.models, "", "", selected, provider)
 	current := u.pickerCurrentChoice(kind)
 	for index := range choices {
 		choice := &choices[index]
@@ -188,6 +188,8 @@ func chatDefaultPickerChoices(u *chatUI, selected int, kind string) []chatComple
 				choice.Value, choice.Description = "Choose the fallback model", "Used when a provider hits its usage limit"
 			} else if choice.Value == "Choose a model" {
 				choice.Value, choice.Description = "Choose the default model", "For new conversations on this host"
+			} else if choice.Value == "More models available" {
+				choice.Description = "Use /" + kind + " ID to select one"
 			}
 			continue
 		}

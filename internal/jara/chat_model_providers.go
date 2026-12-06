@@ -7,9 +7,10 @@ import (
 	"krystof.liskovec/jara/internal/protocol"
 )
 
-// The model picker opens on the providers, the agents that run the models,
-// and then lists the chosen provider's models; Escape goes back to the
-// providers. With models from one provider only, it lists them directly.
+// The model pickers (/model, /default and /fallback) open on the providers,
+// the agents that run the models, and then list the chosen provider's
+// models; Escape goes back to the providers. With models from one provider
+// only, they list them directly.
 
 func chatModelProvider(model protocol.CodexModel) string {
 	id, _, _ := modelOverride(model)
@@ -39,9 +40,14 @@ func chatProviderModels(models []protocol.CodexModel, provider string) []int {
 	return indexes
 }
 
-// showsProviders reports whether the model picker lists providers now.
+// chatModelPickerKind reports whether a picker of kind chooses a model.
+func chatModelPickerKind(kind string) bool {
+	return kind == "model" || kind == "default" || kind == "fallback"
+}
+
+// showsProviders reports whether a model picker lists providers now.
 func (p *chatTerminalPicker) showsProviders(u *chatUI) bool {
-	return p.kind == "model" && p.provider == "" && u.models != nil && u.models.complete &&
+	return chatModelPickerKind(p.kind) && p.provider == "" && u.models != nil && u.models.complete &&
 		len(chatModelProviders(u.models.models)) > 1
 }
 
@@ -64,7 +70,8 @@ func (p *chatTerminalPicker) selectModel(u *chatUI, index int) {
 	p.selected = max(0, slices.Index(chatProviderModels(models, p.provider), index))
 }
 
-// chooseModel opens the selected provider, or picks the selected model.
+// chooseModel opens the selected provider, or picks the selected model: for
+// this conversation, or as the host's default or fallback.
 func (p *chatTerminalPicker) chooseModel(u *chatUI) error {
 	if u.models == nil {
 		return nil
@@ -75,12 +82,23 @@ func (p *chatTerminalPicker) chooseModel(u *chatUI) error {
 			return nil
 		}
 		p.provider = providers[p.selected]
-		p.selectModel(u, u.pickerModelIndex("model"))
+		p.selectModel(u, u.pickerModelIndex(p.kind))
 		return nil
 	}
 	indexes := chatProviderModels(u.models.models, p.provider)
 	if p.selected >= len(indexes) {
 		return nil
+	}
+	if kind := p.kind; kind != "model" {
+		id, _, err := modelOverride(u.models.models[indexes[p.selected]])
+		if err != nil {
+			return err
+		}
+		p.close()
+		if kind == "fallback" {
+			return u.setChatFallbackModel(id)
+		}
+		return u.setChatDefaultModel(id)
 	}
 	if err := u.chooseChatModel(strconv.Itoa(indexes[p.selected] + 1)); err != nil {
 		return err
@@ -96,7 +114,7 @@ func (p *chatTerminalPicker) back(u *chatUI) bool {
 		p.selected, p.provider = slices.Index(chatLoginAgents, p.provider), ""
 		return true
 	}
-	if p.kind != "model" || p.provider == "" || u.models == nil {
+	if !chatModelPickerKind(p.kind) || p.provider == "" || u.models == nil {
 		return false
 	}
 	providers := chatModelProviders(u.models.models)
@@ -107,14 +125,23 @@ func (p *chatTerminalPicker) back(u *chatUI) bool {
 	return true
 }
 
-// chatProviderPickerChoices lists the providers, marking the current model's.
-func chatProviderPickerChoices(u *chatUI, selected int) []chatCompletionChoice {
+// chatProviderPickerChoices lists the providers, marking the provider of the
+// model the picker of kind starts on.
+func chatProviderPickerChoices(u *chatUI, selected int, kind string) []chatCompletionChoice {
 	providers := chatModelProviders(u.models.models)
 	current := ""
-	if index := u.pickerModelIndex("model"); index >= 0 {
+	if index := u.pickerModelIndex(kind); index >= 0 {
 		current = chatModelProvider(u.models.models[index])
 	}
-	choices := []chatCompletionChoice{{Value: "Choose a provider", Description: "Then one of its models"}}
+	heading := chatCompletionChoice{Value: "Choose a provider", Description: "Then one of its models"}
+	mark := "current"
+	switch kind {
+	case "default":
+		heading.Description, mark = "For the default model of new conversations", kind
+	case "fallback":
+		heading.Description, mark = "For the model used at a usage limit", kind
+	}
+	choices := []chatCompletionChoice{heading}
 	for index, provider := range providers {
 		count := len(chatProviderModels(u.models.models, provider))
 		description := strconv.Itoa(count) + " models"
@@ -122,7 +149,7 @@ func chatProviderPickerChoices(u *chatUI, selected int) []chatCompletionChoice {
 			description = "1 model"
 		}
 		if provider == current {
-			description += " · current"
+			description += " · " + mark
 		}
 		choices = append(choices, chatCompletionChoice{
 			Value: protocol.AgentDisplayName(provider), Description: description,

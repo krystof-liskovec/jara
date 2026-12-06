@@ -18,7 +18,8 @@ func testModelBrowser(models ...protocol.CodexModel) *chatModelBrowser {
 	return browser
 }
 
-// pickerRows shows the menu as "heading|choice|>selected choice".
+// pickerRows shows the menu as "heading|choice|>selected choice", without
+// the numbers 1–9 pick.
 func pickerRows(term *chatTerminal) string {
 	var rows []string
 	for _, choice := range term.suggestions() {
@@ -26,7 +27,11 @@ func pickerRows(term *chatTerminal) string {
 		if choice.Selected {
 			mark = ">"
 		}
-		rows = append(rows, mark+choice.Value)
+		value := choice.Value
+		if choice.Total > 0 && len(value) > 3 && value[0] >= '1' && value[0] <= '9' && value[1:3] == ". " {
+			value = value[3:]
+		}
+		rows = append(rows, mark+value)
 	}
 	return strings.Join(rows, "|")
 }

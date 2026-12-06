@@ -13,6 +13,7 @@ type chatTerminalPicker struct {
 	kind     string
 	selected int
 	provider string // the model picker's chosen provider; "" lists the providers
+	filter   string // typed to search the rows shown
 }
 
 func chatSessionPickerChoices(browser *chatSessionBrowser, selected int) []chatCompletionChoice {
@@ -55,7 +56,7 @@ func chatSessionPickerChoices(browser *chatSessionBrowser, selected int) []chatC
 }
 
 func (p *chatTerminalPicker) request(u *chatUI, kind string) error {
-	p.kind, p.selected, p.provider = kind, 0, ""
+	p.kind, p.selected, p.provider, p.filter = kind, 0, "", ""
 	if u.models != nil && u.models.complete && u.models.failure == "" {
 		p.selectCurrent(u)
 		return nil
@@ -98,13 +99,13 @@ func (p *chatTerminalPicker) sync(u *chatUI) {
 		return
 	}
 	if u.pickerRequested != "" {
-		p.kind, p.selected, p.provider = u.pickerRequested, 0, ""
+		p.kind, p.selected, p.provider, p.filter = u.pickerRequested, 0, "", ""
 		u.pickerRequested = ""
 		p.selectCurrent(u)
 	}
 }
 
-func (p *chatTerminalPicker) close() { p.kind, p.selected, p.provider = "", 0, "" }
+func (p *chatTerminalPicker) close() { p.kind, p.selected, p.provider, p.filter = "", 0, "", "" }
 
 func (p *chatTerminalPicker) active() bool { return p.kind != "" }
 
@@ -115,12 +116,7 @@ func (p *chatTerminalPicker) selectCurrent(u *chatUI) {
 		if u.models == nil {
 			return
 		}
-		index := u.pickerModelIndex(p.kind)
-		if p.kind == "model" {
-			p.selectModel(u, index)
-		} else {
-			p.selected = max(0, index)
-		}
+		p.selectModel(u, u.pickerModelIndex(p.kind))
 	case "reasoning":
 		model := u.reasoningModel()
 		if model == nil {
@@ -136,15 +132,16 @@ func (p *chatTerminalPicker) selectCurrent(u *chatUI) {
 	}
 }
 
-func (p *chatTerminalPicker) choices(u *chatUI) []chatCompletionChoice {
+// listChoices lists every row of the open picker, before any search.
+func (p *chatTerminalPicker) listChoices(u *chatUI) []chatCompletionChoice {
+	if p.showsProviders(u) {
+		return chatProviderPickerChoices(u, p.selected, p.kind)
+	}
 	switch p.kind {
 	case "model":
-		if p.showsProviders(u) {
-			return chatProviderPickerChoices(u, p.selected)
-		}
 		return chatModelPickerChoices(u.models, u.nextModel, u.effectiveModel, p.selected, p.provider)
 	case "default", "fallback":
-		return chatDefaultPickerChoices(u, p.selected, p.kind)
+		return chatDefaultPickerChoices(u, p.selected, p.kind, p.provider)
 	case "reasoning":
 		return chatReasoningPickerChoices(u, p.selected)
 	case "rewind":
@@ -161,19 +158,15 @@ func (p *chatTerminalPicker) choices(u *chatUI) []chatCompletionChoice {
 	}
 }
 
+// move steps the selection through the rows shown, skipping those a search
+// hides.
 func (p *chatTerminalPicker) move(u *chatUI, delta int) {
-	choices := p.choices(u)
-	selectable := 0
-	for _, choice := range choices {
-		if choice.Total > 0 {
-			selectable = choice.Total
-			break
-		}
-	}
-	if selectable == 0 {
+	shown := chatPickerShown(p.choices(u))
+	if len(shown) == 0 {
 		return
 	}
-	p.selected = min(selectable-1, max(0, p.selected+delta))
+	at := max(0, slices.Index(shown, p.selected))
+	p.selected = shown[min(len(shown)-1, max(0, at+delta))]
 }
 
 func (p *chatTerminalPicker) choose(u *chatUI) error {
@@ -195,22 +188,8 @@ func (p *chatTerminalPicker) choose(u *chatUI) error {
 			u.pendingLine = "/remote " + textOr(u.remotePlaces[p.selected], "here")
 		}
 		p.close()
-	case "model":
+	case "model", "default", "fallback":
 		return p.chooseModel(u)
-	case "default", "fallback":
-		if u.models == nil || p.selected >= len(u.models.models) {
-			return nil
-		}
-		id, _, err := modelOverride(u.models.models[p.selected])
-		if err != nil {
-			return err
-		}
-		kind := p.kind
-		p.close()
-		if kind == "fallback" {
-			return u.setChatFallbackModel(id)
-		}
-		return u.setChatDefaultModel(id)
 	case "reasoning":
 		model := u.reasoningModel()
 		if model == nil || p.selected >= len(model.SupportedReasoningEfforts) {
