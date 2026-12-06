@@ -144,7 +144,7 @@ func TestModelListKeepsEveryProvidersModels(t *testing.T) {
 		id := fmt.Sprintf("gpt-%d", i)
 		data = append(data, protocol.CodexModel{ID: id, Model: id})
 	}
-	for _, alias := range []string{"default", "opus", "sonnet", "haiku", "fable"} {
+	for _, alias := range []string{"opus", "sonnet", "haiku", "fable", "other"} {
 		data = append(data, protocol.CodexModel{ID: "claude/" + alias, Model: "claude/" + alias})
 	}
 	raw, _ := json.Marshal(map[string]any{"data": data})

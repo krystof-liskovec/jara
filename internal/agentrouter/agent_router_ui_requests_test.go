@@ -191,3 +191,30 @@ func TestAgentRouterForwardsClaudeQuestions(t *testing.T) {
 		t.Fatalf("dismissed question: %v", got[1])
 	}
 }
+
+func TestRetiredClaudeDefaultEntryResolvesToANamedModel(t *testing.T) {
+	agentfake.Setup(t)
+	if got := claudeDefaultModel(); got != protocol.ClaudeBaseModel {
+		t.Fatalf("without Claude settings: %q", got)
+	}
+	for _, entry := range protocol.ClaudeModelEntries() {
+		if entry.ID == protocol.LegacyClaudeDefaultModel {
+			t.Fatal("the model list must not offer the Claude Code default entry")
+		}
+	}
+	if err := writeClaudeDefaultModel("sonnet"); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveModelPrefs(modelPrefs{Default: protocol.LegacyClaudeDefaultModel, Fallback: protocol.LegacyClaudeDefaultModel}); err != nil {
+		t.Fatal(err)
+	}
+	if prefs := LoadModelPrefs(); prefs.Default != "claude/sonnet" || prefs.Fallback != "claude/sonnet" {
+		t.Fatalf("saved preferences: %+v", prefs)
+	}
+	thread := &Thread{ID: "0b0f6a52-3d3e-4a39-9f7e-1f7d3c6b2a10", Model: protocol.LegacyClaudeDefaultModel,
+		Segments: []ThreadSegment{{Agent: protocol.AgentClaude, BackendID: "b", StartTurn: 1}}}
+	thread.Save()
+	if loaded := LoadThread(thread.ID); loaded == nil || loaded.Model != "claude/sonnet" {
+		t.Fatalf("saved conversation: %+v", loaded)
+	}
+}

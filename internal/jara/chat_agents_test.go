@@ -295,3 +295,23 @@ func TestFinishedAgentsLeaveTheStrip(t *testing.T) {
 		t.Fatalf("replayed finished agent on the strip: %v", lines)
 	}
 }
+
+func TestSubagentTaskShowsOnceAsAShortLine(t *testing.T) {
+	u, _ := newAgentTestUI(t)
+	out := u.out.(*bytes.Buffer)
+	prompt := "Review the change.\n\n" + strings.Repeat("Check every file carefully. ", 20)
+	call := map[string]any{"id": "c-1", "type": "collabAgentToolCall", "tool": "spawnAgent", "status": "inProgress",
+		"receiverThreadIds": []string{"child-1"}, "prompt": prompt}
+	agentEvent(t, u, "item/started", map[string]any{"threadId": u.thread, "item": call})
+	call["status"] = "completed"
+	agentEvent(t, u, "item/completed", map[string]any{"threadId": u.thread, "item": call})
+	text := out.String()
+	if strings.Count(text, "Task: ") != 1 || !strings.Contains(text, "Spawned subagent") {
+		t.Fatalf("the task must show once, when the subagent starts:\n%s", text)
+	}
+	task := text[strings.Index(text, "Task: "):]
+	task = task[:strings.Index(task, "\n")]
+	if !strings.HasPrefix(task, "Task: Review the change. Check") || len([]rune(task)) > len("Task: ")+chatSubagentTaskPreview+1 {
+		t.Fatalf("task line %q", task)
+	}
+}

@@ -31,6 +31,7 @@ func LoadModelPrefs() modelPrefs {
 	if !protocol.ValidModelID(prefs.Fallback) {
 		prefs.Fallback = ""
 	}
+	prefs.Default, prefs.Fallback = resolveClaudeDefault(prefs.Default), resolveClaudeDefault(prefs.Fallback)
 	return prefs
 }
 

@@ -12,7 +12,7 @@ import (
 )
 
 // Setup points Jara at the fake agents: the test binary plays Claude Code and
-// Codex, and data and logs go to a temporary directory.
+// Codex, and data, logs and Claude Code's settings go to a temporary directory.
 func Setup(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
@@ -21,6 +21,7 @@ func Setup(t *testing.T) {
 	t.Setenv("JARA_CLAUDE_BIN", "/proc/self/exe")
 	t.Setenv("JARA_DATA", filepath.Join(dir, "data"))
 	t.Setenv("JARA_CLAUDE_ARGS", "[]")
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "claude"))
 }
 
 // CodexCommand starts the fake Codex app-server.

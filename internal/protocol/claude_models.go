@@ -8,10 +8,17 @@ import (
 // Claude Code models appear in the conversation UI's model list with a
 // "claude/" prefix, which also tells the router which agent serves them.
 const ClaudeModelPrefix = "claude/"
-const ClaudeDefaultModel = "claude/default"
+
+// ClaudeBaseModel is the Claude model Jara uses when neither Jara nor Claude
+// Code's settings name one.
+const ClaudeBaseModel = ClaudeModelPrefix + "opus"
+
+// LegacyClaudeDefaultModel was a list entry that left the model to Claude
+// Code's settings; conversations and preferences that saved it resolve to a
+// named model instead.
+const LegacyClaudeDefaultModel = ClaudeModelPrefix + "default"
 
 var claudeModelAliases = []struct{ alias, name string }{
-	{"default", "Claude Code (default model)"},
 	{"opus", "Claude Opus"},
 	{"sonnet", "Claude Sonnet"},
 	{"haiku", "Claude Haiku"},
@@ -20,8 +27,8 @@ var claudeModelAliases = []struct{ alias, name string }{
 
 var ClaudeEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 
-// ClaudeCLIModel converts a UI model ID to Claude Code's --model value; the
-// default entry leaves Claude Code's own configuration in charge.
+// ClaudeCLIModel converts a UI model ID to Claude Code's --model value; an
+// empty or legacy default ID leaves Claude Code's own configuration in charge.
 func ClaudeCLIModel(model string) string {
 	alias := strings.TrimPrefix(model, ClaudeModelPrefix)
 	if alias == "default" || alias == "" || alias == model {

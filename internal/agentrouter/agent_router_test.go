@@ -122,7 +122,7 @@ func TestAgentRouterClaudeDefaultInterruptAndGoals(t *testing.T) {
 	started := h.Response(h.Request("thread/start", map[string]any{"cwd": cwd}))
 	result := started["result"].(map[string]any)
 	thread := result["thread"].(map[string]any)["id"].(string)
-	if result["model"] != protocol.ClaudeDefaultModel || len(thread) != 36 {
+	if result["model"] != protocol.ClaudeBaseModel || len(thread) != 36 {
 		t.Fatalf("claude thread: %v", result)
 	}
 	goal := h.Response(h.Request("thread/goal/get", map[string]any{"threadId": thread}))

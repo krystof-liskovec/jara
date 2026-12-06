@@ -62,8 +62,8 @@ and a bordered composer above the model and reasoning controls. The workspace
 path and current Git branch appear above the composer. The transcript scrolls
 independently of your draft and reflows when the terminal is resized. Codex's
 concise reasoning summaries update the activity row.
-Subagent activity appears inline with its delegation prompt, lifecycle updates,
-and any status or result text the agent reports in the parent thread. While a
+Subagent activity appears inline with a one-line preview of its task (shown once,
+when it starts; the full prompt opens its view), lifecycle updates, and any status or result text the agent reports in the parent thread. While a
 conversation has running subagents, a strip above the input box lists the main agent and each
 subagent with its status (the latest four); a finished one leaves it after 30 seconds, and `/agents` lists all.
 Ctrl+↓ and Ctrl+↑ switch the transcript to the next or previous agent there, tapping
@@ -276,8 +276,10 @@ Start a conversation on Claude Code with `jara new --agent claude`, or switch
 at any time:
 
 - `/model` (F2) lists Codex models followed by Claude Code entries
-  (`claude/default`, `claude/opus`, `claude/sonnet`, `claude/haiku`,
-  `claude/fable`). F3 offers Claude's effort levels, `low` to `max`.
+  (`claude/opus`, `claude/sonnet`, `claude/haiku`, `claude/fable`). F3 offers
+  Claude's effort levels, `low` to `max`. A new Claude conversation always
+  names its model: the `/default` model, else the `model` in Claude Code's
+  `settings.json`, else Claude Opus.
 - Picking another model from the same agent changes the model for the next
   turn. A Claude model change uses Claude Code's runtime model switch. An
   effort change restarts Claude Code on the same session.

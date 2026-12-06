@@ -18,6 +18,10 @@ func (u *chatUI) renderLiveSubagentItem(item protocol.HistoryItem) {
 		u.subagentPaths[item.AgentThreadID] = item.AgentPath
 	}
 	u.noteSubagentItem(item, chatHistoryItemTime(item, time.Now()))
+	key := item.Type + ":" + item.ID
+	if _, shown := u.subagentItemDisplays[key]; shown && item.ID != "" {
+		item.Prompt = "" // its task was shown when it started
+	}
 	text := chatSubagentItemText(item, u.subagentPaths)
 	if text == "" {
 		return
@@ -26,7 +30,6 @@ func (u *chatUI) renderLiveSubagentItem(item protocol.HistoryItem) {
 		if u.subagentItemDisplays == nil {
 			u.subagentItemDisplays = make(map[string]string)
 		}
-		key := item.Type + ":" + item.ID
 		if u.subagentItemDisplays[key] == text {
 			return
 		}
@@ -91,7 +94,9 @@ func chatCollabToolSummary(item protocol.HistoryItem, paths map[string]string) s
 		line += " · " + status
 	}
 	lines := []string{line}
-	if prompt := chatSubagentPreview(item.Prompt, 240); prompt != "" {
+	// The full task opens the subagent's own transcript (/agents); here one
+	// short line identifies it.
+	if prompt := chatSubagentPreview(item.Prompt, chatSubagentTaskPreview); prompt != "" {
 		lines = append(lines, "Task: "+prompt)
 	}
 	threadIDs := make([]string, 0, len(item.AgentsStates))
@@ -113,6 +118,10 @@ func chatCollabToolSummary(item protocol.HistoryItem, paths map[string]string) s
 	}
 	return strings.Join(lines, "\n")
 }
+
+// chatSubagentTaskPreview bounds the task line under a subagent spawn so a
+// long delegation prompt does not flood the conversation.
+const chatSubagentTaskPreview = 100
 
 func chatSubagentTargets(threadIDs []string, paths map[string]string) string {
 	if len(threadIDs) == 0 {

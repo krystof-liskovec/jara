@@ -123,6 +123,7 @@ func LoadThread(id string) *Thread {
 	if json.Unmarshal(data, &thread) != nil || thread.ID != id || len(thread.Segments) == 0 {
 		return nil
 	}
+	thread.Model = resolveClaudeDefault(thread.Model)
 	return &thread
 }
 
@@ -179,7 +180,7 @@ func (r *agentRouter) startThread(id json.RawMessage, params json.RawMessage) er
 	if err != nil {
 		return err
 	}
-	thread := &Thread{ID: threadID, CWD: request.CWD, Created: time.Now().Unix(), Model: textutil.FirstNonEmpty(model, protocol.ClaudeDefaultModel),
+	thread := &Thread{ID: threadID, CWD: request.CWD, Created: time.Now().Unix(), Model: textutil.FirstNonEmpty(model, claudeDefaultModel()),
 		Reviewer: requestedReviewer(params), Segments: []ThreadSegment{{Agent: protocol.AgentClaude, BackendID: threadID, StartTurn: 1}},
 		Portable: portableThreads()}
 	r.threads[threadID] = thread
@@ -305,7 +306,7 @@ func (r *agentRouter) startTurn(id json.RawMessage, params json.RawMessage) erro
 			thread.claude = newClaudeSession(r, thread, thread.Current().BackendID, thread.Current().Started)
 		}
 		if request.Model != "" {
-			thread.Model = request.Model
+			thread.Model = resolveClaudeDefault(request.Model)
 		}
 		if request.Effort != "" {
 			thread.Effort = request.Effort

@@ -128,9 +128,6 @@ func (u *chatUI) defaultLabel(agent string) string {
 	if model := u.defaults.ForAgent(agent); model != "" {
 		return u.modelName(model)
 	}
-	if agent == protocol.AgentClaude {
-		return u.modelName(protocol.ClaudeDefaultModel) // Claude Code picks its own model
-	}
 	return "not reported"
 }
 
@@ -150,14 +147,8 @@ func (u *chatUI) newConversationModelLabel() string {
 }
 
 // modelName names a model ID for display, preferring the catalog's name and
-// otherwise Claude Code's configured or reported concrete model.
+// otherwise a readable form of the ID.
 func (u *chatUI) modelName(model string) string {
-	if model == protocol.ClaudeDefaultModel {
-		if configured := u.defaults.ForAgent(protocol.AgentClaude); configured != "" && configured != protocol.ClaudeDefaultModel {
-			return u.modelName(configured)
-		}
-		return "Claude Code"
-	}
 	if u.models != nil {
 		for _, entry := range u.models.models {
 			if (model == entry.Model || model == entry.ID) && entry.DisplayName != "" {

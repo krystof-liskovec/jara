@@ -47,12 +47,7 @@ func (r *agentRouter) getDefaultModels(id json.RawMessage, params json.RawMessag
 	_ = json.Unmarshal(params, &request)
 	prefs := LoadModelPrefs()
 	agent, _ := r.startAgent()
-	result := protocol.DefaultModels{Agent: agent, Claude: protocol.ClaudeDefaultModel, Default: prefs.Default, Fallback: prefs.Fallback}
-	if protocol.ClaudeAvailable() {
-		if model := readClaudeDefaultModel(); model != "" {
-			result.Claude = protocol.ClaudeModelPrefix + model
-		}
-	}
+	result := protocol.DefaultModels{Agent: agent, Claude: claudeDefaultModel(), Default: prefs.Default, Fallback: prefs.Fallback}
 	readParams, _ := json.Marshal(map[string]any{"cwd": request.CWD})
 	return r.callCodex(codexCall{method: "config/read", callback: func(config, _ json.RawMessage) {
 		var read struct {
@@ -92,6 +87,7 @@ func (r *agentRouter) setDefaultModel(id json.RawMessage, params json.RawMessage
 		r.fail(id, "choose a listed model or a valid model ID")
 		return nil
 	}
+	request.Model = resolveClaudeDefault(request.Model)
 	saved := func() {
 		prefs := LoadModelPrefs()
 		prefs.Default = request.Model
@@ -131,6 +127,7 @@ func (r *agentRouter) setFallbackModel(id json.RawMessage, params json.RawMessag
 		r.fail(id, "choose a listed model or a valid model ID")
 		return nil
 	}
+	request.Model = resolveClaudeDefault(request.Model)
 	prefs := LoadModelPrefs()
 	prefs.Fallback = request.Model
 	if err := saveModelPrefs(prefs); err != nil {
@@ -148,6 +145,24 @@ func claudeSettingsPath() string {
 		dir = filepath.Join(home, ".claude")
 	}
 	return filepath.Join(dir, "settings.json")
+}
+
+// claudeDefaultModel names the Claude model new Claude conversations use:
+// Claude Code's configured model, else Jara's base model.
+func claudeDefaultModel() string {
+	if model := readClaudeDefaultModel(); model != "" {
+		return protocol.ClaudeModelPrefix + model
+	}
+	return protocol.ClaudeBaseModel
+}
+
+// resolveClaudeDefault replaces the retired "Claude Code default" entry with
+// the model it stood for, so Jara always names the model it runs.
+func resolveClaudeDefault(model string) string {
+	if model == protocol.LegacyClaudeDefaultModel {
+		return claudeDefaultModel()
+	}
+	return model
 }
 
 func readClaudeDefaultModel() string {

@@ -30,14 +30,11 @@ func TestModelControlNamesConcreteModels(t *testing.T) {
 		t.Fatalf("new conversation label: %q", got)
 	}
 	u.defaults.Agent = protocol.AgentClaude
-	if got := u.modelControlLabel(); got != "Claude Code" {
-		t.Fatalf("unconfigured Claude default: %q", got)
-	}
 	u.defaults.Claude = "claude/claude-opus-5-5"
 	if got := u.modelControlLabel(); got != "Claude Opus 5.5" {
 		t.Fatalf("configured Claude default: %q", got)
 	}
-	u.setEffectiveModel(protocol.ClaudeDefaultModel)
+	u.setEffectiveModel("claude/sonnet")
 	u.resolvedModel = "claude-sonnet-5-5"
 	if got := u.modelControlLabel(); got != "Claude Sonnet 5.5" {
 		t.Fatalf("resolved Claude model: %q", got)
