@@ -216,12 +216,19 @@ func browseProjectMenus() (menuItem, error) {
 func browseProject(p conversationProject) (menuItem, error) {
 	rows := newConversationRows(p)
 	rows = append(rows, projectConversationRows(p, readProjectRunner(p.Workspace.ID))...)
+	rows = append(rows, deleteProjectRow(p)...)
 	rows = append(rows, menuItem{Title: "Back to projects", Kind: "back"})
 	i, e := selectMenu(projectName(p), rows)
 	if e != nil {
 		return menuItem{}, e
 	}
-	if rows[i].Kind == "back" {
+	switch rows[i].Kind {
+	case "back":
+		return menuItem{}, io.EOF
+	case deleteProjectKind:
+		if e = deleteProjectFromMenu(p); e != nil {
+			return menuItem{}, e
+		}
 		return menuItem{}, io.EOF
 	}
 	return rows[i], nil

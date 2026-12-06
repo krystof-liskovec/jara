@@ -142,3 +142,39 @@ func forgetLocalWorkspace(c *Config, remoteName, id string) bool {
 	}
 	return changed
 }
+
+// deleteRemoteProjectMenu picks a remote and one of its workspaces, then
+// deletes it as `jara workspace delete` does, asking first.
+func deleteRemoteProjectMenu(c Config) error {
+	remoteName, err := chooseMenuRemote(c, "Delete a project on")
+	if err != nil || remoteName == "" {
+		return err
+	}
+	remoteName, remote, err := resolveConfigRemote(c, remoteName)
+	if err != nil {
+		return err
+	}
+	var workspaces []Workspace
+	if err = rpc(remote, Request{Op: "workspace-list"}, nil, &workspaces); err != nil {
+		return fmt.Errorf("list workspaces on %s: %w", remoteName, err)
+	}
+	if len(workspaces) == 0 {
+		return showMenuNotice("Delete a project", "No projects on "+remoteName)
+	}
+	items := make([]menuItem, len(workspaces))
+	for i, workspace := range workspaces {
+		detail := workspace.ID
+		if workspace.URL != "" {
+			detail += " · " + workspace.URL
+		}
+		if !workspace.Ready {
+			detail += " · unfinished"
+		}
+		items[i] = menuItem{Title: workspaceTitle(workspace), Detail: detail, Kind: "project"}
+	}
+	selected, err := selectMenu("Delete a project on "+remoteName, items)
+	if err != nil {
+		return err
+	}
+	return deleteWorkspaceCommand(&c, []string{workspaces[selected].ID, "--remote", remoteName})
+}

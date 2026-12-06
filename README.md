@@ -84,7 +84,9 @@ browser; `jara clone URL` clones remotely and opens the conversation.
 
 Use `jara workspace list [--remote NAME]` to inspect stored workspaces and
 `jara workspace delete ID [--remote NAME]` to permanently remove one. Deletion
-asks for confirmation and refuses workspaces with running sessions.
+asks for confirmation and refuses workspaces with running sessions. The same is
+in `jara menu` (*Delete a remote project*) and on each project's last row in the
+`jara connect` launcher.
 
 `jara deployment uninstall work` stops a guided deployment and removes its files,
 keeping workspace data, Codex login and Git credentials in Docker volumes (local

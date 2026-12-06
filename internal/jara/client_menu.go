@@ -51,6 +51,7 @@ func clientMenuItems(c Config) []menuItem {
 			menuItem{Title: "Projects", Detail: "Conversations on the remote", Kind: "running", Action: "browse"},
 			menuItem{Title: "New blank project", Detail: "Create an empty Git repository on a remote · " + remote, Kind: "new", Action: "new-blank-project"},
 			menuItem{Title: "Browse repositories", Detail: "Clone from your GitLab and Gitea instances, or add one", Kind: "project", Action: "browse-repositories"},
+			menuItem{Title: "Delete a remote project", Detail: "Remove a workspace and its files from a remote · " + remote, Kind: "tools", Action: "delete-project"},
 			menuItem{Title: "Clean stale Docker containers", Detail: "Remove exited containers stopped for at least 24h", Kind: "tools", Action: "docker-cleanup"},
 			menuItem{Title: "Connections", Detail: fmt.Sprintf("%d configured", len(c.Remotes)), Kind: "remote", Action: "remote"},
 			menuItem{Title: "Credentials", Detail: "Codex, Claude Code and Git", Kind: "tools", Action: "auth"},
@@ -84,6 +85,8 @@ func runClientMenuAction(c Config, action string) error {
 		return browseRepositories(c)
 	case "new-blank-project":
 		return newBlankRemoteProject(c)
+	case "delete-project":
+		return deleteRemoteProjectMenu(c)
 	case "docker-cleanup":
 		return dockerCleanupMenu(c)
 	case "new":

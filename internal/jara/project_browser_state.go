@@ -16,6 +16,7 @@ func loadProjectBrowser() (projectBrowserData, error) {
 		return projectBrowserData{}, err
 	}
 	threads, historyErr := loadConversations()
+	threads = dropDeletedWorkspaceConversations(workspaces, threads)
 	linkConversationTerminals(threads, terminals)
 	return projectBrowserState(workspaces, threads, terminals, historyErr), nil
 }

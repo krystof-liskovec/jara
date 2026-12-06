@@ -62,6 +62,12 @@ when there is a choice. Each place is named by its machine, with its role beside
 - **Another linked device with the folder** (`device`, `jara device allow`) —
   it takes the workspace over and starts the session there.
 
+*Delete project*, the last row of a project with a workspace on this host, asks
+first (*Keep it* is selected), then removes the workspace's files, Jara's Git
+worktrees and its metadata, as `jara workspace delete` does; unpushed work is
+lost. It refuses while a device runs the project or a turn is running here.
+Its conversations no longer appear, since their folder is gone.
+
 **Devices** lists every computer linked to this host with `jara device allow`,
 including ones that went offline in the last 30 days, with when they were last
 seen; an offline device explains that its projects continue on this host. A

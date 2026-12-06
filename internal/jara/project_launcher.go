@@ -151,6 +151,7 @@ func buildProjectLauncher(data projectBrowserData) (tui.Launcher, []projectLaunc
 		badge, tone, status := runner.describe()
 		places, placeItems := projectPlaces(p, runner, devices)
 		rows := append(newConversationRows(p), projectConversationRows(p, runner)...)
+		rows = append(rows, deleteProjectRow(p)...)
 		project := tui.Project{Item: tui.Item{Icon: "◆", Title: projectName(p), Detail: projectDetail(p), Badge: badge, Tone: tone},
 			Status: status, StatusTone: tone}
 		answers := make([][]menuItem, len(rows))
@@ -166,6 +167,9 @@ func buildProjectLauncher(data projectBrowserData) (tui.Launcher, []projectLaunc
 						answers[i] = append(answers[i], answer)
 					}
 				}
+			}
+			if row.Kind == deleteProjectKind {
+				item.Ask, item.Tone, answers[i] = deleteProjectQuestion(p), tui.ToneWarn, deleteProjectAnswers(row)
 			}
 			if row.Kind == "conversation" && row.Action != "" && row.Action == runner.thread {
 				item.Badge, item.Tone = badge, tone
@@ -264,6 +268,15 @@ func browseProjectLauncher(notice string) (menuItem, error) {
 			if answers := entry.answers[choice.Row]; choice.Option < len(answers) {
 				chosen = answers[choice.Option]
 			}
+		}
+		if chosen.Kind == deleteProjectKind {
+			name := launcher.Projects[choice.Project].Title
+			if notice, err = deleteHostProject(chosen.Workspace, name); err != nil {
+				notice = err.Error()
+			} else {
+				at.row, at.focusRows = 0, false
+			}
+			continue
 		}
 		if errors.Is(err, io.EOF) || err == nil && chosen.Kind == "" {
 			continue
