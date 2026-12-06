@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
 )
@@ -68,7 +69,19 @@ func loadLocalRunnerMarker(id string) localRunnerMarker {
 	return marker
 }
 
+// updateLocalRunnerMarker applies change under the marker's lock: the link
+// marking the session lost and a checkpoint recording its sequence must not
+// erase each other's change.
 func updateLocalRunnerMarker(id string, change func(*localRunnerMarker)) error {
+	path := localRunnerMarkerPath(id)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	unlock, err := fsutil.LockFile(path+".lock", 15*time.Second)
+	if err != nil {
+		return fmt.Errorf("lock this device's session record: %w", err)
+	}
+	defer unlock()
 	marker := loadLocalRunnerMarker(id)
 	change(&marker)
 	return fsutil.WriteJSON(localRunnerMarkerPath(id), marker)
