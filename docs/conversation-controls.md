@@ -56,7 +56,9 @@ Prompts typed while a window reconnects wait in that window until it is back.
   mode off, stops the countdown. The countdown runs only while a Jara client
   is attached, and restarts when one reattaches.
 - `/agents` lists the conversation's subagents; `/agents N` shows subagent N
-  and `/agents main` returns to the main agent.
+  and `/agents main` returns to the main agent. In the full-screen view
+  Ctrl+↓ shows the next agent and Ctrl+↑ the previous one; Escape returns to
+  the main agent.
 - `/btw QUESTION` asks a quick side question about the conversation, even
   while a turn is running. The answer appears in a "By the way" message and is
   not added to the conversation. Codex answers in an ephemeral, read-only fork
@@ -122,10 +124,12 @@ Prompts typed while a window reconnects wait in that window until it is back.
   `/model N` selects a listed model, and `/model ID` selects an explicit model.
   `/reasoning` lists effort values supported by the selected model, while
   `/reasoning EFFORT` selects one directly. F2 and F3 open the interactive
-  model and reasoning pickers. These selections apply to this and subsequent
+  model and reasoning pickers, and Shift+↑ raises the reasoning effort while
+  Shift+↓ lowers it. These selections apply to this and subsequent
   turns in this conversation; they do not change account-wide defaults.
-- `/cancel` or Ctrl-C interrupts a running turn. Ctrl-C while idle stops the
-  session. `/quit` stops an idle session but leaves an active agent running;
+- `/cancel` or Ctrl-C interrupts a running turn. So does Escape when nothing
+  is open to close and Vim editing is off (with Vim on, Escape enters Normal
+  mode). Ctrl-C while idle stops the session. `/quit` stops an idle session but leaves an active agent running;
   `/detach` leaves it running whether it is active or idle. `/stop` always ends it.
 - `/approve` approves the oldest pending command or file approval once.
 - `/deny` rejects that approval; the agent can continue.

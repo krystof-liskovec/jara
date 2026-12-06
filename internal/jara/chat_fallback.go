@@ -19,14 +19,7 @@ func (u *chatUI) runChatFallbackCommand(line string) error {
 	value := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "/fallback"))
 	switch {
 	case value == "" && chatUIIsInteractive(u):
-		u.pickerRequested = "fallback"
-		if u.models != nil && u.models.complete && u.models.failure == "" {
-			return nil
-		}
-		if err := u.startChatModelList(); err != nil {
-			u.pickerRequested = ""
-			u.print("\n" + err.Error() + "\n")
-		}
+		u.requestModelPicker("fallback")
 		return nil
 	case value == "":
 		current := "off"

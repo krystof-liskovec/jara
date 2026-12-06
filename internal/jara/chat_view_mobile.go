@@ -34,7 +34,6 @@ func (f *chatFrame) addTarget(row int, line, segment, action string) {
 	f.Targets = append(f.Targets, chatTapTarget{row: row, from: from, to: from + uniseg.StringWidth(segment), action: action})
 }
 
-// target returns the action at a cell, or "".
 // addTargetAfter makes segment tappable where it first appears after the
 // text after, so a label that repeats earlier on the row is not confused.
 func (f *chatFrame) addTargetAfter(row int, line, after, segment, action string) {
@@ -51,6 +50,7 @@ func (f *chatFrame) addTargetAfter(row int, line, after, segment, action string)
 	f.Targets = append(f.Targets, chatTapTarget{row: row, from: from, to: from + uniseg.StringWidth(segment), action: action})
 }
 
+// target returns the action at a cell, or "".
 func (f chatFrame) target(row, column int) string {
 	for _, target := range f.Targets {
 		if target.row == row && column >= target.from && column < target.to {

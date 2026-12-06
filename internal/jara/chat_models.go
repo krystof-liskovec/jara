@@ -206,6 +206,19 @@ func compactChatModelText(value string, maxRunes int) string {
 	return string(runes[:maxRunes-1]) + "…"
 }
 
+// requestModelPicker asks the full-screen view to open the picker of kind,
+// loading the model list first unless it is already loaded.
+func (u *chatUI) requestModelPicker(kind string) {
+	u.pickerRequested = kind
+	if u.models != nil && u.models.complete && u.models.failure == "" {
+		return
+	}
+	if err := u.startChatModelList(); err != nil {
+		u.pickerRequested = ""
+		u.print("\n" + err.Error() + "\n")
+	}
+}
+
 func (u *chatUI) startChatModelList() error {
 	if !u.connected {
 		return fmt.Errorf("wait for the Codex connection before listing models")

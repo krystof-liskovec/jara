@@ -277,12 +277,10 @@ func wrapChatComposer(text string, cursorLine, cursorColumn, width int) ([]strin
 				}
 				segment = i
 			}
+			// A cursor at a wrap point is already at the next segment's
+			// start; only the end of the last segment reaches width.
 			cursorVisualLine = len(visual) + segment
 			cursorVisualColumn = max(0, min(width, cursorColumn-starts[segment]))
-			if cursorColumn > 0 && cursorColumn == starts[segment]+width && segment+1 < len(chunks) {
-				cursorVisualLine++
-				cursorVisualColumn = 0
-			}
 		}
 		visual = append(visual, chunks...)
 	}

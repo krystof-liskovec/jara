@@ -212,14 +212,7 @@ func (u *chatUI) line(line string) (bool, error) {
 		return false, nil
 	case line == "/model":
 		if chatUIIsInteractive(u) {
-			u.pickerRequested = "model"
-			if u.models != nil && u.models.complete && u.models.failure == "" {
-				return false, nil
-			}
-			if err := u.startChatModelList(); err != nil {
-				u.pickerRequested = ""
-				u.print("\n" + err.Error() + "\n")
-			}
+			u.requestModelPicker("model")
 			return false, nil
 		}
 		u.print("Use /model ID or /model N to choose a model for this conversation.\nYou> ")
@@ -234,14 +227,7 @@ func (u *chatUI) line(line string) (bool, error) {
 		return false, nil
 	case line == "/reasoning":
 		if chatUIIsInteractive(u) {
-			u.pickerRequested = "reasoning"
-			if u.models != nil && u.models.complete && u.models.failure == "" {
-				return false, nil
-			}
-			if err := u.startChatModelList(); err != nil {
-				u.pickerRequested = ""
-				u.print("\n" + err.Error() + "\n")
-			}
+			u.requestModelPicker("reasoning")
 			return false, nil
 		}
 		u.print("Use /reasoning EFFORT to select a reasoning level.\nYou> ")

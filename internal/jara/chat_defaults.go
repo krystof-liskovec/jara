@@ -79,14 +79,7 @@ func (u *chatUI) runChatDefaultCommand(line string) error {
 	value := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "/default"))
 	if value == "" {
 		if chatUIIsInteractive(u) {
-			u.pickerRequested = "default"
-			if u.models != nil && u.models.complete && u.models.failure == "" {
-				return nil
-			}
-			if err := u.startChatModelList(); err != nil {
-				u.pickerRequested = ""
-				u.print("\n" + err.Error() + "\n")
-			}
+			u.requestModelPicker("default")
 			return nil
 		}
 		u.print("Default models: Codex " + u.defaultLabel(protocol.AgentCodex) + ", Claude Code " + u.defaultLabel(protocol.AgentClaude) +

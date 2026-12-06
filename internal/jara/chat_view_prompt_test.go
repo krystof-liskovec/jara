@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+func TestComposerCursorAtAWrapPointStartsTheNextLine(t *testing.T) {
+	for _, test := range []struct {
+		text               string
+		column, line, cell int
+	}{
+		{"abcdef", 3, 1, 0}, // at the wrap point: the next line's start
+		{"abcdef", 6, 1, 3}, // at the end: after the last line's text
+		{"ab界d", 2, 1, 0},   // a wide character wraps early
+		{"abc", 3, 0, 3},
+	} {
+		lines, line, cell := wrapChatComposer(test.text, 0, test.column, 3)
+		if line != test.line || cell != test.cell {
+			t.Errorf("%q at %d: line %d cell %d in %q, want %d %d", test.text, test.column, line, cell, lines, test.line, test.cell)
+		}
+	}
+}
+
 func TestComposerStartsWithPromptMarker(t *testing.T) {
 	model := chatViewModel{Composer: "hello\nsecond line", CursorLine: 0, CursorColumn: 5, ControlModel: "gpt", ControlReasoning: "high"}
 	frame := renderChatView(model, 40, 20, menuPalette{}, false)
