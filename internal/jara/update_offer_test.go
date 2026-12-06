@@ -60,6 +60,13 @@ func TestPlanUpdatesOffersWhatIsBehind(t *testing.T) {
 	if plan = planUpdates(c, check, here, now.Add(2*time.Hour)); plan.empty() {
 		t.Fatal("the snooze never ended")
 	}
+	// A newer version built earlier is ahead, not behind.
+	check = updateCheck{Remotes: map[string]remoteVersions{
+		"work": {machineVersions: machineVersions{Jara: "999.0.0", Build: buildStamp{Time: 1000, Source: "old"}}},
+	}, Snoozed: map[string]int64{}}
+	if plan = planUpdates(c, check, machineVersions{}, now); len(plan.jara) != 0 {
+		t.Fatalf("offered a downgrade %v", plan.jara)
+	}
 }
 
 func TestAskUpdatesRecordsChoices(t *testing.T) {

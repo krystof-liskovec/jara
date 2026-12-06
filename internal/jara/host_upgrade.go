@@ -139,9 +139,11 @@ func upgradeGuidedHost(name string, saved HostDeployment, bundle []byte, desired
 		if !options.forceDowngrade {
 			var updated bool
 			var updateErr error
-			log.prompt(func() {
-				updated, updateErr = offerServerClientUpdate(runDocker, container, name, desiredVersion, options.assumeYes, os.Stdout)
-			})
+			if !options.keepClient {
+				log.prompt(func() {
+					updated, updateErr = offerServerClientUpdate(runDocker, container, name, desiredVersion, options.assumeYes, os.Stdout)
+				})
+			}
 			if updateErr != nil {
 				return updateErr
 			}

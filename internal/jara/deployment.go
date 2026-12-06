@@ -25,6 +25,7 @@ type deploymentUpgradeOptions struct {
 	keepCodexVersion  bool
 	keepClaudeVersion bool
 	assumeYes         bool
+	keepClient        bool // never replace this client with the server's, even with assumeYes
 }
 
 func deploymentUpgradeCommand(c Config, args []string) error {

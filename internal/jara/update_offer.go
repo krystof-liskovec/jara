@@ -42,7 +42,10 @@ func planUpdates(c Config, check updateCheck, here machineVersions, now time.Tim
 	awake := func(key string) bool { return check.Snoozed[key] <= now.Unix() }
 	for _, name := range sortedRemoteNames(c.Remotes) {
 		remote, ok := check.Remotes[name]
-		older := ok && remote.Error == "" && (remote.Partial || versionNewer(Version, remote.Jara) || remote.Build.olderThan(thisBuild()))
+		// The build stamp only orders builds of the same version: a newer
+		// version built earlier is not behind.
+		older := ok && remote.Error == "" && (remote.Partial || versionNewer(Version, remote.Jara) ||
+			(remote.Jara == Version && remote.Build.olderThan(thisBuild())))
 		if key := "jara/" + name + "/" + Version + "/" + thisBuild().Source; older && awake(key) {
 			_, managed := c.HostDeployments[name]
 			plan.jara[name] = managed
@@ -272,7 +275,7 @@ func runUpdates(c Config, choices updateChoices, out io.Writer) []string {
 	var wg sync.WaitGroup
 	for i, name := range names {
 		accepted := choices.remotes[name]
-		options := deploymentUpgradeOptions{assumeYes: true, keepCodexVersion: !accepted[protocol.AgentCodex], keepClaudeVersion: !accepted[protocol.AgentClaude]}
+		options := deploymentUpgradeOptions{assumeYes: true, keepClient: true, keepCodexVersion: !accepted[protocol.AgentCodex], keepClaudeVersion: !accepted[protocol.AgentClaude]}
 		wg.Go(func() {
 			errs[i] = upgradeGuidedHost(name, c.HostDeployments[name], deploymentBundle(), Version, options, rows[i])
 			rows[i].settle(errs[i])
