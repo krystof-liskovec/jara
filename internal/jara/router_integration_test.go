@@ -12,6 +12,7 @@ import (
 	"krystof.liskovec/jara/internal/agentfake"
 	"krystof.liskovec/jara/internal/agentrouter"
 	"krystof.liskovec/jara/internal/protocol"
+	"krystof.liskovec/jara/internal/testenv"
 )
 
 // These tests run Jara's interface code against the agent router with fake
@@ -21,7 +22,10 @@ import (
 func TestMain(m *testing.M) {
 	agentfake.ServeIfRequested()
 	serveSyncRPCIfRequested()
-	os.Exit(m.Run())
+	cleanup := testenv.Isolate() // never the user's real data
+	code := m.Run()
+	cleanup()
+	os.Exit(code)
 }
 
 func startRouterHarness(t *testing.T, defaultAgent string, claudeArgs ...string) *agentfake.Harness {
