@@ -77,6 +77,16 @@ func TestPickerMovesSearchesAndChooses(t *testing.T) {
 	if !quit || !errors.Is(m.err, io.EOF) {
 		t.Fatalf("esc without a search = %v %v", m.err, quit)
 	}
+	// Letters always search, even those vi or less would use; digits open
+	// the numbered rows.
+	m = pickerModel{screen: newScreen(Options{}), title: "Test", list: newList(pickerItems(), 0), chosen: -1}
+	if m, quit = drive(t, m, "j", "q", "h", "l", "k"); quit || m.list.filter != "jqhlk" {
+		t.Fatalf("letters = %q %v", m.list.filter, quit)
+	}
+	m = pickerModel{screen: newScreen(Options{}), title: "Test", list: newList(pickerItems(), 0), chosen: -1}
+	if m, quit = drive(t, m, "2"); !quit || m.chosen != 1 {
+		t.Fatalf("digit = %d %v", m.chosen, quit)
+	}
 	m = pickerModel{screen: newScreen(Options{}), title: "Test", list: newList(pickerItems(), 0), chosen: -1}
 	if m, quit = drive(t, m, "ctrl+c"); !quit || !errors.Is(m.err, ErrQuit) {
 		t.Fatalf("ctrl+c = %v %v", m.err, quit)
@@ -134,6 +144,10 @@ func TestLauncherOpensRowsAndAsksWhereToRun(t *testing.T) {
 	m, quit = drive(t, m, "down", "down", "down", "down", "enter")
 	if !quit || m.choice.Kind != ChoseMore || m.choice.More != 1 || m.choice.Side != 4 {
 		t.Fatalf("more entry = %+v quit %v", m.choice, quit)
+	}
+	m = newLauncher(data, Options{Width: 100, Height: 24})
+	if m, quit = drive(t, m, "q", "h"); quit || m.side.filter != "qh" {
+		t.Fatalf("letters in the sidebar = %q %v", m.side.filter, quit)
 	}
 	m = newLauncher(data, Options{Width: 100, Height: 24})
 	if m, quit = drive(t, m, "esc"); !quit || !errors.Is(m.err, io.EOF) {

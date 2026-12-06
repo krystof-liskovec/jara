@@ -95,7 +95,7 @@ ssh -t -p 2222 agent@example.org jara connect
 
 On interactive terminals, the launcher and menus adapt to the terminal size; on
 a phone-width screen the launcher shows one pane at a time. See
-[keyboard navigation](tui.md#keyboard-navigation): arrows or `j`/`k` move,
+[keyboard navigation](tui.md#keyboard-navigation): arrows or Ctrl-P/Ctrl-N move,
 Enter opens, `1`–`9` open the numbered rows in menus, typing searches, Escape
 or Left goes back, and Ctrl-C closes Jara. Running sessions are left running.
 The project order follows the latest conversation activity.

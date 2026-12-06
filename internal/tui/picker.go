@@ -164,21 +164,12 @@ func (l *list) key(msg tea.KeyPressMsg, page int) (used, open bool) {
 			l.searching = true
 		}
 	default:
-		if !l.searching {
-			switch msg.String() {
-			case "k":
-				l.move(-1)
-				return true, false
-			case "j":
-				l.move(1)
-				return true, false
-			}
-		}
 		text := msg.Text
 		if text == "" || strings.IndexFunc(text, unicode.IsControl) >= 0 {
 			return false, false
 		}
-		// Typing searches: no shortcut needed on a phone keyboard.
+		// Typing searches: no shortcut needed on a phone keyboard, so
+		// letters are never shortcuts here.
 		l.searching = true
 		l.filter += text
 		l.selected = 0
@@ -233,10 +224,10 @@ func (m pickerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if !used {
 		switch key.String() {
-		case "esc", "left", "backspace", "ctrl+h", "q", "h":
+		case "esc", "left", "backspace", "ctrl+h":
 			m.err = io.EOF
 			return m, tea.Quit
-		case "right", "l":
+		case "right":
 			if m.chosen = m.list.current(); m.chosen >= 0 {
 				return m, tea.Quit
 			}

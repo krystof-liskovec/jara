@@ -162,10 +162,13 @@ Sources: [Codex app-server](https://learn.chatgpt.com/docs/app-server),
 
 ## Keyboard navigation
 
-Up/Down (or `j`/`k`, Ctrl-P/Ctrl-N) move the selection; Page Up/Down and
-Home/End jump. Right and Enter open the selected item, and `1`–`9` open the
-rows numbered on screen. Left, Escape, `q` and Backspace return to the parent
-menu. Typing any other text searches; `/` starts a search explicitly.
+Up/Down (or Ctrl-P/Ctrl-N) move the selection; Page Up/Down and
+Home/End jump. Right and Enter open the selected item, and in menus that
+number their rows, `1`–`9` open the rows numbered on screen while no search is
+active. Left, Escape and Backspace return to the parent menu. Typing letters
+always searches, so there are no single-letter shortcuts such as `j`, `k` or
+`q` (the launcher's `n` and `r` apply only before a search starts); `/` starts
+a search explicitly.
 Backspace edits the search, and once it is empty, another Backspace returns.
 Escape clears a search before it returns. These keys work with both standard
 and application-mode terminal arrow sequences.

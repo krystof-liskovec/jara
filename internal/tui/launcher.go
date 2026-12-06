@@ -149,7 +149,7 @@ func (m *launcherModel) sidebarKey(key tea.KeyPressMsg) bool {
 		return false
 	}
 	switch key.String() {
-	case "enter", "right", "l", "tab":
+	case "enter", "right", "tab":
 		index := m.side.current()
 		if index < 0 {
 			return false
@@ -163,7 +163,7 @@ func (m *launcherModel) sidebarKey(key tea.KeyPressMsg) bool {
 		}
 		m.showProject()
 		m.focus = rowsPane
-	case "esc", "q", "left", "h", "backspace":
+	case "esc", "left", "backspace":
 		m.err = io.EOF
 		return true
 	}
@@ -187,14 +187,14 @@ func (m *launcherModel) rowsKey(key tea.KeyPressMsg) bool {
 		}
 	}
 	used, open := m.rows.key(key, m.rowCapacity())
-	if open || !used && (key.String() == "right" || key.String() == "l") {
+	if open || !used && key.String() == "right" {
 		return m.openRow(m.rows.current())
 	}
 	if used {
 		return false
 	}
 	switch key.String() {
-	case "esc", "left", "h", "backspace", "tab", "shift+tab", "q":
+	case "esc", "left", "backspace", "tab", "shift+tab":
 		m.focus = sidebarPane
 	}
 	return false
@@ -217,7 +217,7 @@ func (m *launcherModel) openRow(row int) bool {
 
 func (m *launcherModel) placeKey(key tea.KeyPressMsg) bool {
 	used, open := m.places.key(key, len(m.places.items))
-	if open || !used && (key.String() == "right" || key.String() == "l") {
+	if open || !used && key.String() == "right" {
 		if place := m.places.current(); place >= 0 {
 			m.choice.Place = place
 			return true
@@ -226,7 +226,7 @@ func (m *launcherModel) placeKey(key tea.KeyPressMsg) bool {
 	}
 	if !used {
 		switch key.String() {
-		case "esc", "left", "h", "backspace", "q":
+		case "esc", "left", "backspace":
 			m.focus = rowsPane
 		}
 	}
