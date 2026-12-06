@@ -162,3 +162,18 @@ func TestModelListKeepsEveryProvidersModels(t *testing.T) {
 		t.Fatalf("kept %d Codex and %d Claude Code models, more %v", len(codex), len(claude), browser.more)
 	}
 }
+
+func TestModelPickerMarksAPendingSwitchApartFromTheRunningModel(t *testing.T) {
+	browser := testModelBrowser(
+		protocol.CodexModel{ID: "gpt-5.5", Model: "gpt-5.5", DisplayName: "GPT-5.5"},
+		protocol.CodexModel{ID: "gpt-6", Model: "gpt-6", DisplayName: "GPT-6"},
+	)
+	choices := chatModelPickerChoices(browser, "gpt-6", "gpt-5.5", 0, "")
+	if choices[1].Description != "gpt-5.5 · running" || choices[2].Description != "gpt-6 · current" {
+		t.Fatalf("pending switch %q, %q", choices[1].Description, choices[2].Description)
+	}
+	choices = chatModelPickerChoices(browser, "", "gpt-5.5", 0, "")
+	if choices[1].Description != "gpt-5.5 · current" || choices[2].Description != "gpt-6" {
+		t.Fatalf("no switch %q, %q", choices[1].Description, choices[2].Description)
+	}
+}

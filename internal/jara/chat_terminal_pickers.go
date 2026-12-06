@@ -229,9 +229,12 @@ func chatModelPickerChoices(browser *chatModelBrowser, next, current string, sel
 		if model.IsDefault {
 			description += " · default"
 		}
-		if next != "" && (id == next || model.ID == next) {
+		switch {
+		case next != "" && (id == next || model.ID == next):
 			description += " · current" // a switch takes over from the running model
-		} else if current != "" && (id == current || model.ID == current) {
+		case current != "" && (id == current || model.ID == current) && next != "":
+			description += " · running" // until the switch applies
+		case current != "" && (id == current || model.ID == current):
 			description += " · current"
 		}
 		choices = append(choices, chatCompletionChoice{
