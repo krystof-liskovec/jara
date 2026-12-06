@@ -148,6 +148,22 @@ func hubRunnerDaemon(q Request, server *exec.Cmd, schedules *chatScheduleManager
 	if err != nil {
 		return chatDaemonRunnerHooks{}, err
 	}
+	// A device may have claimed the workspace after this session was asked
+	// for but before its PID file existed, when the claim saw no session to
+	// stop. The PID file exists now, so a later claim waits for this session:
+	// check the lease once under its lock and start only if no device holds it.
+	unlock, err := lockRunner(paths)
+	if err != nil {
+		return chatDaemonRunnerHooks{}, err
+	}
+	lease, _, err := loadRunnerLease(paths, q.ID)
+	unlock()
+	if err != nil {
+		return chatDaemonRunnerHooks{}, err
+	}
+	if lease.Owner != "" {
+		return chatDaemonRunnerHooks{}, fmt.Errorf("%s runs this conversation now; the remote host does not start it", lease.Owner)
+	}
 	server.Env = append(os.Environ(), agentrouter.PortableThreadsEnv+"=1")
 	hooks := chatDaemonRunnerHooks{handBack: func() bool {
 		if lease, _, err := loadRunnerLease(paths, q.ID); err != nil || len(lease.Wants) == 0 {

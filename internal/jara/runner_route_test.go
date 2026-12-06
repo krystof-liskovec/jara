@@ -1,6 +1,8 @@
 package jara
 
 import (
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 )
@@ -35,4 +37,26 @@ func TestFailedCheckpointImportKeepsTheLease(t *testing.T) {
 		t.Fatal("continuing on the host without the checkpoint succeeded")
 	}
 	unchanged("continuing on the host")
+}
+
+// A device that claimed the workspace while the host's session was starting
+// saw no session to stop; that session must then not run alongside it.
+func TestHostSessionDoesNotStartForAClaimedWorkspace(t *testing.T) {
+	runnerTestHomes(t)
+	paths, err := runnerPathSet("ws-claimed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = saveRunnerLease(paths, runnerLease{Workspace: "ws-claimed", Owner: "laptop", Epoch: 2, LastSeen: time.Now().Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = hubRunnerDaemon(Request{ID: "ws-claimed"}, &exec.Cmd{}, nil); err == nil || !strings.Contains(err.Error(), "laptop") {
+		t.Fatalf("host session for a claimed workspace = %v", err)
+	}
+	if err = saveRunnerLease(paths, runnerLease{Workspace: "ws-claimed", Epoch: 3, LastRunner: runnerHub}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = hubRunnerDaemon(Request{ID: "ws-claimed"}, &exec.Cmd{}, nil); err != nil {
+		t.Fatalf("host session for its own workspace = %v", err)
+	}
 }
