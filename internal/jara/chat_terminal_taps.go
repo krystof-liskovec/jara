@@ -5,6 +5,7 @@ package jara
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // tap runs the control under a click or tap: the model, reasoning and
@@ -68,25 +69,30 @@ func (t *chatTerminal) toggleToolCall(key string) {
 	t.scroll(max(0, len(out.transcriptLines(out.width))-rows-start))
 }
 
+// chatApprovalGrace is how long after an approval appears its shortcut keys
+// are ignored, so a keystroke already on its way cannot answer it unseen.
+const chatApprovalGrace = 400 * time.Millisecond
+
+// chatApprovalIgnored is chatApprovalKey's answer for a shortcut pressed
+// within chatApprovalGrace: the key is dropped.
+const chatApprovalIgnored = "ignored"
+
 // chatApprovalKey answers a pending approval with Enter or a single y or n
 // typed into an empty input box.
 func chatApprovalKey(u *chatUI, editor *chatEditor, input chatEditorInput) string {
 	if len(u.approvals) == 0 || editor.Text() != "" {
 		return ""
 	}
+	answer := ""
 	if input.Key == chatEditorEnter {
-		return "/approve"
+		answer = "/approve"
+	} else if input.Key == chatEditorText {
+		answer = map[string]string{"y": "/approve", "n": "/deny"}[strings.ToLower(input.Text)]
 	}
-	if input.Key != chatEditorText {
-		return ""
+	if answer != "" && time.Since(u.approvalShownAt) < chatApprovalGrace {
+		return chatApprovalIgnored
 	}
-	switch strings.ToLower(input.Text) {
-	case "y":
-		return "/approve"
-	case "n":
-		return "/deny"
-	}
-	return ""
+	return answer
 }
 
 // tapSuggestion chooses a menu entry as Enter would after selecting it.

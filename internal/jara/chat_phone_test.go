@@ -71,6 +71,7 @@ func TestTapsOpenPickersAndAnswerApprovals(t *testing.T) {
 		t.Fatalf("tapping Allow approves: %s", wire.String())
 	}
 	term.u.approvals = []appMessage{{ID: json.RawMessage(`"a2"`)}}
+	term.u.approvalShownAt = time.Now().Add(-chatApprovalGrace) // on screen for a moment
 	typeChatKeys(t, term, "n")
 	if len(term.u.approvals) != 0 || !strings.Contains(wire.String(), `"decision":"decline"`) || term.editor.Text() != "" {
 		t.Fatalf("n denies: %s", wire.String())

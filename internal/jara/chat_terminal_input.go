@@ -84,6 +84,9 @@ func (t *chatTerminal) handleKey(event chatTerminalKeyEvent) (done bool, err err
 	if !normalTextKey {
 		if answer := chatApprovalKey(u, t.editor, *input); answer != "" && !(menuOpen && input.Key == chatEditorEnter) {
 			t.dirty = true
+			if answer == chatApprovalIgnored {
+				return false, nil
+			}
 			return u.line(answer)
 		}
 		if handled, err := t.handleQuestionKey(*input); handled || err != nil {

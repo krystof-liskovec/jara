@@ -58,6 +58,7 @@ type chatTurnState struct {
 	activitySummaryText   string
 	approvals             []appMessage
 	approvalDeadline      time.Time // auto mode approves approvals[0] then
+	approvalShownAt       time.Time // when approvals[0] reached the front
 	questionRequests      []chatQuestionRequest
 }
 

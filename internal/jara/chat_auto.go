@@ -66,7 +66,7 @@ func (u *chatUI) toggleAutoMode() {
 // armAutoApproval starts the countdown for the oldest pending approval, or
 // stops it when auto mode is off or nothing is pending.
 func (u *chatUI) armAutoApproval(now time.Time) {
-	u.approvalDeadline = time.Time{}
+	u.approvalDeadline, u.approvalShownAt = time.Time{}, now
 	if !u.manualApprovals && len(u.approvals) > 0 {
 		u.approvalDeadline = now.Add(chatAutoApproveDelay)
 	}

@@ -135,3 +135,22 @@ func TestChatApprovalCountdownFitsPhones(t *testing.T) {
 		t.Fatalf("phone approval row:\n%s", screen)
 	}
 }
+
+func TestChatApprovalIgnoresKeysRightAfterItAppears(t *testing.T) {
+	u := &chatUI{manualApprovals: true}
+	u.approvals = []appMessage{{ID: json.RawMessage(`"a"`)}}
+	u.armAutoApproval(time.Now()) // as when the request arrives
+	editor := newChatEditor(1024)
+	for _, input := range []chatEditorInput{{Key: chatEditorEnter}, {Key: chatEditorText, Text: "y"}, {Key: chatEditorText, Text: "n"}} {
+		if got := chatApprovalKey(u, editor, input); got != chatApprovalIgnored {
+			t.Fatalf("%+v right after the approval appeared answered %q", input, got)
+		}
+	}
+	if got := chatApprovalKey(u, editor, chatEditorInput{Key: chatEditorText, Text: "x"}); got != "" {
+		t.Fatalf("other keys pass through, got %q", got)
+	}
+	u.approvalShownAt = time.Now().Add(-chatApprovalGrace)
+	if got := chatApprovalKey(u, editor, chatEditorInput{Key: chatEditorText, Text: "y"}); got != "/approve" {
+		t.Fatalf("y after the grace answered %q", got)
+	}
+}
