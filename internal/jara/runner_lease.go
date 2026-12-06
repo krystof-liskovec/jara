@@ -134,8 +134,6 @@ func runnerLeaseExists(id string) bool {
 	return err == nil
 }
 
-// lockRunner serializes lease changes. Lease operations are short, so a lock
-// older than two minutes belongs to a process that died.
 // lockRunner serializes changes to a workspace's runner lease. It is a
 // kernel lock, so a holder that dies releases it and none is ever taken
 // over while still held.
