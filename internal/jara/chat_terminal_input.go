@@ -104,6 +104,9 @@ func (t *chatTerminal) handleKey(event chatTerminalKeyEvent) (done bool, err err
 	}
 	if t.leftOpensSessions(*input) {
 		t.dirty = true
+		if launcherBehind.Load() {
+			return t.submit("/menu") // the launcher lists the sessions
+		}
 		return t.submit("/resume")
 	}
 	if t.queueEditor.active() && input.Key == chatEditorEscape {
@@ -181,8 +184,9 @@ func (t *chatTerminal) handleEscape(input chatEditorInput, stops bool) error {
 	return u.interrupt()
 }
 
-// leftOpensSessions reports whether Left should open the recent sessions:
-// it does on an empty input box with no menu or question showing.
+// leftOpensSessions reports whether Left should open the recent sessions,
+// or go back to the launcher when one is behind this window: it does on an
+// empty input box with no menu or question showing.
 func (t *chatTerminal) leftOpensSessions(input chatEditorInput) bool {
 	if input.Key != chatEditorLeft || t.editor.Text() != "" || t.queueEditor.active() || t.u.viewedAgent() != nil {
 		return false

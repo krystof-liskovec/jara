@@ -14,6 +14,11 @@ var ErrUIQuit = errors.New("close interface")
 // the launcher on it.
 var terminalGone atomic.Bool
 
+// launcherBehind is set while a conversation window runs from jara
+// connect's launcher, which shows again when the window ends: /menu and
+// Left on an empty input then go back to it.
+var launcherBehind atomic.Bool
+
 func remoteMenuResult(err error) error {
 	var exited *exec.ExitError
 	if errors.As(err, &exited) && exited.ExitCode() == 130 {

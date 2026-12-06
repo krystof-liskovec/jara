@@ -71,8 +71,8 @@ whether to join its session or start a new conversation in it; on a folder
 attached to another host it asks before the device takes that workspace over;
 a local folder starts its session there directly.
 
-Leaving a conversation (`/detach`, `/quit`, Ctrl-D) returns to the launcher at
-the same project, and an error opening one shows above it; Esc on the sidebar
+Leaving a conversation (`/menu` or Left on an empty input box, `/detach`,
+`/quit`, Ctrl-D) returns to the launcher at the same project, and an error opening one shows above it; Esc on the sidebar
 closes Jara. A dropped connection just ends.
 
 On a phone-width terminal the launcher shows one pane at a time: Enter opens a

@@ -56,6 +56,8 @@ func (u *chatUI) line(line string) (bool, error) {
 				return false, nil
 			}
 			return true, u.sendPersistentExit("jara/detach")
+		case "/menu":
+			return u.backToMenu("Compose> ")
 		case "/stop":
 			if err := u.cancelQuestionRequests("Question request cancelled because the session was stopped."); err != nil {
 				return false, err
@@ -99,6 +101,8 @@ func (u *chatUI) line(line string) (bool, error) {
 			return false, nil
 		}
 		return true, u.sendPersistentExit("jara/detach")
+	case line == "/menu":
+		return u.backToMenu("You> ")
 	case line == "/cancel":
 		return false, u.interrupt()
 	case len(u.approvals) > 0 && (strings.EqualFold(line, "y") || strings.EqualFold(line, "n")):
@@ -306,6 +310,20 @@ func (u *chatUI) sendPersistentExit(method string) error {
 		return nil
 	}
 	return u.c.encoder.Encode(map[string]string{"method": method})
+}
+
+// backToMenu leaves this window for the jara connect launcher it was opened
+// from. A persistent session keeps running, busy or idle, as with /detach;
+// one that lives only in this window ends as with /quit.
+func (u *chatUI) backToMenu(prompt string) (bool, error) {
+	if !launcherBehind.Load() {
+		u.print("This window was not opened from the jara connect launcher; /detach leaves the session running.\n" + prompt)
+		return false, nil
+	}
+	if u.persistentSession {
+		return true, u.sendPersistentExit("jara/detach")
+	}
+	return true, u.quitSession()
 }
 
 func (u *chatUI) quitSession() error {

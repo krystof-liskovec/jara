@@ -65,6 +65,7 @@ var chatHelpSections = []struct {
 		{"/usage", "[REMOTE]", "Show the usage limits of the Codex and Claude Code accounts here and on every remote"},
 		{"/mcp", "[add, where, remove, import or sync]", "Show the shared MCP servers and what this conversation loaded, or change them"},
 		{"/remote", "[NAME or here]", "Move this conversation to this device or a remote host"},
+		{"/menu", "", "Back to the jara connect launcher; the session keeps running"},
 		{"/detach", "", "Disconnect and leave the remote session running"},
 		{"/quit", "", "Stop idle sessions; leave active agents running"},
 		{"/stop", "", "Stop the remote session and release the workspace"},
@@ -80,7 +81,7 @@ var chatHelpKeys = []string{
 	"`Esc` closes menus or enters Vim Normal mode. With Vim off and nothing open, it stops a running turn",
 	"`Ctrl+C` stops a running turn; on an idle one it closes the session and the next `jara` starts a new conversation (`jara resume --latest` returns)",
 	"`Ctrl+D` on an empty input detaches: the session keeps running and the next `jara` comes back to it",
-	"`←` on an empty input opens recent sessions; in menus `→` chooses and `←` goes back",
+	"`←` on an empty input goes back to the launcher when `jara connect` opened this window, and otherwise opens recent sessions; in menus `→` chooses and `←` goes back",
 	"`Shift`+drag selects text to copy with your terminal",
 	"Prompt files in ~/.codex/prompts, ~/.claude/commands and the project's .claude/commands work as slash commands with either provider",
 }

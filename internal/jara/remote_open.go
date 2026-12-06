@@ -50,6 +50,7 @@ func connectCommand(args []string) error {
 	f.Visit(func(set *flag.Flag) { explicit = explicit || set.Name == "agent" })
 	q := Request{UserInterface: "jara", Runtime: runtime, AgentExplicit: explicit, ID: id,
 		New: *fresh || *worktree, Worktree: *worktree, CodexArgs: append(codexArgs, tail...)}
+	launcherBehind.Store(resumed && menuTerminal())
 	err = remoteOpen(q)
 	if resumed && err == nil && !terminalGone.Load() && menuTerminal() {
 		// Leaving the resumed session shows the launcher, as leaving one
@@ -89,6 +90,7 @@ func remoteOpen(q Request) error {
 	// Ctrl-D), showing why when opening it failed; Esc there leaves. A
 	// window whose terminal went away just ends.
 	notice := ""
+	launcherBehind.Store(menuTerminal())
 	for {
 		selected, err := browseProjects(notice)
 		if errors.Is(err, io.EOF) {

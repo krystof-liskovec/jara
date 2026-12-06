@@ -151,6 +151,9 @@ Prompts typed while a window reconnects wait in that window until it is back.
   immediately and release its workspace lock.
 - `/detach` closes the UI and leaves the remote session running. Reopen the
   workspace or use `jara connect WORKSPACE_ID` to attach again.
+- `/menu`, or Left on an empty input box, goes back to the `jara connect`
+  launcher the conversation was opened from, leaving the session running as
+  `/detach` does. Outside the launcher, Left opens the recent sessions instead.
 
 Use `/help` to discover commands without leaving the conversation. Commands are
 written on separate lines so they remain readable in narrow SSH terminals.

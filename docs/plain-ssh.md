@@ -109,8 +109,8 @@ existing shell, this returns to that shell. An empty environment still offers
 setup diagnostics. The menu does not clone files from the phone.
 
 Sessions are shared, so a phone and laptop can see and control the same
-conversation. `/detach` leaves it running and returns to the launcher; a
-dropped mobile connection leaves it running too. Reconnect and run `jara
+conversation. `/menu`, Left on an empty input box, or `/detach` returns to the
+launcher and leaves it running; a dropped mobile connection leaves it running too. Reconnect and run `jara
 connect` (or `jara connect --last`) to continue. A
 container restart stops running sessions; workspace files and conversation
 history persist, and opening the conversation again continues it. Ctrl-C
