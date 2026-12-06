@@ -167,3 +167,29 @@ func TestStandbyKnownHostsMatchOpenSSHLookup(t *testing.T) {
 		t.Fatalf("known_hosts %q, want %q", data, want)
 	}
 }
+
+// A second forwarder must leave the work to the one already running: two
+// would forward the same workspace to a standby at once.
+func TestStandbyForwarderYieldsToRunningOne(t *testing.T) {
+	t.Setenv("JARA_DATA", t.TempDir())
+	t.Setenv("JARA_SSH_CONFIG", "")
+	paths, err := runnerPathSet("w-forward")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := claimStandbyForward(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	due := paths.lease + ".forward-due"
+	if err = os.WriteFile(due, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = runStandbyForward("w-forward"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(due); err != nil {
+		t.Fatal("a second forwarder took the due forward from the running one")
+	}
+}

@@ -2,10 +2,10 @@ package jara
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
@@ -45,18 +45,27 @@ func triggerStandbyForward(id string, paths runnerPaths) {
 	if err := os.WriteFile(paths.lease+".forward-due", nil, 0600); err != nil {
 		return
 	}
-	if forwarderRunning(paths) {
+	// A running forwarder holds the claim and sees the due file before it
+	// gives the claim up.
+	unlock, err := claimStandbyForward(paths)
+	if errors.Is(err, fsutil.ErrLockTimeout) {
 		return
 	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "jara: start standby forwarding:", err)
+		return
+	}
+	unlock()
 	if _, err := startDetachedJara("_standby-forward", Request{ID: id}, paths.lease+".forward.log"); err != nil {
 		fmt.Fprintln(os.Stderr, "jara: start standby forwarding:", err)
 	}
 }
 
-func forwarderRunning(paths runnerPaths) bool {
-	data, err := os.ReadFile(paths.lease + ".forward")
-	pid, _ := strconv.Atoi(string(data))
-	return err == nil && pid > 1 && pid != os.Getpid() && chatProcessExists(pid)
+// claimStandbyForward takes the workspace's forwarder lock without waiting;
+// it fails with fsutil.ErrLockTimeout while another forwarder holds it. The
+// kernel drops the lock when its holder exits.
+func claimStandbyForward(paths runnerPaths) (unlock func(), err error) {
+	return fsutil.LockFile(paths.lease+".forward-lock", 0)
 }
 
 // runStandbyForward forwards workspace id to every standby while forwards
@@ -66,24 +75,31 @@ func runStandbyForward(id string) error {
 	if err != nil {
 		return err
 	}
-	if forwarderRunning(paths) {
-		return nil
+	release, err := claimStandbyForward(paths)
+	if errors.Is(err, fsutil.ErrLockTimeout) {
+		return nil // another forwarder runs and sees the due file
 	}
-	pidPath, due := paths.lease+".forward", paths.lease+".forward-due"
-	if err = os.WriteFile(pidPath, []byte(strconv.Itoa(os.Getpid())), 0600); err != nil {
+	if err != nil {
 		return err
 	}
+	defer func() { release() }()
+	due := paths.lease + ".forward-due"
 	// Standbys are reached through their pinned SSH configuration.
 	_ = os.Setenv("JARA_SSH_CONFIG", peerSSHConfig())
 	for {
 		if os.Remove(due) != nil {
-			// Give up the pid file before looking again, so a trigger that
-			// came in between starts a new forwarder or finds this one's file.
-			_ = os.Remove(pidPath)
+			// Give up the claim before looking again, so a trigger that came
+			// in between starts a new forwarder or finds this one holding it.
+			release()
+			release = func() {}
 			if _, statErr := os.Stat(due); statErr != nil {
 				return nil
 			}
-			if err = os.WriteFile(pidPath, []byte(strconv.Itoa(os.Getpid())), 0600); err != nil {
+			if release, err = claimStandbyForward(paths); err != nil {
+				release = func() {}
+				if errors.Is(err, fsutil.ErrLockTimeout) {
+					return nil
+				}
 				return err
 			}
 			continue
