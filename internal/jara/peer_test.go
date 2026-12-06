@@ -147,3 +147,23 @@ func TestPrimaryForwardsStoredSessionFilesAsDeltas(t *testing.T) {
 		t.Fatalf("standby copy has %d bytes", len(data))
 	}
 }
+
+func TestStandbyKnownHostsMatchOpenSSHLookup(t *testing.T) {
+	t.Setenv("JARA_DATA", t.TempDir())
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGmYd/fPmJnjkU/bns2eSwvNi0nfvOg5+5P1FXYAg2XF"
+	err := configureStandbys([]peerStandby{
+		{Name: "default", Host: "standby.example", HostKeys: []string{key}},
+		{Name: "custom", Host: "other.example", Port: 2222, HostKeys: []string{key}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(peerDir(), "known_hosts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "standby.example " + key + "\n[other.example]:2222 " + key + "\n"
+	if string(data) != want {
+		t.Fatalf("known_hosts %q, want %q", data, want)
+	}
+}

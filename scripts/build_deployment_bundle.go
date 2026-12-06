@@ -43,7 +43,7 @@ func main() {
 				return e
 			}
 			rel = filepath.ToSlash(rel)
-			if strings.HasSuffix(rel, "_test.go") || rel == "internal/jara/deploy_bundle.tar.gz" || rel == stampRel || rel == "deploy/.jara-native.json" || strings.HasPrefix(rel, "deploy/.env") || strings.HasPrefix(rel, "deploy/authorized_keys") {
+			if strings.HasSuffix(rel, "_test.go") || rel == "internal/jara/deploy_bundle.tar.gz" || rel == stampRel || rel == "deploy/.jara-native.json" || strings.HasPrefix(rel, "deploy/.jara-update-") || strings.HasPrefix(rel, "deploy/.env") || strings.HasPrefix(rel, "deploy/authorized_keys") {
 				return nil
 			}
 			files = append(files, rel)

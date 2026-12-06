@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -117,7 +118,10 @@ func updateNativeDeployment(project, manifestPath, envPath, target string, check
 		return err
 	}
 	candidate := "jara-update-" + project + ":" + target + "-" + hex.EncodeToString(raw[:4])
+	// The update timer runs from /: build from the deployment's own source.
 	buildArgs := nativeBuildArgs(settings, candidate, target)
+	buildArgs[slices.Index(buildArgs, "--file")+1] = filepath.Join(root, "deploy", "Dockerfile")
+	buildArgs[len(buildArgs)-1] = root
 	if _, err = run(45*time.Minute, buildArgs, true); err != nil {
 		return fmt.Errorf("candidate build failed; live container unchanged: %w", err)
 	}

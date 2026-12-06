@@ -146,7 +146,13 @@ func (u hostUpdater) maintenance(container, action, lease string, extra ...strin
 		a = append(a, lease)
 	}
 	a = append(a, extra...)
-	b, err := u.run(20*time.Second, a, false)
+	timeout := 20 * time.Second
+	if action == "begin" {
+		// begin stops idle sessions one by one, each taking up to
+		// chatDaemonHandoffTimeout; don't give up while it still works.
+		timeout = 3 * time.Minute
+	}
+	b, err := u.run(timeout, a, false)
 	if err != nil {
 		return s, fmt.Errorf("maintenance gate failed; deploy the current Jara image before enabling updates: %w", err)
 	}

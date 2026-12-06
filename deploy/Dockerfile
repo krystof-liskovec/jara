@@ -46,6 +46,7 @@ RUN test -n "$CODEX_VERSION" \
       && ln -s "$(readlink -f /usr/local/bin/claude)" /opt/jara/claude-cli \
       && rm /usr/local/bin/claude; \
     fi \
+ && npm cache clean --force \
  && printf '%s\n' '#!/bin/sh' \
       '# Keep mosh on the UDP ports Compose publishes (60001-60004), and end a' \
       '# server whose client has been silent for a day: an abandoned one keeps' \

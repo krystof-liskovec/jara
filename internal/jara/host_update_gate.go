@@ -42,6 +42,9 @@ func (u hostUpdater) beginUpdate(container, lease string, force bool, log io.Wri
 	}
 	status, err := u.maintenance(container, "begin", lease, extra...)
 	if err != nil {
+		// begin may have taken the lease before failing; release ours (end
+		// only removes a lease with this token) so operations aren't blocked.
+		_, _ = u.maintenance(container, "end", lease)
 		if !force {
 			return false, err
 		}

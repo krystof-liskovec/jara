@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
 	"krystof.liskovec/jara/internal/fsutil"
@@ -235,8 +234,9 @@ func configureStandbys(standbys []peerStandby) error {
 			if !peerKeyRE.MatchString(key) {
 				return fmt.Errorf("invalid host key for %s", standby.Name)
 			}
-			fmt.Fprintf(&known, "[%s]:%s %s\n", standby.Host, strconv.Itoa(port), key)
 		}
+		// OpenSSH looks a port-22 host up by its bare name, not [host]:22.
+		known.WriteString(knownHostLines(standby.Host, port, standby.HostKeys))
 	}
 	if err := portable.WriteFileAtomic(filepath.Join(peerDir(), "known_hosts"), []byte(known.String())); err != nil {
 		return err
