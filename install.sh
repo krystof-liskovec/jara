@@ -5,7 +5,7 @@ install_with_docker() {
   docker run --rm \
     --user "$(id -u):$(id -g)" \
     --volume "$PWD:/src" \
-    --volume "$HOME/.local/bin:/out" \
+    --volume "$install_bin_dir:/out" \
     --workdir /src \
     --env HOME=/tmp/jara-home \
     --env GOPATH=/tmp/jara-gopath \
@@ -27,6 +27,7 @@ build_and_install() {
 
 install_bin_dir=${JARA_INSTALL_BIN_DIR:-"$HOME/.local/bin"}
 mkdir -p "$install_bin_dir"
+install_bin_dir=$(cd "$install_bin_dir" && pwd) # Docker mounts need an absolute path
 if command -v go >/dev/null 2>&1; then
   build_and_install
 elif command -v docker >/dev/null 2>&1; then
