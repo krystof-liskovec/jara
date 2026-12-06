@@ -46,7 +46,7 @@ func TestLauncherShowsWhereProjectsRunAndOffersPlaces(t *testing.T) {
 	if len(places) != 3 || places[0].place != "laptop" || places[1].place != runnerHub || places[2].place != "desktop" || places[2].folder != "/src/jara" {
 		t.Fatalf("places = %+v", places)
 	}
-	if items[1].Detail != "laptop hands the workspace over first, after any running turn" {
+	if items[1].Detail != "laptop hands it over first, after its turn" || items[0].Badge != "runs it now" || items[2].Badge != "device" {
 		t.Fatalf("host place detail = %q", items[1].Detail)
 	}
 

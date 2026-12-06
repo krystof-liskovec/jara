@@ -14,7 +14,9 @@ import (
 // From `jara connect` on a host, the devices linked to it (jara device allow)
 // are one more place to work: choose one, then a folder it has opened with
 // Jara, and join its session or start a new conversation there. The host
-// relays the session over the device's link, as for jara device open.
+// relays the session over the device's link, as for jara device open. The
+// launcher lists devices itself (launcherDevices); browseDevices serves the
+// line-based menus.
 
 // onlineDeviceNames lists the devices linked to this host right now, without
 // asking them anything.
@@ -102,20 +104,18 @@ func browseDeviceFolders(device deviceInfo) (menuItem, error) {
 		}
 		folder := device.Folders[n]
 		open := menuItem{Title: filepath.Base(folder.Folder), Kind: "device-session", Group: device.Name, Path: folder.Folder}
-		if !folder.Running {
+		prompt, answers := deviceFolderQuestion(device.Name, folder, open)
+		if len(answers) == 0 {
 			return open, nil // starting it continues the folder's conversation, like jara there
 		}
-		join, fresh := open, open
-		join.Title, join.Detail = "Join the running session", "Continue its conversation"
-		fresh.Title, fresh.Detail, fresh.Action = "New conversation", "In the running session", "new"
-		i, err := selectMenu(device.Name+" · "+open.Title, []menuItem{join, fresh})
+		i, err := selectMenu(prompt, answers)
 		if errors.Is(err, io.EOF) {
 			continue
 		}
 		if err != nil {
 			return menuItem{}, err
 		}
-		return []menuItem{join, fresh}[i], nil
+		return answers[i], nil
 	}
 }
 

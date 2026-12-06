@@ -17,10 +17,17 @@ type Item struct {
 	Detail string
 	Badge  string
 	Tone   Tone // colors the icon and badge
-	// AskPlace makes choosing the row ask where to run it first (see
-	// Project.Places).
-	AskPlace bool
-	hint     string // a key that opens the row, shown faintly beside it
+	// Ask makes choosing the row ask a question first, such as where to
+	// run it; Choice.Option says which answer was chosen.
+	Ask  *Question
+	hint string // a key that opens the row, shown faintly beside it
+}
+
+// Question is asked in the launcher's right pane before a row opens. Esc
+// cancels it; Enter chooses the selected option.
+type Question struct {
+	Prompt  string
+	Options []Item
 }
 
 func width(s string) int { return uniseg.StringWidth(s) }

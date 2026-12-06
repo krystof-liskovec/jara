@@ -31,36 +31,52 @@ Typing searches titles and details; long lists scroll with the selection.
 │  ◐ anytoggl          host │ main · krystof.liskovec@gitea          │
 │  ◆ website                │                                        │
 │                           │  + New conversation                    │
-│ MORE                      │    Default provider · asks where to run│
-│  ⇄ Devices                │  ○ Fix sync lockout     desktop        │
-│  ✦ Diagnostics            │    Codex · working · recent            │
-│  ✦ Refresh projects       │  ○ Idle file watcher                   │
+│ DEVICES                   │    Default provider · on desktop or j… │
+│  ⇄ desktop        working │  ○ Fix sync lockout            desktop │
+│  ⇄ laptop            ⏾ 3h │    Codex · working · recent            │
+│                           │  ○ Idle file watcher                   │
+│ MORE                      │    Codex · 2h                          │
+│  ✦ Diagnostics            │                                        │
 ╰─ ↑↓ move  ⏎ open  type search  ^r refresh  esc quit ───────────────╯
 ```
 
 The sidebar lists projects, each with where its agent runs now: a device
 (`desktop`, green, orange while a turn runs; `⏾` when it went offline), this
-host (`host`, blue), or nothing. Below them are Devices, Other hosts,
-Diagnostics and Refresh projects. The right pane shows the selected project: where it runs, its
-branch and origin, a *New conversation* row (on the default provider; `/model`
-switches inside it), and its conversations, newest first. Conversations a
-device checkpointed here are listed too, even when this host never ran them;
-the one a machine has open carries that machine's name.
+host (`host`, blue), or nothing. The right pane shows the selected project:
+where it runs, its branch and origin, a *New conversation* row (on the default
+provider; `/model` switches inside it) that names the machines it can run on,
+and its conversations, newest first. Conversations a device checkpointed here
+are listed too, even when this host never ran them; the one a machine has open
+carries that machine's name. Opening a conversation continues it wherever its
+project runs now.
 
 Starting a new conversation (Enter on its row, the first one) asks where to run it
-when there is a choice, in the Jara interface:
+when there is a choice. Each place is named by its machine, with its role beside it:
 
-- **The device running the workspace** — it starts there and you follow it
-  from here, as with any conversation a device runs.
-- **This host** — the device hands the workspace over first, as `/remote`
-  would, and does not take it back by itself. When a turn is running there,
-  the launcher waits for it to end (Esc stops waiting; the device still hands
-  over after its turn), then opens the new conversation here.
-- **Another linked device with the folder** (`jara device allow`) — it claims
-  the workspace and starts the session there.
+- **The device running the workspace** (`runs it now`) — it starts there and
+  you follow it from here, as with any conversation a device runs.
+- **This host, by name** (`this host`) — the device hands the workspace over
+  first, as `/remote` would, and does not take it back by itself. When a turn
+  is running there, the launcher waits for it to end (Esc stops waiting; the
+  device still hands over after its turn), then opens the new conversation here.
+- **Another linked device with the folder** (`device`, `jara device allow`) —
+  it takes the workspace over and starts the session there.
+
+**Devices** lists every computer linked to this host with `jara device allow`,
+including ones that went offline in the last 30 days, with when they were last
+seen; an offline device explains that its projects continue on this host. A
+device's rows are the folders it has opened with Jara that are not projects
+here (those are reached through their project). Enter on a running folder asks
+whether to join its session or start a new conversation in it; on a folder
+attached to another host it asks before the device takes that workspace over;
+a local folder starts its session there directly.
+
+Leaving a conversation (`/detach`, `/quit`, Ctrl-D) returns to the launcher at
+the same project, and an error opening one shows above it; Esc on the sidebar
+closes Jara. A dropped connection just ends.
 
 On a phone-width terminal the launcher shows one pane at a time: Enter opens a
-project, Esc returns to the list.
+project or device, Esc returns to the list.
 
 ## GitLab and Gitea repositories
 

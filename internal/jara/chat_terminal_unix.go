@@ -137,6 +137,7 @@ func chatTerminalLoop(u *chatUI, input, output *os.File) (returnErr error) {
 				}
 			}
 		case readErr := <-inputErrors:
+			terminalGone.Store(true) // the connection closed, not the person
 			if readErr != nil && readErr != io.EOF {
 				return fmt.Errorf("read interactive terminal: %w", readErr)
 			}
@@ -200,6 +201,7 @@ func (t *chatTerminal) handleSignal(received os.Signal) (done bool, err error) {
 	case os.Interrupt:
 		return t.interrupt()
 	default:
+		terminalGone.Store(true) // SIGHUP or SIGTERM: nobody to show a menu to
 		return true, nil
 	}
 }

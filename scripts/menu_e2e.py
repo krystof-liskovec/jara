@@ -80,7 +80,7 @@ def main():
             wait("PROJECTS")
             wait("project-00")
             key(b"\x1b[B\x1b[B\r")  # a phone shows one pane: open project-02
-            wait("‹ projects")
+            wait("‹ back")
             wait("project-02")
             key(b"\x1b")
             wait("PROJECTS")

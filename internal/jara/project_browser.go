@@ -143,9 +143,11 @@ func projectDetail(p conversationProject) string {
 }
 
 // browseProjects opens the launcher on a terminal, or plain menus without one.
-func browseProjects() (menuItem, error) {
+// browseProjects shows the launcher, with notice above it when not empty,
+// or the line-based menus without a terminal.
+func browseProjects(notice string) (menuItem, error) {
 	if menuTerminal() {
-		return browseProjectLauncher()
+		return browseProjectLauncher(notice)
 	}
 	return browseProjectMenus()
 }

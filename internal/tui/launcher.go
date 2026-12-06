@@ -20,22 +20,22 @@ type Launcher struct {
 	Notice    string // one line shown above everything, such as an error
 }
 
-// Project is one sidebar entry and the rows it opens.
+// Project is one sidebar entry and the rows it opens: a project, or a
+// device and its folders.
 type Project struct {
 	Item              // its sidebar row; Badge says where it runs
+	Section    string // the sidebar heading it is listed under; PROJECTS when empty
 	Status     string // the header's status line, such as "runs on desktop · working"
 	StatusTone Tone
 	Rows       []Item // starting something new first, then conversations
-	// Places are where a new conversation may run, the default first. A
-	// row with AskPlace asks among them when there is more than one.
-	Places []Item
+	Empty      string // shown instead of rows when there are none
 }
 
 // ChoiceKind says what a Choice selected.
 type ChoiceKind int
 
 const (
-	ChoseRow     ChoiceKind = iota // Project's Row, run at Place
+	ChoseRow     ChoiceKind = iota // Project's Row, with the Option its question chose
 	ChoseMore                      // More entry
 	ChoseRefresh                   // reload and show the launcher again
 )
@@ -44,7 +44,7 @@ const (
 type Choice struct {
 	Kind               ChoiceKind
 	Project, Row, More int
-	Place              int // index into the project's Places; 0 without a question
+	Option             int // index into the row's Ask options; 0 without a question
 	Side               int // the sidebar selection, to start there next time
 }
 
@@ -53,16 +53,17 @@ type pane int
 const (
 	sidebarPane pane = iota
 	rowsPane
-	placePane
+	askPane
 )
 
 type launcherModel struct {
 	screen
 	data    Launcher
 	focus   pane
-	side    list // projects, then More entries
-	rows    list // the selected project's rows
-	places  list
+	side    list      // projects, then More entries
+	rows    list      // the selected project's rows
+	ask     *Question // the question being asked in askPane
+	answers list
 	project int // the project whose rows are shown
 	choice  Choice
 	err     error
@@ -122,8 +123,8 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		done = m.sidebarKey(key)
 	case rowsPane:
 		done = m.rowsKey(key)
-	case placePane:
-		done = m.placeKey(key)
+	case askPane:
+		done = m.askKey(key)
 	}
 	m.side.first = window(m.side.selected, len(m.side.visible), m.sidebarRows(), m.side.first)
 	m.rows.first = window(m.rows.selected, len(m.rows.visible), m.rowCapacity(), m.rows.first)
@@ -195,26 +196,26 @@ func refreshKey(key tea.KeyPressMsg) bool {
 	return key.String() == "ctrl+r" || key.String() == "f5"
 }
 
-// openRow chooses row, first asking where to run it when that is open.
+// openRow chooses row, first asking its question when it has one.
 func (m *launcherModel) openRow(row int) bool {
 	p := m.data.Projects[m.project]
 	if row < 0 || row >= len(p.Rows) {
 		return false
 	}
 	m.choice = Choice{Kind: ChoseRow, Project: m.project, Row: row, More: -1}
-	if p.Rows[row].AskPlace && len(p.Places) > 1 {
-		m.places = newList(p.Places, 0)
-		m.focus = placePane
+	if ask := p.Rows[row].Ask; ask != nil && len(ask.Options) > 0 {
+		m.ask, m.answers = ask, newList(ask.Options, 0)
+		m.focus = askPane
 		return false
 	}
 	return true
 }
 
-func (m *launcherModel) placeKey(key tea.KeyPressMsg) bool {
-	used, open := m.places.key(key, len(m.places.items))
+func (m *launcherModel) askKey(key tea.KeyPressMsg) bool {
+	used, open := m.answers.key(key, len(m.answers.items))
 	if open || !used && key.String() == "right" {
-		if place := m.places.current(); place >= 0 {
-			m.choice.Place = place
+		if option := m.answers.current(); option >= 0 {
+			m.choice.Option = option
 			return true
 		}
 		return false

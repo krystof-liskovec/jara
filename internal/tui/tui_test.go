@@ -123,17 +123,17 @@ func TestLauncherOpensRowsAndAsksWhereToRun(t *testing.T) {
 	// Enter on a project moves to its rows, New conversation first; Enter
 	// on it, with two places, asks where.
 	m, quit := drive(t, m, "enter", "enter")
-	if quit || m.focus != placePane {
+	if quit || m.focus != askPane {
 		t.Fatalf("new conversation with two places: focus %v quit %v", m.focus, quit)
 	}
 	m, quit = drive(t, m, "down", "enter")
-	if !quit || m.choice.Kind != ChoseRow || m.choice.Row != 0 || m.choice.Place != 1 || m.choice.Project != 0 {
+	if !quit || m.choice.Kind != ChoseRow || m.choice.Row != 0 || m.choice.Option != 1 || m.choice.Project != 0 {
 		t.Fatalf("choice = %+v quit %v", m.choice, quit)
 	}
 	// Opening a conversation needs no question.
 	m = newLauncher(data, Options{Width: 100, Height: 24})
 	m, quit = drive(t, m, "tab", "down", "enter")
-	if !quit || m.choice.Kind != ChoseRow || m.choice.Row != 1 || m.choice.Place != 0 {
+	if !quit || m.choice.Kind != ChoseRow || m.choice.Row != 1 || m.choice.Option != 0 {
 		t.Fatalf("open conversation = %+v quit %v", m.choice, quit)
 	}
 	// Esc in the rows returns to the sidebar; there, More entries are
@@ -143,8 +143,8 @@ func TestLauncherOpensRowsAndAsksWhereToRun(t *testing.T) {
 	if m.focus != sidebarPane {
 		t.Fatalf("esc in rows left focus on %v", m.focus)
 	}
-	m, quit = drive(t, m, "down", "down", "down", "down", "enter")
-	if !quit || m.choice.Kind != ChoseMore || m.choice.More != 1 || m.choice.Side != 4 {
+	m, quit = drive(t, m, "down", "down", "down", "down", "down", "down", "enter")
+	if !quit || m.choice.Kind != ChoseMore || m.choice.More != 1 || m.choice.Side != 6 {
 		t.Fatalf("more entry = %+v quit %v", m.choice, quit)
 	}
 	m = newLauncher(data, Options{Width: 100, Height: 24})
@@ -173,7 +173,7 @@ func TestLauncherRestoresSelectionAndFitsAPhone(t *testing.T) {
 		t.Fatalf("restored focus %v row %d", m.focus, m.rows.current())
 	}
 	view := ansi.Strip(m.View().Content)
-	if strings.Contains(view, "PROJECTS") || !strings.Contains(view, "‹ projects") {
+	if strings.Contains(view, "PROJECTS") || !strings.Contains(view, "‹ back") {
 		t.Fatalf("narrow screen should show one pane:\n%s", view)
 	}
 	for _, line := range strings.Split(view, "\n") {
@@ -212,5 +212,31 @@ func TestWaitShowsStatusAndEndsWhenDoneOrCancelled(t *testing.T) {
 	model, _ = drive(t, tea.Model(m), "esc")
 	if !errors.Is(model.(waitModel).err, io.EOF) {
 		t.Fatalf("esc = %v", model.(waitModel).err)
+	}
+}
+
+func TestLauncherListsDevicesAndAsksRowQuestions(t *testing.T) {
+	m := newLauncher(previewLauncher(), Options{Width: 100, Height: 24})
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "DEVICES") || !strings.Contains(view, "laptop") || !strings.Contains(view, "⏾ 2h") {
+		t.Fatalf("sidebar should list devices, offline ones too:\n%s", view)
+	}
+	// A device's folder with a question asks it; the answer is the Option.
+	m, quit := drive(t, m, "down", "down", "down", "enter", "enter")
+	if quit || m.focus != askPane || !strings.Contains(ansi.Strip(m.View().Content), "Join the running session") {
+		t.Fatalf("device folder question: focus %v quit %v", m.focus, quit)
+	}
+	if m, _ = drive(t, m, "esc"); m.focus != rowsPane {
+		t.Fatalf("esc in a question returned to %v", m.focus)
+	}
+	m, quit = drive(t, m, "enter", "down", "enter")
+	if !quit || m.choice.Kind != ChoseRow || m.choice.Project != 3 || m.choice.Row != 0 || m.choice.Option != 1 {
+		t.Fatalf("device folder choice = %+v quit %v", m.choice, quit)
+	}
+	// An offline device explains itself instead of listing nothing.
+	m = newLauncher(previewLauncher(), Options{Width: 100, Height: 24})
+	m, _ = drive(t, m, "down", "down", "down", "down", "enter")
+	if view = ansi.Strip(m.View().Content); !strings.Contains(view, "laptop is offline.") || !strings.Contains(view, "last seen 2h ago") {
+		t.Fatalf("offline device:\n%s", view)
 	}
 }

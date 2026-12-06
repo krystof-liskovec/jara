@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // bodyRows is the height inside the frame.
@@ -83,10 +84,10 @@ func (m launcherModel) View() tea.View {
 func (m launcherModel) footer() string {
 	t, cells := m.theme, m.width-8
 	switch m.focus {
-	case placePane:
-		return keys(t, cells, "↑↓", "choose", "⏎", "start", "esc", "cancel")
+	case askPane:
+		return keys(t, cells, "↑↓", "choose", "⏎", "confirm", "esc", "cancel")
 	case rowsPane:
-		return keys(t, cells, "↑↓", "move", "⏎", "open", "esc", "projects", "type", "search", "^r", "refresh")
+		return keys(t, cells, "↑↓", "move", "⏎", "open", "esc", "back", "type", "search", "^r", "refresh")
 	}
 	return keys(t, cells, "↑↓", "move", "⏎", "open", "type", "search", "^r", "refresh", "esc", "quit")
 }
@@ -103,9 +104,11 @@ func (m launcherModel) sidebar(cells int) []string {
 	selectedLine := 0
 	section := ""
 	for i, index := range m.side.visible {
-		name := "PROJECTS"
-		if index >= len(m.data.Projects) {
-			name = "MORE"
+		name := "MORE"
+		if index < len(m.data.Projects) {
+			if name = m.data.Projects[index].Section; name == "" {
+				name = "PROJECTS"
+			}
 		}
 		if name != section {
 			if section != "" {
@@ -120,12 +123,10 @@ func (m launcherModel) sidebar(cells int) []string {
 		selected := i == m.side.selected || !focused && index == m.project
 		lines = append(lines, renderItem(t, m.side.items[index], cells, selected, focused && i == m.side.selected, false)...)
 	}
-	if len(m.data.Projects) == 0 && m.side.filter == "" {
-		lines = append(lines[:1], t.muted().Render(" No projects on this host yet"),
-			t.faint().Render(" From a computer: jara --remote NAME"), "")
-		for _, it := range m.data.More {
-			lines = append(lines, renderItem(t, it, cells, false, false, false)...)
-		}
+	if !m.hasProjects() && m.side.filter == "" {
+		lines = append([]string{lines[0], t.muted().Render(" " + fit("No projects on this host yet", cells-2)),
+			t.faint().Render(" " + fit("From a computer: jara --remote NAME", cells-2)), ""}, lines[1:]...)
+		selectedLine += 3
 	}
 	if len(m.side.visible) == 0 && m.side.filter != "" {
 		lines = append(lines, t.muted().Render(" Nothing matches"))
@@ -146,7 +147,7 @@ func (m launcherModel) main(cells int) []string {
 	p := m.data.Projects[m.project]
 	lines := []string{""}
 	if m.narrow() {
-		lines = append(lines, t.faint().Render(" ‹ projects"))
+		lines = append(lines, t.faint().Render(" ‹ back"))
 	}
 	lines = append(lines, " "+t.title().Render(fit(p.Title, cells-2)))
 	status := p.Status
@@ -158,10 +159,10 @@ func (m launcherModel) main(cells int) []string {
 		lines = append(lines, " "+t.muted().Render(fit(p.Detail, cells-2)))
 	}
 	lines = append(lines, "")
-	if m.focus == placePane {
-		lines = append(lines, " "+t.text().Render("Run the new conversation on…"), "")
-		for i, index := range m.places.visible {
-			lines = append(lines, renderItem(t, m.places.items[index], cells, i == m.places.selected, true, true)...)
+	if m.focus == askPane && m.ask != nil {
+		lines = append(append(lines, wrap(t.text(), m.ask.Prompt, cells)...), "")
+		for i, index := range m.answers.visible {
+			lines = append(lines, renderItem(t, m.answers.items[index], cells, i == m.answers.selected, true, true)...)
 			lines = append(lines, "")
 		}
 		return lines
@@ -171,6 +172,9 @@ func (m launcherModel) main(cells int) []string {
 	}
 	if len(m.rows.visible) == 0 {
 		message := " No conversations yet"
+		if p.Empty != "" {
+			return append(lines, wrap(t.muted(), p.Empty, cells)...)
+		}
 		if m.rows.filter != "" {
 			message = " Nothing matches; Esc clears the search"
 		}
@@ -186,6 +190,38 @@ func (m launcherModel) main(cells int) []string {
 	}
 	if end < len(m.rows.visible) {
 		lines = append(lines, t.faint().Render(" "+strings.Repeat("·", 3)+" more below"))
+	}
+	return lines
+}
+
+// hasProjects reports whether any sidebar entry is a project rather than a
+// device.
+func (m launcherModel) hasProjects() bool {
+	for _, p := range m.data.Projects {
+		if p.Section == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// wrap renders text in style as lines of at most cells columns, breaking
+// between words.
+func wrap(style lipgloss.Style, text string, cells int) []string {
+	var lines []string
+	current := ""
+	for _, word := range strings.Fields(text) {
+		if current != "" && width(current)+1+width(word) > cells-2 {
+			lines = append(lines, style.Render(" "+fit(current, cells-2)))
+			current = ""
+		}
+		if current != "" {
+			current += " "
+		}
+		current += word
+	}
+	if current != "" {
+		lines = append(lines, style.Render(" "+fit(current, cells-2)))
 	}
 	return lines
 }

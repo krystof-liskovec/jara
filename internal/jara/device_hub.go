@@ -154,6 +154,11 @@ func dialDevice(name string) (net.Conn, error) {
 	return conn, nil
 }
 
+// deviceAnswerTimeout bounds one request to a device. The launcher asks
+// every online device for its folders each time it loads, so a device that
+// is slow to answer must not hold it up for long.
+var deviceAnswerTimeout = 4 * time.Second
+
 // askDevice sends one request to a device and decodes its one-line answer.
 func askDevice(name string, request deviceRequest, answer any) error {
 	conn, err := dialDevice(name)
@@ -161,7 +166,7 @@ func askDevice(name string, request deviceRequest, answer any) error {
 		return err
 	}
 	defer conn.Close()
-	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	_ = conn.SetDeadline(time.Now().Add(deviceAnswerTimeout))
 	if err = json.NewEncoder(conn).Encode(request); err != nil {
 		return err
 	}

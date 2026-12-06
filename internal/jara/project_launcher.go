@@ -71,26 +71,39 @@ type projectPlace struct {
 	folder string // the device's folder of the workspace
 }
 
+// launcherHostName is this host's name as the client named it (jara setup,
+// jara remote add), or its system host name.
+func launcherHostName() string {
+	if name := loadHostName().Name; name != "" {
+		return name
+	}
+	host, _ := os.Hostname()
+	return host
+}
+
 // projectPlaces lists where a new conversation in p may run: the device
 // running it first, then this host, then other linked devices that have the
-// folder.
+// folder. Each is named by its machine, with its role beside it.
 func projectPlaces(p conversationProject, r projectRunner, devices []deviceInfo) ([]projectPlace, []tui.Item) {
-	host, _ := os.Hostname()
-	hostItem := tui.Item{Icon: "◐", Title: "This host" + hostSuffix(host), Detail: "Runs here; it moves back to a device that took it over", Tone: tui.ToneRemote}
+	host := launcherHostName()
+	if host == "" {
+		host = "This host"
+	}
+	hostItem := tui.Item{Icon: "◐", Title: host, Badge: "this host", Detail: "Starts here, on the host you are connected to", Tone: tui.ToneRemote}
 	if r.device != "" && r.online {
-		hostItem.Detail = r.device + " hands the workspace over first, after any running turn"
+		hostItem.Detail = r.device + " hands it over first, after its turn"
 	}
 	if p.Workspace.ID == "" {
 		return []projectPlace{{place: runnerHub}}, []tui.Item{hostItem}
 	}
 	var places []projectPlace
 	var items []tui.Item
-	add := func(device, folder, detail string) {
+	add := func(device, folder, badge, detail string) {
 		places = append(places, projectPlace{place: device, folder: folder})
-		items = append(items, tui.Item{Icon: "●", Title: device, Detail: detail, Tone: tui.ToneLocal})
+		items = append(items, tui.Item{Icon: "●", Title: device, Badge: badge, Detail: detail, Tone: tui.ToneLocal})
 	}
 	if r.device != "" && r.online {
-		add(r.device, "", "Runs there, where the workspace is now; you follow it from here")
+		add(r.device, "", "runs it now", "Starts there; you follow it from here")
 	}
 	places = append(places, projectPlace{place: runnerHub})
 	items = append(items, hostItem)
@@ -100,7 +113,7 @@ func projectPlaces(p conversationProject, r projectRunner, devices []deviceInfo)
 		}
 		for _, folder := range device.Folders {
 			if folder.Workspace == p.Workspace.ID {
-				add(device.Name, folder.Folder, "Runs in "+folder.Folder+" there; you follow it from here")
+				add(device.Name, folder.Folder, "device", "Takes the workspace over; starts in "+folder.Folder)
 				break
 			}
 		}
@@ -108,25 +121,29 @@ func projectPlaces(p conversationProject, r projectRunner, devices []deviceInfo)
 	return places, items
 }
 
-func hostSuffix(host string) string {
-	if host == "" {
-		return ""
+// placeNames lists items' titles as "a, b or c".
+func placeNames(items []tui.Item) string {
+	names := make([]string, len(items))
+	for i, item := range items {
+		names[i] = item.Title
 	}
-	return " (" + host + ")"
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }
 
-// projectLauncherEntry pairs a launcher project with the menu items its rows
-// open and the machines its new conversations may run on.
+// projectLauncherEntry pairs a launcher entry (a project or a device) with
+// the menu items its rows open, and for rows that ask a question, what each
+// answer opens.
 type projectLauncherEntry struct {
-	project conversationProject
 	rows    []menuItem
-	places  []projectPlace
+	answers [][]menuItem
 }
 
 func buildProjectLauncher(data projectBrowserData) (tui.Launcher, []projectLauncherEntry) {
-	host, _ := os.Hostname()
 	devices := hubDevices()
-	launcher := tui.Launcher{Host: host}
+	launcher := tui.Launcher{Host: launcherHostName()}
 	var entries []projectLauncherEntry
 	for _, p := range data.Projects {
 		p.Threads = mergeDeviceConversations(p)
@@ -135,15 +152,19 @@ func buildProjectLauncher(data projectBrowserData) (tui.Launcher, []projectLaunc
 		places, placeItems := projectPlaces(p, runner, devices)
 		rows := append(newConversationRows(p), projectConversationRows(p, runner)...)
 		project := tui.Project{Item: tui.Item{Icon: "◆", Title: projectName(p), Detail: projectDetail(p), Badge: badge, Tone: tone},
-			Status: status, StatusTone: tone, Places: placeItems}
-		for _, row := range rows {
+			Status: status, StatusTone: tone}
+		answers := make([][]menuItem, len(rows))
+		for i, row := range rows {
 			item := menuTUIItems([]menuItem{row})[0]
 			if row.Kind == "new" {
-				item.AskPlace = true
+				item.Detail = "Default provider · on " + placeNames(placeItems)
 				if len(places) > 1 {
-					item.Detail += " · asks where to run it"
-				} else if r := runner; r.device != "" && r.online {
-					item.Detail += " · runs on " + r.device
+					item.Ask = &tui.Question{Prompt: "Run the new conversation on…", Options: placeItems}
+					for _, place := range places {
+						answer := row
+						answer.Place, answer.Group = place.place, place.folder
+						answers[i] = append(answers[i], answer)
+					}
 				}
 			}
 			if row.Kind == "conversation" && row.Action != "" && row.Action == runner.thread {
@@ -152,9 +173,11 @@ func buildProjectLauncher(data projectBrowserData) (tui.Launcher, []projectLaunc
 			project.Rows = append(project.Rows, item)
 		}
 		launcher.Projects = append(launcher.Projects, project)
-		entries = append(entries, projectLauncherEntry{project: p, rows: rows, places: places})
+		entries = append(entries, projectLauncherEntry{rows: rows, answers: answers})
 	}
-	return launcher, entries
+	deviceProjects, deviceEntries := launcherDevices(data.Projects, devices)
+	launcher.Projects = append(launcher.Projects, deviceProjects...)
+	return launcher, append(entries, deviceEntries...)
 }
 
 // mergeDeviceConversations adds the conversations devices checkpointed to
@@ -199,9 +222,16 @@ func projectConversationRows(p conversationProject, runner projectRunner) []menu
 	return rows
 }
 
+// launcherAt is where the launcher's selection was, so coming back to it
+// after a conversation lands on the same project and row.
+var launcherAt struct {
+	side, row int
+	focusRows bool
+}
+
 // browseProjectLauncher runs the launcher until something is chosen.
-func browseProjectLauncher() (menuItem, error) {
-	side, row, focusRows, notice := 0, 0, false, ""
+func browseProjectLauncher(notice string) (menuItem, error) {
+	at := &launcherAt
 	for {
 		data, err := loadProjectBrowser()
 		if err != nil {
@@ -212,7 +242,7 @@ func browseProjectLauncher() (menuItem, error) {
 		for _, entry := range more {
 			launcher.More = append(launcher.More, menuTUIItems([]menuItem{entry})[0])
 		}
-		launcher.Side, launcher.Row, launcher.FocusRows, launcher.Notice = side, row, focusRows, notice
+		launcher.Side, launcher.Row, launcher.FocusRows, launcher.Notice = at.side, at.row, at.focusRows, notice
 		notice = ""
 		choice, err := tui.Launch(launcher, tui.Options{})
 		if errors.Is(err, tui.ErrQuit) {
@@ -221,7 +251,7 @@ func browseProjectLauncher() (menuItem, error) {
 		if err != nil {
 			return menuItem{}, err
 		}
-		side, row, focusRows = choice.Side, max(0, choice.Row), choice.Kind == tui.ChoseRow
+		at.side, at.row, at.focusRows = choice.Side, max(0, choice.Row), choice.Kind == tui.ChoseRow
 		var chosen menuItem
 		switch choice.Kind {
 		case tui.ChoseRefresh:
@@ -231,9 +261,8 @@ func browseProjectLauncher() (menuItem, error) {
 		case tui.ChoseRow:
 			entry := entries[choice.Project]
 			chosen = entry.rows[choice.Row]
-			if chosen.Kind == "new" && choice.Place < len(entry.places) {
-				place := entry.places[choice.Place]
-				chosen.Place, chosen.Group = place.place, place.folder
+			if answers := entry.answers[choice.Row]; choice.Option < len(answers) {
+				chosen = answers[choice.Option]
 			}
 		}
 		if errors.Is(err, io.EOF) || err == nil && chosen.Kind == "" {
@@ -248,11 +277,9 @@ func browseProjectLauncher() (menuItem, error) {
 }
 
 // launcherMoreEntries are the sidebar's entries below the projects.
+// Devices are listed in the sidebar's own section (launcherDevices).
 func launcherMoreEntries() []menuItem {
 	var more []menuItem
-	if devices := onlineDeviceNames(); len(devices) > 0 {
-		more = append(more, menuItem{Title: "Devices", Detail: strings.Join(devices, ", "), Kind: "devices"})
-	}
 	if hosts := otherNetworkHosts(); len(hosts) > 0 {
 		more = append(more, menuItem{Title: "Other hosts", Detail: fmt.Sprintf("%d hosts", len(hosts)), Kind: "hosts"})
 	}
@@ -268,8 +295,6 @@ func openLauncherMore(entry menuItem) (menuItem, error) {
 		return newBlankProjectFromBrowser()
 	case browseRepositoriesEntry.Kind:
 		return browseHostRepositories()
-	case "devices":
-		return browseDevices()
 	case "hosts":
 		return browseNetworkHosts()
 	}

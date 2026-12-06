@@ -65,15 +65,18 @@ jara connect --last                     # Back to the most recently used session
 
 The launcher lists projects with where each one runs, and the selected
 project's conversations, with **New conversation** at the top. It starts on the
-default provider (`/model` switches) and asks where to run it when a computer
-could run it too. Choosing a conversation opens it wherever it runs now; a
-reported active turn appears as `working`.
+default provider (`/model` switches) and, when a computer could run it too,
+asks on which machine, naming each one (`desktop · runs it now`, `jellyfish ·
+this host`). Choosing a conversation opens it wherever it runs now; a reported
+active turn appears as `working`.
 
-**Devices** appears while a computer that ran `jara device allow` is linked
-to this host (see [network of devices](network.md)). Choose one, then a folder
-it has opened with Jara: a running session offers to join it or to start a new
-conversation in it; otherwise the folder's session starts on that computer.
-The host relays it, so the computer needs no SSH server.
+**Devices**, below the projects, lists the computers that ran `jara device
+allow` and linked to this host (see [network of devices](network.md)), online
+or asleep with when they were last seen. A device shows the folders it has
+opened with Jara that are not already projects: a running one offers to join it
+or to start a new conversation in it; one attached to another host asks before
+the device takes it over; otherwise the folder's session starts on that
+computer. The host relays it, so the computer needs no SSH server.
 
 **Other hosts** lists the network's other Jara hosts once your computer has run
 `jara network share` (rerun it after adding or removing a remote). Choosing one
@@ -82,7 +85,7 @@ SSH agent forwarding: enable **Agent Forwarding** on the Termius host, and
 authorize the same key on every host. The target's host key is pinned from the
 shared list. While forwarding is on, agents on the host can use your key too, so
 enable it only on the Termius host you hop from. Leaving the other host's menu
-ends the connection.
+returns to this one.
 
 History comes from the installed Codex app-server's local metadata API and
 Jara's own records; it does not require an inference request.
@@ -106,8 +109,9 @@ existing shell, this returns to that shell. An empty environment still offers
 setup diagnostics. The menu does not clone files from the phone.
 
 Sessions are shared, so a phone and laptop can see and control the same
-conversation. `/detach` leaves it running; so does a dropped mobile connection.
-Reconnect and run `jara connect` (or `jara connect --last`) to continue. A
+conversation. `/detach` leaves it running and returns to the launcher; a
+dropped mobile connection leaves it running too. Reconnect and run `jara
+connect` (or `jara connect --last`) to continue. A
 container restart stops running sessions; workspace files and conversation
 history persist, and opening the conversation again continues it. Ctrl-C
 interrupts a running turn. See [conversation controls](conversation-controls.md)
