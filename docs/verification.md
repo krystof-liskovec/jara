@@ -109,6 +109,7 @@ python3 scripts/toolchains_e2e.py
 bash scripts/runner_e2e.sh
 go test -race -shuffle=on ./...
 go vet ./...
+for os in darwin windows; do GOOS=$os go vet ./...; done # the client also builds there
 ```
 
 ## Still outside this verification

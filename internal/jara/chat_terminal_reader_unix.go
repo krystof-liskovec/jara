@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
@@ -17,8 +18,8 @@ import (
 // swallow the next line typed into the terminal, such as the answer to a
 // prompt from the Jara that /remote reopens here.
 func startChatTerminalReader(input *os.File, chunks chan<- []byte, errs chan<- error) (stop func(), err error) {
-	var wake [2]int
-	if err = unix.Pipe2(wake[:], unix.O_CLOEXEC); err != nil {
+	wake, err := chatWakePipe()
+	if err != nil {
 		return nil, err
 	}
 	done, exited := make(chan struct{}), make(chan struct{})
@@ -33,6 +34,20 @@ func startChatTerminalReader(input *os.File, chunks chan<- []byte, errs chan<- e
 		_ = unix.Close(wake[0])
 		_ = unix.Close(wake[1])
 	}, nil
+}
+
+// chatWakePipe opens a close-on-exec pipe. macOS lacks pipe2, so the flag is
+// set afterwards, under ForkLock so no process started meanwhile inherits it.
+func chatWakePipe() ([2]int, error) {
+	var fds [2]int
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	if err := unix.Pipe(fds[:]); err != nil {
+		return fds, err
+	}
+	unix.CloseOnExec(fds[0])
+	unix.CloseOnExec(fds[1])
+	return fds, nil
 }
 
 func readChatTerminal(input, wake int, chunks chan<- []byte, errs chan<- error, done <-chan struct{}) {
