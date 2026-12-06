@@ -83,8 +83,9 @@ agent is busy.
 Type `/` in the composer to open command suggestions. Filter by typing, navigate
 with the arrow keys, and accept a suggestion with Tab or Enter. Acceptance fills
 the composer; it does not execute the command. Escape dismisses the dropdown.
-`/model ` and `/resume ` offer contextual choices from the most recently loaded
-`/models` and `/sessions` results. Enter submits completed input; Shift+Enter,
+`/model `, `/default `, `/fallback ` and `/resume ` offer contextual choices
+from the most recently loaded `/models` and `/sessions` results. The completion
+list and `/help` come from the same command table. Enter submits completed input; Shift+Enter,
 Alt+Enter, or Ctrl+J inserts a newline. PageUp and PageDown scroll the
 transcript, as does the mouse wheel, while the composer keeps its draft.
 Because Jara captures the mouse wheel, hold Shift while dragging over history

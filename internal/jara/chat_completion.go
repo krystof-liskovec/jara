@@ -1,6 +1,7 @@
 package jara
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -36,50 +37,19 @@ type chatCommandCompletion struct {
 	arguments   bool
 }
 
-var chatCommandCompletions = []chatCommandCompletion{
-	{name: "/new", description: "Start a new conversation"},
-	{name: "/sessions", description: "Browse saved sessions in this folder", arguments: true},
-	{name: "/resume", description: "Choose a recent saved session", arguments: true},
-	{name: "/model", description: "Select a model for this conversation", arguments: true},
-	{name: "/models", description: "List available models"},
-	{name: "/reasoning", description: "Select a reasoning effort", arguments: true},
-	{name: "/default", description: "Set the default model for new conversations", arguments: true},
-	{name: "/fallback", description: "Set the model that takes over at a usage limit", arguments: true},
-	{name: "/compose", description: "Compose a multi-line message"},
-	{name: "/send", description: "Send the composed message"},
-	{name: "/discard", description: "Discard the composed message"},
-	{name: "/goal", description: "Set or manage a persistent goal", arguments: true},
-	{name: "/plan", description: "Switch this conversation to Plan mode", arguments: true},
-	{name: "/auto", description: "Turn auto-approval mode on or off", arguments: true},
-	{name: "/vim", description: "Toggle Vim editing in the composer", arguments: true},
-	{name: "/btw", description: "Ask a side question without adding it to the conversation", arguments: true},
-	{name: "/agents", description: "List subagents, or view one by number", arguments: true},
-	{name: "/compact", description: "Compact the context now, or set idle compaction", arguments: true},
-	{name: "/clear", description: "Start a new conversation with an empty transcript"},
-	{name: "/rewind", description: "Go back to before an earlier prompt", arguments: true},
-	{name: "/diff", description: "Show or hide the changes pane, or list the changes"},
-	{name: "/export", description: "Save the conversation as Markdown", arguments: true},
-	{name: "/image", description: "Attach an image file to the next message", arguments: true},
-	{name: "/alerts", description: "Turn bell and desktop alerts on or off", arguments: true},
-	{name: "/notify", description: "Send push notifications to your phone", arguments: true},
-	{name: "/schedule", description: "Schedule a prompt in this conversation", arguments: true},
-	{name: "/crunch", description: "Run a prompt through usage-limit pauses", arguments: true},
-	{name: "/goalcrunch", description: "Run a persistent goal through usage-limit pauses", arguments: true},
-	{name: "/queue", description: "Inspect, run, clear, or edit queued prompts", arguments: true},
-	{name: "/status", description: "Show connection and turn state"},
-	{name: "/answer", description: "Answer a pending question", arguments: true},
-	{name: "/cancel", description: "Stop the current turn"},
-	{name: "/approve", description: "Approve the oldest pending request"},
-	{name: "/deny", description: "Reject the oldest pending request"},
-	{name: "/accounts", description: "List or pick the pooled agent accounts", arguments: true},
-	{name: "/login", description: "Sign Codex or Claude Code in where the agent runs", arguments: true},
-	{name: "/usage", description: "Show the usage limits of every Codex and Claude Code account", arguments: true},
-	{name: "/mcp", description: "Show or change the shared MCP servers", arguments: true},
-	{name: "/remote", description: "Move this conversation to this device or a remote host", arguments: true},
-	{name: "/detach", description: "Disconnect and leave the remote session running"},
-	{name: "/quit", description: "Stop an idle session; leave an active agent running"},
-	{name: "/stop", description: "Stop the remote session and release the workspace"},
-	{name: "/help", description: "Show available commands"},
+// chatCommandCompletions are the built-in commands, as /help lists them.
+var chatCommandCompletions = builtinChatCommandCompletions()
+
+func builtinChatCommandCompletions() []chatCommandCompletion {
+	var completions []chatCommandCompletion
+	for _, section := range chatHelpSections {
+		for _, entry := range section.entries {
+			if strings.HasPrefix(entry.command, "/") {
+				completions = append(completions, chatCommandCompletion{name: entry.command, description: entry.about, arguments: entry.args != ""})
+			}
+		}
+	}
+	return completions
 }
 
 func chatCompletionContextFromUI(u *chatUI) chatCompletionContext {
@@ -144,13 +114,14 @@ func chatCompletionCandidates(text string, cursor int, context chatCompletionCon
 		return argumentCompletions(text, context)
 	}
 	var candidates []chatEditorCandidate
-	for _, command := range append(chatCommandCompletions, context.Commands...) {
+	commands := append(slices.Clip(chatCommandCompletions), context.Commands...)
+	for _, command := range commands {
 		if !strings.HasPrefix(strings.ToLower(command.name), lower) {
 			continue
 		}
 		// An exact, unambiguous command is already complete; leaving it
 		// submission-ready avoids forcing a redundant second Enter.
-		if strings.EqualFold(command.name, text) && !hasLongerCommandPrefix(command.name) {
+		if strings.EqualFold(command.name, text) && !hasLongerCommandPrefix(command.name, commands) {
 			continue
 		}
 		replacement, appendText := command.name, ""
@@ -168,8 +139,11 @@ func chatCompletionCandidates(text string, cursor int, context chatCompletionCon
 	return candidates
 }
 
-func hasLongerCommandPrefix(name string) bool {
-	for _, command := range chatCommandCompletions {
+// hasLongerCommandPrefix reports whether another of commands, built-in or
+// custom, starts with name, such as /models for /model: the menu then stays
+// open on an exact name.
+func hasLongerCommandPrefix(name string, commands []chatCommandCompletion) bool {
+	for _, command := range commands {
 		if len(command.name) > len(name) && strings.HasPrefix(command.name, name) {
 			return true
 		}
@@ -215,8 +189,10 @@ func argumentCompletions(text string, context chatCompletionContext) []chatEdito
 
 func argumentOptions(command string, context chatCompletionContext) []chatCompletionOption {
 	switch command {
-	case "/model":
+	case "/model", "/default":
 		return context.Models
+	case "/fallback":
+		return append(slices.Clip(context.Models), chatCompletionOption{Value: "off", Description: "Wait for the reset instead"})
 	case "/resume":
 		return context.Sessions
 	case "/reasoning":

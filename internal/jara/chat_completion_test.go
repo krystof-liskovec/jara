@@ -8,34 +8,57 @@ import (
 	"krystof.liskovec/jara/internal/protocol"
 )
 
-func TestChatCompletionCatalogMatchesHelpCommands(t *testing.T) {
-	got := map[string]bool{}
+func TestChatCompletionCatalogIsTheHelpTable(t *testing.T) {
+	var help []string
+	for _, section := range chatHelpSections {
+		for _, entry := range section.entries {
+			if strings.HasPrefix(entry.command, "/") {
+				help = append(help, entry.command+"|"+entry.about)
+			}
+		}
+	}
+	var catalog []string
 	for _, choice := range chatCompletionCatalog() {
 		if choice.Description == "" {
 			t.Errorf("command %s has no description", choice.Value)
 		}
-		got[choice.Value] = true
+		catalog = append(catalog, choice.Value+"|"+choice.Description)
 	}
-	want := map[string]bool{}
-	for _, section := range chatHelpSections {
-		for _, entry := range section.entries {
-			if strings.HasPrefix(entry.command, "/") {
-				want[entry.command] = true
-			}
+	if strings.Join(help, "\n") != strings.Join(catalog, "\n") {
+		t.Fatalf("completion and help differ:\n%v\n%v", catalog, help)
+	}
+	for _, command := range chatCommandCompletions {
+		if command.name == "/model" && !command.arguments || command.name == "/models" && command.arguments {
+			t.Errorf("%s arguments %v", command.name, command.arguments)
 		}
 	}
-	if len(got) != len(want) {
-		t.Fatalf("catalog and help contain different command counts: catalog=%v help=%v", got, want)
-	}
-	for command := range want {
-		if !got[command] {
-			t.Errorf("help command %s is missing from completion", command)
+}
+
+func TestChatCompletionOffersModelsToDefaultAndFallback(t *testing.T) {
+	context := chatCompletionContext{Models: []chatCompletionOption{{Value: "gpt-6", Description: "GPT-6"}, {Value: "claude/opus", Description: "Claude Opus"}}}
+	for _, test := range []struct{ text, want string }{
+		{"/default cla", "/default claude/opus"},
+		{"/fallback gpt", "/fallback gpt-6"},
+		{"/fallback of", "/fallback off"},
+	} {
+		choices := chatCompletionCandidates(test.text, len(test.text), context)
+		if len(choices) != 1 || choices[0].replacement != test.want {
+			t.Errorf("%s: %+v", test.text, choices)
 		}
 	}
-	for command := range got {
-		if !want[command] {
-			t.Errorf("completion suggests unsupported command %s", command)
-		}
+}
+
+func TestChatCompletionKeepsAnExactCommandOpenForALongerCustomOne(t *testing.T) {
+	context := chatCompletionContext{Commands: []chatCommandCompletion{
+		{name: "/ship", description: "Ship it", arguments: true},
+		{name: "/ship-docs", description: "Ship the docs", arguments: true},
+	}}
+	choices := chatCompletionCandidates("/ship", 5, context)
+	if len(choices) != 2 || choices[0].replacement != "/ship" || choices[1].replacement != "/ship-docs" {
+		t.Fatalf("exact custom command with a longer one: %+v", choices)
+	}
+	if choices = chatCompletionCandidates("/ship-docs", 10, context); len(choices) != 0 {
+		t.Fatalf("an exact, unambiguous command needs no menu: %+v", choices)
 	}
 }
 
