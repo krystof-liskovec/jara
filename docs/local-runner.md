@@ -298,6 +298,14 @@ Sessions you open then start as its children instead of in your terminal:
 `jara daemon status` shows whether it runs, its sessions, lingering, and
 interrupted work waiting to continue; `jara daemon uninstall` removes it.
 
+The daemon runs the binary it started from, so after `./install.sh` it would
+keep the old code. The installer therefore runs `jara daemon reload`: it stops
+idle sessions (windows reconnect on their own, on the new binary) and restarts
+the daemon. While a turn runs, a window that does not reconnect by itself is
+attached, or scheduled work is pending, it leaves the daemon running and names
+what to wait for; run `jara daemon reload` once that finishes. Sessions you
+started without the daemon keep their binary until they stop.
+
 ## Attaching in place
 
 `jara ps` lists every running Jara-interface session: this device's, each

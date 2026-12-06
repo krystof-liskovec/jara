@@ -12,7 +12,7 @@ install_with_docker() {
     --env GOCACHE=/tmp/jara-go-cache \
     --env GOMODCACHE=/tmp/jara-go-mod \
     golang:1.27.3-bookworm \
-    sh -c 'mkdir -p "$HOME" && JARA_INSTALL_BIN_DIR=/out ./install.sh'
+    sh -c 'mkdir -p "$HOME" && JARA_INSTALL_BIN_DIR=/out JARA_INSTALL_NO_RELOAD=1 ./install.sh'
 }
 
 build_and_install() {
@@ -36,4 +36,10 @@ elif command -v docker >/dev/null 2>&1; then
 else
   echo 'Go 1.27.3+ is required. Install Go or Docker, then rerun ./install.sh.' >&2
   exit 1
+fi
+
+# A running daemon keeps the old binary until it restarts; reload restarts it
+# once no session is busy, and otherwise says what to wait for.
+if [ -z "${JARA_INSTALL_NO_RELOAD:-}" ]; then
+  "$install_bin_dir/jara" daemon reload || echo 'Could not restart the Jara daemon; run jara daemon reload later.' >&2
 fi

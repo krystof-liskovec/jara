@@ -19,7 +19,7 @@ func init() {
 		examples: []string{"jara attach", "jara attach 2", "jara attach w-0123456789abcdef", "jara attach ~/src/api"},
 	}
 	commandHelp["daemon"] = helpEntry{
-		usage: "jara daemon install [--no-linger] | uninstall | status | run",
+		usage: "jara daemon install [--no-linger] | uninstall | status | reload | run",
 		summary: "A per-user background service (systemd user unit, or a launchd agent on macOS) that runs this device's agent sessions. " +
 			"Sessions outlive the terminal; at suspend or shutdown running work moves to the folder's remote host, and work of " +
 			"local-only folders continues when the daemon next starts.",
@@ -27,6 +27,7 @@ func init() {
 			"install [--no-linger]\tInstall and start it. On Linux it also turns on lingering (loginctl enable-linger), so it runs from boot without a login; --no-linger ties it to your logins instead.",
 			"uninstall\tStop and remove it.",
 			"status\tWhether it runs, its sessions, and interrupted work waiting to continue.",
+			"reload\tRestart it on the installed binary once no session is busy (install.sh runs this); idle sessions stop and reopen on the new binary.",
 			"run\tRun it in the foreground (what the service runs).",
 		},
 		examples: []string{"jara daemon install", "jara daemon status"},

@@ -35,7 +35,9 @@ also need `ssh`, and Git locally for repository discovery and cloning unpublishe
 ```
 
 This installs `jara` into `~/.local/bin` without modifying your shell `PATH`, and
-embeds a fresh deployment bundle without modifying the checked-in archive.
+embeds a fresh deployment bundle without modifying the checked-in archive. If the
+[background daemon](docs/local-runner.md#background-daemon) runs, it restarts
+it on the new binary once no session is busy (`jara daemon reload`).
 
 ## Use it on this device
 

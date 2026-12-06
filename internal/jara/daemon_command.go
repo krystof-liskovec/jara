@@ -15,7 +15,7 @@ import (
 const (
 	daemonUnitName    = "jara.service"
 	daemonLaunchLabel = "jara.daemon"
-	daemonUsage       = "use jara daemon install [--no-linger] | uninstall | status | run"
+	daemonUsage       = "use jara daemon install [--no-linger] | uninstall | status | reload | run"
 )
 
 // liveCommand runs the commands about running sessions and the network of
@@ -64,6 +64,11 @@ func daemonCommand(args []string) error {
 			return errors.New(daemonUsage)
 		}
 		return daemonStatus()
+	case "reload":
+		if len(args) != 1 {
+			return errors.New(daemonUsage)
+		}
+		return reloadDaemon()
 	}
 	return errors.New(daemonUsage)
 }
