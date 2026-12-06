@@ -70,7 +70,7 @@ func offerDeploymentConnection(c *Config, alias string, service Remote, reader *
 		return fmt.Errorf("container does not match the deployment manifest")
 	}
 	const hostKeyFile = "/var/lib/jara/ssh/ssh_host_ed25519_key.pub"
-	containerKey, err := runner.run(20*time.Second, "", []string{"docker", "exec", manifest.Container, "cat", hostKeyFile}, nil, false)
+	containerKey, err := runner.run(20*time.Second, "", containerExec(manifest.Container, "", "/bin/cat", hostKeyFile), nil, false)
 	if err != nil {
 		return err
 	}

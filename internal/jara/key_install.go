@@ -366,14 +366,14 @@ chown root:root "$tmp"
 mv -f -- "$tmp" "$target"
 trap - EXIT
 `
-	if _, err := runner.run(30*time.Second, "", []string{"docker", "exec", "--user", "root", manifest.Container, "sh", "-c", installScript}, nil, false); err != nil {
+	if _, err := runner.run(30*time.Second, "", containerExec(manifest.Container, "root", "/bin/sh", "-c", installScript), nil, false); err != nil {
 		return fmt.Errorf("deployment key file changed but could not synchronize the running agent; retry the command: %w", err)
 	}
 	return verifyAgentKeys(runner, manifest, keys)
 }
 
 func verifyAgentKeys(runner hostSSHRunner, manifest nativeDeployment, keys []byte) error {
-	installed, err := runner.run(20*time.Second, "", []string{"docker", "exec", "--user", "root", manifest.Container, "cat", "/etc/ssh/authorized_keys/" + nativeSSHUser(manifest)}, nil, false)
+	installed, err := runner.run(20*time.Second, "", containerExec(manifest.Container, "root", "/bin/cat", "/etc/ssh/authorized_keys/"+nativeSSHUser(manifest)), nil, false)
 	if err != nil {
 		return fmt.Errorf("could not read authorized keys from the running agent: %w", err)
 	}

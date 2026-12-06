@@ -93,3 +93,20 @@ func TestDeviceDetailCountsSessions(t *testing.T) {
 		t.Fatalf("detail: %s", got)
 	}
 }
+
+func TestNetworkHostsRejectKnownHostsPatterns(t *testing.T) {
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGmYd/fPmJnjkU/bns2eSwvNi0nfvOg5+5P1FXYAg2XF"
+	if err := validNetworkHost(networkHost{Name: "ok", Host: "host.example", HostKeys: []string{key}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []networkHost{
+		{Name: "star", Host: "*", HostKeys: []string{key}},
+		{Name: "wild", Host: "*.example", HostKeys: []string{key}},
+		{Name: "negated", Host: "!host", HostKeys: []string{key}},
+		{Name: "injected", Host: "host.example", HostKeys: []string{key + "\n* " + key}},
+	} {
+		if validNetworkHost(h) == nil {
+			t.Fatalf("accepted %+v", h)
+		}
+	}
+}

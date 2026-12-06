@@ -1,5 +1,9 @@
 #!/bin/sh
 set -eu
+# This runs as root. The image PATH starts with the agent's writable mise
+# shims, so never resolve a command through it here.
+PATH=/opt/jara/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
 jara_ssh_user=${JARA_SSH_USER:-agent}
 case "$jara_ssh_user" in
   [a-z_]*) ;;

@@ -32,7 +32,7 @@ func streamClientBinary() error {
 
 func offerServerClientUpdate(run func(time.Duration, []string, bool) ([]byte, error), container, deployment, currentVersion string, assumeYes bool, log io.Writer) (bool, error) {
 	request := token(Request{Op: "client-version"})
-	data, err := run(20*time.Second, []string{"docker", "exec", "--user", "1001", container, "jara", "_rpc", request}, false)
+	data, err := run(20*time.Second, containerExec(container, "1001", "/opt/jara/bin/jara", "_rpc", request), false)
 	if err != nil {
 		return false, nil
 	}
@@ -46,7 +46,7 @@ func offerServerClientUpdate(run func(time.Duration, []string, bool) ([]byte, er
 			return false, err
 		}
 	}
-	binary, err := run(30*time.Second, []string{"docker", "exec", "--user", "1001", container, "cat", "/opt/jara/bin/jara-client"}, false)
+	binary, err := run(30*time.Second, containerExec(container, "1001", "/bin/cat", "/opt/jara/bin/jara-client"), false)
 	if err != nil {
 		return false, fmt.Errorf("download server's Jara client: %w", err)
 	}

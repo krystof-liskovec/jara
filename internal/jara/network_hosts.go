@@ -25,7 +25,7 @@ func networkHostsPath() string { return filepath.Join(networkDir(), "hosts.json"
 
 func validNetworkHost(h networkHost) error {
 	if !nameRE.MatchString(h.Name) || validateRemote(Remote{Host: h.Host, Port: h.Port, User: h.User}) != nil ||
-		strings.HasPrefix(h.User, "-") || strings.ContainsAny(h.Host+h.User, "\"'#,[]@") {
+		strings.HasPrefix(h.User, "-") || strings.ContainsAny(h.Host+h.User, "\"'#,[]@*?!") {
 		return fmt.Errorf("invalid host %q", h.Name)
 	}
 	if len(h.HostKeys) == 0 {

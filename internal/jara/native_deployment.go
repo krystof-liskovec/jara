@@ -128,3 +128,18 @@ func renderNativeShellArgs(args []string) string {
 	}
 	return strings.Join(quoted, " ")
 }
+
+// containerSafePath is the search path for commands run in the agent
+// container from outside. The image PATH lists the agent's writable mise shims
+// first, so an inherited PATH would let the agent substitute any command.
+const containerSafePath = "/opt/jara/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+// containerExec builds `docker exec` arguments that run argv as user (root
+// when empty) in container with containerSafePath.
+func containerExec(container, user string, argv ...string) []string {
+	args := []string{"docker", "exec", "--env", "PATH=" + containerSafePath}
+	if user != "" {
+		args = append(args, "--user", user)
+	}
+	return append(append(args, container), argv...)
+}

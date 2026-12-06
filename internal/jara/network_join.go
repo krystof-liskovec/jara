@@ -328,8 +328,9 @@ func installNetwork(c Config, registry []networkHost, keyPath, device string) er
 	}
 	var added []string
 	for _, host := range registry {
-		if !nameRE.MatchString(host.Name) || validateRemote(Remote{Host: host.Host, Port: host.Port, User: host.User}) != nil {
-			fmt.Printf("Skipping an invalid host %q.\n", host.Name)
+		// Its keys go into known_hosts: refuse patterns and malformed keys.
+		if validNetworkHost(host) != nil {
+			fmt.Printf("Skipping an invalid host %q.\n", chatText(host.Name))
 			continue
 		}
 		remote := Remote{Host: host.Host, Port: host.Port, User: host.User, Identity: keyPath, KnownHosts: known, Standby: host.Standby}
