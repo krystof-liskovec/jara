@@ -55,6 +55,7 @@ func TestLocalFolderWithoutCodexExplainsWhatJaraNeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
+	resetChatPlaceAfter(t)
 	err := Run([]string{"--agent", "claude", "--source", project})
 	if err == nil || !strings.Contains(err.Error(), "needs the Codex CLI") || !strings.Contains(err.Error(), "--remote") {
 		t.Fatalf("open without Codex = %v", err)

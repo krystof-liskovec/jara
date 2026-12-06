@@ -159,6 +159,7 @@ func TestOpenLinksExistingCheckoutAndRemembersAssociation(t *testing.T) {
 		t.Skip("shell SSH fixture")
 	}
 	root := reuseFixtureRepo(t)
+	resetChatPlaceAfter(t)
 	dir := t.TempDir()
 	t.Setenv("JARA_CONFIG", filepath.Join(dir, "config.json"))
 	t.Setenv("TERM", "dumb")
@@ -258,4 +259,11 @@ func TestSeparateCheckoutNeverReusesTheLocalPathWorkspaceID(t *testing.T) {
 	if len(seen) != 2 {
 		t.Fatalf("expected two separate workspace identities, got %v", seen)
 	}
+}
+
+// resetChatPlaceAfter forgets where Run placed this process's chat windows,
+// so later tests' windows do not show this test's remote.
+func resetChatPlaceAfter(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() { chatPlace = chatPlacement{} })
 }
