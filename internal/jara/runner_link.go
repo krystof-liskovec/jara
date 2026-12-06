@@ -93,21 +93,33 @@ func runRunnerWatch(q Request) error {
 	fmt.Fprintf(file, "%d\n", os.Getpid())
 	file.Close()
 	defer os.Remove(pidPath)
+	// Nothing else continues a device's work: an error (a busy lease lock,
+	// a checkpoint not yet installable) is retried, never the end of watching.
+	var reported string // the last error, logged once while it repeats
 	for {
-		time.Sleep(time.Second)
+		time.Sleep(runnerWatchPoll)
 		lease, _, err := loadRunnerLease(paths, q.ID)
-		if err != nil || lease.Owner == "" {
-			return err
+		if err == nil && lease.Owner == "" {
+			return nil
 		}
 		// An idle device that went offline keeps the workspace; keep watching
 		// in case it reports work, or until another machine takes over.
-		if !lease.online() && (lease.Busy || lease.Pending) {
-			if err = continueOnHub(q.ID, "went offline", func(current runnerLease) bool { return !current.online() }); err != nil {
-				return err
-			}
+		if err == nil && !lease.online() && (lease.Busy || lease.Pending) {
+			err = continueOnHub(q.ID, "went offline", func(current runnerLease) bool { return !current.online() })
 		}
+		message := ""
+		if err != nil {
+			message = err.Error()
+		}
+		if message != "" && message != reported {
+			fmt.Fprintln(os.Stderr, "jara: runner watch:", message)
+		}
+		reported = message
 	}
 }
+
+// runnerWatchPoll is how often runRunnerWatch checks the lease.
+var runnerWatchPoll = time.Second
 
 func startRunnerWatch(id string, paths runnerPaths) {
 	pidPath := paths.lease + ".watch"

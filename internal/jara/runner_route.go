@@ -96,7 +96,7 @@ func continueOnHub(id, reason string, applies func(runnerLease) bool) error {
 	}
 	var device, conversation string
 	var busy bool
-	_, err = updateRunnerLease(paths, id, func(lease *runnerLease) error {
+	moved, err := updateRunnerLease(paths, id, func(lease *runnerLease) error {
 		if lease.Owner == "" || !applies(*lease) || !(lease.Busy || lease.Pending) {
 			return errRunnerUnchanged
 		}
@@ -122,19 +122,28 @@ func continueOnHub(id, reason string, applies func(runnerLease) bool) error {
 			"The working tree holds the changes up to its last checkpoint. Check where the work stands, then continue the unfinished task.]", device, reason)
 	}
 	// The lease already moved here, so nothing else would start the work:
-	// retry a session that fails to start.
+	// retry a session that fails to start (a device's push may hold the
+	// workspace for a moment) until it runs or a device takes the
+	// conversation back.
 	for attempt := 1; ; attempt++ {
-		conn, _, startErr := ensureChatDaemon(q)
+		conn, _, startErr := startHubSession(q)
 		if startErr == nil {
 			return conn.Close()
 		}
 		fmt.Fprintf(os.Stderr, "Continuing on the remote host failed (attempt %d): %v\n", attempt, startErr)
-		if attempt == 3 {
-			return fmt.Errorf("continue on the remote host: %w", startErr)
+		time.Sleep(min(time.Duration(attempt)*hubStartRetry, 15*hubStartRetry))
+		if current, _, loadErr := loadRunnerLease(paths, id); loadErr == nil && (current.Owner != "" || current.Epoch != moved.Epoch) {
+			return nil
 		}
-		time.Sleep(time.Duration(attempt) * 2 * time.Second)
 	}
 }
+
+// startHubSession starts or reaches the host's session; hubStartRetry
+// spaces the attempts of continueOnHub.
+var (
+	startHubSession = ensureChatDaemon
+	hubStartRetry   = 2 * time.Second
+)
 
 // hubRunnerDaemon prepares the host's session of a workspace that devices
 // also run: it keeps a transcript of every conversation so devices can
