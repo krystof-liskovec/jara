@@ -158,12 +158,14 @@ func TestPushNotifications(t *testing.T) {
 	}
 	notifier := &chatPushNotifier{turnStarted: map[string]time.Time{}, post: postChatPush}
 	event := func(method, params string) {
-		notifier.observe(appMessage{Method: method, Params: json.RawMessage(params)}, "demo")
+		notifier.observe(appMessage{Method: method, Params: json.RawMessage(params)}, "demo", "main")
 	}
 	event("turn/started", `{"turn":{"id":"quick"}}`)
 	event("turn/completed", `{"turn":{"id":"quick","status":"completed"}}`)
 	notifier.turnStarted["long"] = time.Now().Add(-time.Minute)
-	event("turn/completed", `{"turn":{"id":"long","status":"completed"}}`)
+	notifier.turnStarted["child"] = time.Now().Add(-time.Minute)
+	event("turn/completed", `{"threadId":"subagent","turn":{"id":"child","status":"completed"}}`) // not announced
+	event("turn/completed", `{"threadId":"main","turn":{"id":"long","status":"completed"}}`)
 	event("item/commandExecution/requestApproval", `{}`)
 	deadline := time.Now().Add(5 * time.Second)
 	for {

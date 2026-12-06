@@ -88,6 +88,21 @@ func TestSubagentTurnEventsStayOutOfTheConversation(t *testing.T) {
 	}
 }
 
+func TestUnknownSubagentTurnStaysOutOfTheConversation(t *testing.T) {
+	u, _ := newAgentTestUI(t)
+	agentEvent(t, u, "turn/started", map[string]any{"threadId": u.thread, "turn": map[string]any{"id": "main-turn"}})
+	// The child's events arrive before the parent item that names it.
+	agentEvent(t, u, "turn/started", map[string]any{"threadId": "child-9", "turn": map[string]any{"id": "ct"}})
+	agentEvent(t, u, "item/agentMessage/delta", map[string]any{"threadId": "child-9", "delta": "child text"})
+	agentEvent(t, u, "turn/completed", map[string]any{"threadId": "child-9", "turn": map[string]any{"id": "ct", "status": "completed"}})
+	if u.turn != "main-turn" || !u.busy || strings.Contains(u.out.(*bytes.Buffer).String(), "child text") {
+		t.Fatalf("unknown child leaked into the conversation: turn=%q busy=%v", u.turn, u.busy)
+	}
+	if agent := u.agentByID["child-9"]; agent == nil || agent.status != "completed" {
+		t.Fatalf("child was not registered: %+v", agent)
+	}
+}
+
 func TestViewedSubagentIsReadAndRendered(t *testing.T) {
 	u, wire := newAgentTestUI(t)
 	agent := spawnTestAgent(t, u, "child-1", "agent child-1")

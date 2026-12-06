@@ -186,6 +186,10 @@ func (u *chatUI) routeChatAgentEvent(m appMessage) bool {
 		return true
 	}
 	agent := u.agentByID[p.ThreadID]
+	if agent == nil && u.thread != "" && chatAgentThreadEvent(m.Method) {
+		// A child's events can arrive before the parent item that names it.
+		agent = u.chatAgentFor(p.ThreadID)
+	}
 	if agent == nil || p.ThreadID == u.thread {
 		return false
 	}
@@ -203,6 +207,12 @@ func (u *chatUI) routeChatAgentEvent(m appMessage) bool {
 	}
 	agent.stale = true
 	return true
+}
+
+// chatAgentThreadEvent reports whether a notification belongs to a turn, so
+// one naming a thread other than the conversation's comes from a subagent.
+func chatAgentThreadEvent(method string) bool {
+	return strings.HasPrefix(method, "turn/") || strings.HasPrefix(method, "item/")
 }
 
 func (u *chatUI) viewedAgent() *chatAgent {

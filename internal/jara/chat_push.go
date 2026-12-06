@@ -51,19 +51,25 @@ func validChatPushURL(raw string) error {
 	return nil
 }
 
-// observe turns app-server traffic into notifications: a turn that ran for a
-// while finished, or the agent waits for an approval or an answer.
-func (n *chatPushNotifier) observe(message appMessage, workspace string) {
+// observe turns app-server traffic into notifications: a turn of the
+// conversation that ran for a while finished, or the agent waits for an
+// approval or an answer. Subagent turns run in threads of their own and are
+// not announced.
+func (n *chatPushNotifier) observe(message appMessage, workspace, conversation string) {
 	if message.Method == "" {
 		return
 	}
 	var params struct {
-		Turn struct {
+		ThreadID string `json:"threadId"`
+		Turn     struct {
 			ID     string `json:"id"`
 			Status string `json:"status"`
 		} `json:"turn"`
 	}
 	_ = json.Unmarshal(message.Params, &params)
+	if strings.HasPrefix(message.Method, "turn/") && params.ThreadID != "" && conversation != "" && params.ThreadID != conversation {
+		return
+	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	switch message.Method {
