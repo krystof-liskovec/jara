@@ -5,9 +5,11 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"golang.org/x/term"
@@ -33,6 +35,11 @@ func authCommand(c Config, args []string) error {
 	}
 	if f.NArg() != 0 {
 		return fmt.Errorf("unexpected auth argument")
+	}
+	given := map[string]bool{}
+	f.Visit(func(option *flag.Flag) { given[option.Name] = true })
+	if err := checkAuthOptions(provider, *all, given); err != nil {
+		return err
 	}
 	if *all && provider == "codex" {
 		return codexAuthEverywhere(c, *apiKey, *stdin, *add)
@@ -77,6 +84,51 @@ func authCommand(c Config, args []string) error {
 	}
 	return interactive(sshCommand(r, false, shellArgs("jara", "_auth", provider, destination)))
 }
+
+// authOptions lists what each jara auth provider uses, on one remote and
+// with --all; an option given where it does nothing is an error rather than
+// silently dropped (a piped key must not turn into a device sign-in).
+var authOptions = map[bool]map[string][]string{
+	false: {
+		"codex":              {"all", "remote"},
+		protocol.AgentClaude: {"all", "remote", "token-stdin"},
+		"git":                {"all", "remote", "username", "token-stdin"},
+		"gitlab":             {"all", "remote", "host", "token-stdin"},
+		"gitea":              {"all", "remote", "url", "token-stdin"},
+	},
+	true: {
+		"codex":              {"all", "api-key", "token-stdin", "add"},
+		protocol.AgentClaude: {"all", "token-stdin"},
+	},
+}
+
+func checkAuthOptions(provider string, all bool, given map[string]bool) error {
+	options, known := authOptions[all][provider]
+	if !known { // reported with the provider
+		return nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(given)) {
+		switch {
+		case slices.Contains(options, name):
+		case all && name == "remote":
+			return fmt.Errorf("--all signs in on every remote; drop --remote")
+		case provider == "codex" && !all && slices.Contains(authOptions[true]["codex"], name):
+			return fmt.Errorf("--%s works only with jara auth codex --all; on one remote, jara auth codex signs in with a device code", name)
+		default:
+			return fmt.Errorf("jara auth %s does not take --%s", provider, name)
+		}
+	}
+	if provider == "codex" && all {
+		if given["token-stdin"] && !given["api-key"] {
+			return fmt.Errorf("--token-stdin works only with --api-key")
+		}
+		if given["add"] && given["api-key"] {
+			return fmt.Errorf("--add works only with device sign-in, not --api-key")
+		}
+	}
+	return nil
+}
+
 func validateProvider(provider, destination string) error {
 	switch provider {
 	case protocol.AgentClaude:

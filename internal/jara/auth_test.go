@@ -53,6 +53,31 @@ func TestTokenUsesStdinAndRepeatedSetupIsIdempotent(t *testing.T) {
 	}
 }
 
+// Options that do nothing for a provider are refused before anything runs:
+// a piped key must not be dropped for an interactive device sign-in.
+func TestAuthRejectsOptionsItWouldIgnore(t *testing.T) {
+	t.Setenv("PATH", t.TempDir()) // no ssh: nothing may start
+	c := Config{Default: "x", Remotes: map[string]Remote{"x": {Host: "x.example"}}}
+	for args, want := range map[string]string{
+		"codex --api-key --token-stdin --remote x": "--api-key works only with jara auth codex --all",
+		"codex --add":                       "--add works only with jara auth codex --all",
+		"codex --username me":               "does not take --username",
+		"codex --all --remote x":            "drop --remote",
+		"codex --all --token-stdin":         "--token-stdin works only with --api-key",
+		"codex --all --api-key --add":       "--add works only with device sign-in",
+		"claude --host gitlab.example":      "does not take --host",
+		"claude --all --username me":        "does not take --username",
+		"git --host gitlab.example":         "does not take --host",
+		"gitlab --url https://git.example":  "does not take --url",
+		"gitea --username me --token-stdin": "does not take --username",
+	} {
+		err := authCommand(c, strings.Fields(args))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("jara auth %s: %v, want %q", args, err, want)
+		}
+	}
+}
+
 func TestProviderRejectsCredentialURLsAndMalformedHosts(t *testing.T) {
 	for _, url := range []string{"http://gitea.example.org", "https://user:secret@gitea.example.org", "https://gitea.example.org?token=secret"} {
 		if validateProvider("gitea", url) == nil {

@@ -313,14 +313,14 @@ var commandHelp = map[string]helpEntry{
 	"config codex-args set":   {usage: "jara config codex-args set [--remote NAME] -- CODEX_ARGS...", summary: "Replace saved host defaults; arguments after -- are passed literally.", options: []string{"--remote NAME   Select a configured host."}, examples: []string{"jara config codex-args set --remote jellyfish -- --model gpt-6.1-sol -c 'model_reasoning_effort=\"high\"'"}},
 	"config codex-args clear": {usage: "jara config codex-args clear [--remote NAME]", summary: "Remove saved host defaults and restore deployment defaults.", options: []string{"--remote NAME   Select a configured host."}, examples: []string{"jara config codex-args clear --remote jellyfish"}},
 	"auth": {
-		usage:   "jara auth codex|git|gitlab|gitea [OPTIONS]",
+		usage:   "jara auth codex|claude|git|gitlab|gitea [OPTIONS]",
 		summary: "Configure remote Codex sign-in or Git credentials.",
 		examples: []string{
 			"jara auth codex --remote jellyfish",
 			"jara auth git --remote jellyfish",
 		},
 	},
-	"auth codex": {usage: "jara auth codex [--remote NAME | --all [--api-key [--token-stdin]]]", summary: "Sign in to Codex on a remote host using device authorization; --all signs in on this device and every remote, one device code each, or saves one OpenAI API key everywhere with --api-key.", options: []string{"--remote NAME   Select a configured host.", "--all           This device and every remote; hosts already signed in are skipped.", "--add           With --all: add a further account on every host, keeping the others.", "--api-key       With --all: save an OpenAI API key instead.", "--token-stdin   With --api-key: read the key from standard input."}, examples: []string{"jara auth codex --remote jellyfish", "jara auth codex --all", "jara auth codex --all --add", "printf '%s' \"$OPENAI_API_KEY\" | jara auth codex --all --api-key --token-stdin"}},
+	"auth codex": {usage: "jara auth codex [--remote NAME | --all [--api-key [--token-stdin]]]", summary: "Sign in to Codex on a remote host using device authorization; --all signs in on this device and every remote, one device code each, or saves one OpenAI API key everywhere with --api-key.", options: []string{"--remote NAME   Select a configured host (not with --all).", "--all           This device and every remote; hosts already signed in are skipped.", "--add           With --all: add a further account on every host, keeping the others.", "--api-key       With --all: save an OpenAI API key instead.", "--token-stdin   With --api-key: read the key from standard input."}, examples: []string{"jara auth codex --remote jellyfish", "jara auth codex --all", "jara auth codex --all --add", "printf '%s' \"$OPENAI_API_KEY\" | jara auth codex --all --api-key --token-stdin"}},
 	"auth git": {
 		usage:   "jara auth git [OPTIONS]",
 		summary: "Configure Git credentials for a repository host.",
