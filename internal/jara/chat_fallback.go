@@ -63,21 +63,29 @@ func (u *chatUI) setChatFallbackModel(model string) error {
 }
 
 // retryOnFallback resends the prompt of a turn that ended at a usage limit
-// on the fallback model. It retries once per prompt and never onto the model
+// on the fallback model. Only a turn this window started is retried, so other
+// attached windows and turns the session started (queued, scheduled, crunch)
+// never resend anything. It retries once per prompt and never onto the model
 // that just failed.
 func (u *chatUI) retryOnFallback(params json.RawMessage) (bool, error) {
 	var event struct {
 		Turn struct {
+			ID    string `json:"id"`
 			Error *struct {
 				Message        string          `json:"message"`
 				CodexErrorInfo json.RawMessage `json:"codexErrorInfo"`
 			} `json:"error"`
 		} `json:"turn"`
 	}
-	if json.Unmarshal(params, &event) != nil || event.Turn.Error == nil || u.defaults == nil {
+	if json.Unmarshal(params, &event) != nil {
 		return false, nil
 	}
-	fallback, prompt := u.defaults.Fallback, u.lastPrompt
+	prompt, own := u.ownTurns[event.Turn.ID]
+	delete(u.ownTurns, event.Turn.ID)
+	if !own || event.Turn.Error == nil || u.defaults == nil {
+		return false, nil
+	}
+	fallback := u.defaults.Fallback
 	if u.nextModel != "" || u.nextReasoning != "" {
 		return false, nil // a newer user selection takes precedence over an automatic retry
 	}

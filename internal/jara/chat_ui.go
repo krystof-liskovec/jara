@@ -367,6 +367,12 @@ func (u *chatUI) response(m appMessage) error {
 			if request.thread != u.thread {
 				return nil
 			}
+			if r.Turn.ID != "" && request.prompt != "" {
+				if u.ownTurns == nil {
+					u.ownTurns = map[string]string{}
+				}
+				u.ownTurns[r.Turn.ID] = request.prompt
+			}
 			if request.model != "" {
 				u.setEffectiveModel(request.model)
 				if request.effort == "" {

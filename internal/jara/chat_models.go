@@ -32,6 +32,7 @@ type chatTurnRequest struct {
 	modelGeneration  uint64
 	effortGeneration uint64
 	thread           string
+	prompt           string // the text sent, for a fallback retry
 }
 
 func newChatModelBrowser() *chatModelBrowser {
@@ -333,7 +334,7 @@ func (u *chatUI) chooseChatModel(value string) error {
 	return nil
 }
 
-func (u *chatUI) requestTurnWithQueuedPrompt(params map[string]any, queuedPrompt string, images []string) error {
+func (u *chatUI) requestTurnWithQueuedPrompt(params map[string]any, prompt, queuedPrompt string, images []string) error {
 	params["approvalsReviewer"] = u.approvalsReviewer()
 	id, err := u.c.request("turn/start", params)
 	if err != nil {
@@ -346,7 +347,7 @@ func (u *chatUI) requestTurnWithQueuedPrompt(params map[string]any, queuedPrompt
 	if u.pendingTurnModels == nil {
 		u.pendingTurnModels = map[string]chatTurnRequest{}
 	}
-	request := chatTurnRequest{thread: u.thread}
+	request := chatTurnRequest{thread: u.thread, prompt: prompt}
 	if model, _ := params["model"].(string); model != "" {
 		request.model = model
 		request.modelGeneration = u.modelSelectionGeneration

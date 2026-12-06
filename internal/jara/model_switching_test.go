@@ -60,18 +60,32 @@ func TestTurnRetriesOnTheFallbackModelOnce(t *testing.T) {
 	t.Setenv("TMUX", "")
 	var output, sent bytes.Buffer
 	u := &chatUI{out: &output, c: &appConnection{encoder: json.NewEncoder(&sent)}, thread: "t1", threadReady: true,
+		pending: map[string]chatPending{}, pendingTurnModels: map[string]chatTurnRequest{},
 		effectiveModel: "gpt-x", defaults: &protocol.DefaultModels{Fallback: "claude/opus"}}
 	if err := u.sendPrompt("fix the bug"); err != nil {
 		t.Fatal(err)
 	}
+	if err := u.response(appMessage{ID: json.RawMessage(`1`), Result: json.RawMessage(`{"turn":{"id":"own-1"}}`)}); err != nil {
+		t.Fatal(err)
+	}
 	u.busy = false
-	limit := json.RawMessage(`{"turn":{"status":"failed","error":{"message":"You've hit your usage limit","codexErrorInfo":"usageLimitExceeded"}}}`)
-	retried, err := u.retryOnFallback(limit)
+	limit := func(turn string) json.RawMessage {
+		return json.RawMessage(`{"turn":{"id":"` + turn + `","status":"failed","error":{"message":"You've hit your usage limit","codexErrorInfo":"usageLimitExceeded"}}}`)
+	}
+	// A turn another window or the session started is not this window's to retry.
+	if retried, _ := u.retryOnFallback(limit("other")); retried || strings.Count(sent.String(), "fix the bug") != 1 {
+		t.Fatalf("retried a turn this window did not start: %s", sent.String())
+	}
+	retried, err := u.retryOnFallback(limit("own-1"))
 	if err != nil || !retried || !strings.Contains(sent.String(), `"model":"claude/opus"`) || strings.Count(sent.String(), "fix the bug") != 2 {
 		t.Fatalf("retry: %v %v %s", retried, err, sent.String())
 	}
+	if err := u.response(appMessage{ID: json.RawMessage(`2`), Result: json.RawMessage(`{"turn":{"id":"own-2"}}`)}); err != nil {
+		t.Fatal(err)
+	}
 	u.busy = false
-	if again, _ := u.retryOnFallback(limit); again {
+	u.effectiveModel = "gpt-x"
+	if again, _ := u.retryOnFallback(limit("own-2")); again {
 		t.Fatal("a prompt is retried on the fallback only once")
 	}
 }

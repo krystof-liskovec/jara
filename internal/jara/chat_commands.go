@@ -433,5 +433,5 @@ func (u *chatUI) sendPromptWithQueue(message, queuedPrompt string, images []stri
 			params["effort"] = u.nextReasoning
 		}
 	}
-	return u.requestTurnWithQueuedPrompt(params, queuedPrompt, images)
+	return u.requestTurnWithQueuedPrompt(params, message, queuedPrompt, images)
 }

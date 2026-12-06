@@ -70,9 +70,10 @@ type chatConversationState struct {
 	nextModel                string
 	nextModelLabel           string
 	nextReasoning            string
-	pendingReasoningStep     int    // steps requested while the model catalog loads
-	lastPrompt               string // most recent prompt, for a fallback retry
-	fallbackRetried          bool   // lastPrompt was already retried on the fallback
+	pendingReasoningStep     int               // steps requested while the model catalog loads
+	lastPrompt               string            // most recent prompt this window sent
+	ownTurns                 map[string]string // turns this window started, by ID, with their prompt
+	fallbackRetried          bool              // lastPrompt was already retried on the fallback
 	promptLog                []chatPromptEntry
 	contextUsage             chatContextUsage
 	reasoningSummaryStreamed map[string]bool
