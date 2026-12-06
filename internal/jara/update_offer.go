@@ -74,7 +74,7 @@ func planUpdates(c Config, check updateCheck, here machineVersions, now time.Tim
 			if agent.id == protocol.AgentClaude {
 				version, auth = remote.Claude, remote.ClaudeAuth
 			}
-			if _, managed := c.HostDeployments[name]; !managed || remote.Error != "" || !auth || version == "" || !versionNewer(target, version) {
+			if _, managed := c.HostDeployments[name]; !managed && c.Remotes[name].Command == "" || remote.Error != "" || !auth || version == "" || !versionNewer(target, version) {
 				continue
 			}
 			if key := agent.id + "/" + name + "/" + target; awake(key) {
@@ -258,13 +258,11 @@ func runUpdates(c Config, choices updateChoices, out io.Writer) []string {
 	}
 	var names []string
 	for _, name := range sortedKeys(choices.remotes) {
-		if r := c.Remotes[name]; r.Command != "" && choices.remotes[name]["jara"] {
-			fmt.Fprintf(out, "Updating Jara on %s…\n", name)
-			if _, err := installDirectHost(r, out); err != nil {
-				fmt.Fprintf(out, "%s was not updated: %v\n", name, err)
-			} else {
-				updated = append(updated, name)
+		if r := c.Remotes[name]; r.Command != "" {
+			if err := updateDirectHost(r, name, choices.remotes[name], out); err != nil {
+				fmt.Fprintf(out, "%s was not fully updated: %v\n", name, err)
 			}
+			updated = append(updated, name) // its versions are read again either way
 		}
 		if _, ok := c.HostDeployments[name]; ok {
 			names = append(names, name)

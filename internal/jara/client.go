@@ -123,6 +123,8 @@ func run(args []string) error {
 				return fmt.Errorf("invalid internal invocation")
 			}
 			return runDelegatedTask(args[1], args[2])
+		case "_update-agents":
+			return updateAgentsCommand(args[1:])
 		case "_session-janitor":
 			return sessionJanitorCommand(args[1:])
 		case "_session-attached", "_session-count":

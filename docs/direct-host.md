@@ -48,11 +48,17 @@ After installing, setup continues as for other hosts: sign in to Codex
 
 ## Update
 
-Run `jara remote install lab` again. It reuses the saved connection, replaces
-the binary and launcher, and picks up a changed PATH, for example after you
-installed a tool in a new place. When a client is newer than the host, its
-update offer does the same. Codex and Claude Code are yours to update on the
-host.
+Jara's update offer (when a conversation opens, or `jara update`) covers a
+direct install like a Docker host. When the host runs an older Jara than this
+client, it installs this client's Jara there again. When the host's Codex or
+Claude Code (signed in there) is behind the newest release, it runs that CLI's
+own updater on the host, `codex update` or `claude update`, which updates it the
+way it was installed. An updater that needs root, such as an npm package in a
+system-wide prefix, fails and says so; update that one yourself.
+
+To update only Jara, run `jara remote install lab` again. It reuses the saved
+connection, replaces the binary and launcher, and picks up a changed PATH, for
+example after you installed a tool in a new place.
 
 An existing install made by hand works too: give its path with
 `jara remote add lab --host lab.example --command /path/to/jara`.
