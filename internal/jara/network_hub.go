@@ -123,6 +123,13 @@ func networkRPC(q Request, body io.Reader) error {
 			if !deviceNameOK.MatchString(name) || !peerKeyRE.MatchString(key) {
 				return fmt.Errorf("invalid device %q", name)
 			}
+			// Never replace another device's login that has the same name.
+			existing, err := os.ReadFile(filepath.Join(networkDir(), "devices", name+".pub"))
+			if err == nil && strings.TrimSpace(string(existing)) != key {
+				return fmt.Errorf("a different device named %s can already log in here; revoke it first (jara network revoke %s)", name, name)
+			}
+		}
+		for name, key := range devices {
 			if err := os.WriteFile(filepath.Join(networkDir(), "devices", name+".pub"), []byte(key+"\n"), 0600); err != nil {
 				return err
 			}

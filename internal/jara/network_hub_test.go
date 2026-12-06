@@ -125,3 +125,26 @@ func TestExpiredJoinCodesAreRefused(t *testing.T) {
 		t.Fatal("accepted an invitation that lasts hours")
 	}
 }
+
+// Authorizing a joined device never replaces the login of another device
+// with the same name; the same device again is fine.
+func TestAuthorizeKeepsAnotherDeviceWithTheSameName(t *testing.T) {
+	networkTestHome(t)
+	authorize := func(name, key string) error {
+		body, _ := json.Marshal(map[string]string{name: key})
+		_, err := captureStdout(t, func() error { return networkRPC(Request{Op: "network-authorize"}, bytes.NewReader(body)) })
+		return err
+	}
+	if err := authorize("laptop", testHostKeyA); err != nil {
+		t.Fatal(err)
+	}
+	if err := authorize("laptop", testHostKeyA); err != nil {
+		t.Fatalf("authorizing the same device again: %v", err)
+	}
+	if err := authorize("laptop", testHostKeyB); err == nil || !strings.Contains(err.Error(), "revoke") {
+		t.Fatalf("another device's login replaced: %v", err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(networkDir(), "devices", "laptop.pub")); strings.TrimSpace(string(data)) != testHostKeyA {
+		t.Fatalf("laptop's key = %q", data)
+	}
+}
