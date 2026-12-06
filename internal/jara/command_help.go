@@ -105,7 +105,7 @@ var commandHelp = map[string]helpEntry{
 	},
 	"sessions": {
 		usage:   "jara sessions [--remote NAME] [--codex-arg VALUE]...",
-		summary: "Browse the remote's projects and conversations in the launcher.",
+		summary: "Browse the remote's projects and conversations in the launcher; in a folder not attached to a remote, pick one of its conversations here.",
 		options: []string{
 			"--remote NAME       Select a configured host.",
 			"--codex-arg VALUE   Use when a new Codex process is started; repeatable.",
@@ -227,7 +227,7 @@ var commandHelp = map[string]helpEntry{
 		examples: []string{"jara ui"},
 	},
 	"remote": {
-		usage:   "jara remote add|list|use|order|remove ...",
+		usage:   "jara remote add|list|use|order|standby|remove ...",
 		summary: "Manage named SSH connections.",
 		examples: []string{
 			"jara remote add jellyfish --host jellyfish --port 822 --user agent",
