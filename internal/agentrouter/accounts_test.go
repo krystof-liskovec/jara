@@ -116,3 +116,26 @@ func TestClaudeAccountsPoolTokensAndItsOwnLogin(t *testing.T) {
 		t.Fatalf("token %q", data)
 	}
 }
+
+// Turns read the pool only when a sign-in changed since the last one.
+func TestRouterRemembersAccountsOnlyAfterASignInChanged(t *testing.T) {
+	isolateAccounts(t)
+	r := &agentRouter{}
+	signInCodex(t, "a1", "a@example.com")
+	r.rememberChangedAccounts()
+	if len(loadAccountPool()[protocol.AgentCodex]) != 1 {
+		t.Fatal("the first turn did not remember the account")
+	}
+	if err := os.Remove(accountsPath()); err != nil {
+		t.Fatal(err)
+	}
+	r.rememberChangedAccounts()
+	if _, err := os.Stat(accountsPath()); err == nil {
+		t.Fatal("the pool was read again with no sign-in changed")
+	}
+	signInCodex(t, "b2-longer", "b@example.com")
+	r.rememberChangedAccounts()
+	if len(loadAccountPool()[protocol.AgentCodex]) != 1 {
+		t.Fatal("a new sign-in was not remembered")
+	}
+}

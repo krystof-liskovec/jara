@@ -330,8 +330,6 @@ func (r *agentRouter) postProcessCodexResult(call codexCall, result, failure jso
 	switch call.method {
 	case "model/list":
 		return protocol.MergeClaudeModels(result)
-	case "thread/list":
-		return r.mergeThreadList(result)
 	case "thread/start", "thread/resume":
 		var response struct {
 			Thread struct {
@@ -348,38 +346,6 @@ func (r *agentRouter) postProcessCodexResult(call codexCall, result, failure jso
 		}
 	}
 	return result
-}
-
-func (r *agentRouter) mergeThreadList(result json.RawMessage) json.RawMessage {
-	var page map[string]json.RawMessage
-	if json.Unmarshal(result, &page) != nil {
-		return result
-	}
-	var data []map[string]any
-	if json.Unmarshal(page["data"], &data) != nil {
-		return result
-	}
-	hidden := map[string]bool{}
-	var extra []map[string]any
-	for _, thread := range ListThreads() {
-		for _, segment := range thread.Segments {
-			hidden[segment.BackendID] = true // listed once, as the routed conversation
-		}
-		extra = append(extra, map[string]any{"id": thread.ID, "name": "", "preview": thread.Preview(), "cwd": thread.CWD,
-			"updatedAt": thread.Updated, "createdAt": thread.Created, "status": map[string]string{"type": "notLoaded"}})
-	}
-	merged := extra
-	for _, entry := range data {
-		if id, _ := entry["id"].(string); !hidden[id] {
-			merged = append(merged, entry)
-		}
-	}
-	page["data"], _ = json.Marshal(merged)
-	out, err := json.Marshal(page)
-	if err != nil {
-		return result
-	}
-	return out
 }
 
 // requestedReviewer reads the approvalsReviewer a UI request selects, if any.

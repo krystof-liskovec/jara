@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -253,6 +254,20 @@ func switchAccount(agent, used string, resetsAt int64) (poolAccount, poolAccount
 // RememberAccounts adds the accounts in use now to the pool, as before a
 // sign-in replaces one.
 func RememberAccounts() { withAccounts(func(accountPool) struct{} { return struct{}{} }) }
+
+// rememberChangedAccounts is RememberAccounts for the router's requests: the
+// pool, behind a lock other processes share, is read only when a sign-in
+// changed since the router last took them in.
+func (r *agentRouter) rememberChangedAccounts() {
+	stamp := claudeCredentialStamp()
+	if info, err := os.Stat(codexAuthPath()); err == nil {
+		stamp += info.ModTime().String() + "/" + strconv.FormatInt(info.Size(), 10)
+	}
+	if stamp != r.accountStamp {
+		RememberAccounts()
+		r.accountStamp = stamp
+	}
+}
 
 // AccountSummary is one pooled account as the interface lists it.
 type AccountSummary struct {

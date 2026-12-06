@@ -72,6 +72,8 @@ type agentRouter struct {
 	claudeAgents    map[string]*claudeSubagent // Claude Code subagents by virtual thread ID
 	logins          claudeLogins               // a Claude Code sign-in from the interface
 	switches        accountSwitches            // turns continuing on another account
+	accountStamp    string                     // sign-ins the pool last took in (see rememberChangedAccounts)
+	routedBackends  map[string]bool            // agent threads listed as routed conversations
 }
 
 func runAgentRouter(input io.Reader, output io.Writer, codexCommand []string, defaultAgent string, claudeArgs ...string) error {
@@ -343,7 +345,7 @@ func (r *agentRouter) fromUI(m rpcMessage) error {
 		params = json.RawMessage("{}")
 	}
 	if m.Method == "turn/start" || m.Method == "account/login/start" {
-		RememberAccounts() // before a sign-in replaces the account in use
+		r.rememberChangedAccounts() // before a sign-in replaces the account in use
 	}
 	switch m.Method {
 	case "initialize":
@@ -351,7 +353,7 @@ func (r *agentRouter) fromUI(m rpcMessage) error {
 	case "model/list":
 		return r.callCodex(codexCall{uiID: m.ID, method: m.Method}, params)
 	case "thread/list":
-		return r.callCodex(codexCall{uiID: m.ID, method: m.Method}, params)
+		return r.listThreads(m.ID, params)
 	case "thread/start":
 		return r.startThread(m.ID, params)
 	case "thread/resume":
