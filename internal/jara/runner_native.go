@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"unicode/utf8"
 
+	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/portable"
 	"krystof.liskovec/jara/internal/protocol"
 )
@@ -329,11 +330,7 @@ func writeStoredNative(dest, storedRoot, root string, file runnerNativeFile) err
 		// the delta continues.
 		data = append(stored.converted[:file.Base:file.Base], data...)
 	}
-	temp := dest + ".tmp"
-	if err := os.WriteFile(temp, data, 0600); err != nil {
-		return err
-	}
-	return os.Rename(temp, dest)
+	return fsutil.WritePrivateFile(dest, data)
 }
 
 // loadNativeFiles fills a stored bundle's session files back in, as deltas

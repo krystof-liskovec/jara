@@ -172,3 +172,18 @@ func TestCompressedCheckpointRoundTrip(t *testing.T) {
 		t.Fatalf("plain JSON from an older Jara: %v", err)
 	}
 }
+
+// A stored session file is replaced through a unique temporary file: one
+// left behind by an interrupted write does not block the next.
+func TestStoredNativeWriteIgnoresLeftoverTemporaryFiles(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "claude-11111111-2222-3333-4444-555555555555")
+	if err := os.Mkdir(dest+".tmp", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeStoredNative(dest, "", "", runnerNativeFile{Agent: "claude", Text: "line\n"}); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(dest); err != nil || string(data) != "line\n" {
+		t.Fatalf("stored copy = %q %v", data, err)
+	}
+}

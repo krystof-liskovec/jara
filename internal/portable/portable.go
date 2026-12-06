@@ -16,6 +16,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"krystof.liskovec/jara/internal/fsutil"
 )
 
 // MaxNativeFile bounds a single native conversation file that Jara moves.
@@ -147,27 +149,11 @@ func pathByte(b byte) bool {
 	return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '.' || b == '_' || b == '-'
 }
 
-// WriteFileAtomic writes data to path through a temporary file.
+// WriteFileAtomic writes data to path through a temporary file, creating
+// its directory.
 func WriteFileAtomic(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return err
 	}
-	temp, err := os.CreateTemp(filepath.Dir(path), ".jara-import-")
-	if err != nil {
-		return err
-	}
-	name := temp.Name()
-	defer os.Remove(name)
-	if _, err = temp.Write(data); err != nil {
-		temp.Close()
-		return err
-	}
-	if err = temp.Chmod(0600); err != nil {
-		temp.Close()
-		return err
-	}
-	if err = temp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
+	return fsutil.WritePrivateFile(path, data)
 }

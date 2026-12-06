@@ -189,7 +189,7 @@ func storeRunnerCheckpoint(paths runnerPaths, stored *runnerLease, checkpoint ru
 	if len(crunch) == 0 {
 		crunch = json.RawMessage("null")
 	}
-	if err := os.WriteFile(paths.thread(".crunch"), crunch, 0600); err != nil {
+	if err := fsutil.WritePrivateFile(paths.thread(".crunch"), crunch); err != nil {
 		return err
 	}
 	lease.Writer, lease.CheckpointAt = writer, time.Now().Unix()
