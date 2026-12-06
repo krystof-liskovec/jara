@@ -294,6 +294,36 @@ func TestScheduledTurnCompletingBeforeItsStartResponseFinishes(t *testing.T) {
 	}
 }
 
+// promptOrderWriter records whether the prompt was announced before the
+// turn/start request reached the agent.
+type promptOrderWriter struct {
+	announced *bool
+	before    bool
+}
+
+func (w *promptOrderWriter) Write(line []byte) (int, error) {
+	w.before = *w.announced
+	return len(line), nil
+}
+
+// The agent answers turn/start with turn/started, which windows pair with the
+// last prompt shown: the prompt must reach them first.
+func TestScheduledPromptIsAnnouncedBeforeItsTurnStarts(t *testing.T) {
+	m := newTestScheduleManager(t)
+	var inputMu sync.Mutex
+	announced := false
+	m.onPrompt = func([]byte) { announced = true }
+	input := &promptOrderWriter{announced: &announced}
+	job, _ := m.add("th", "next", time.Now().Add(time.Hour))
+	makeDue(m, job.ID, time.Second)
+	if err := m.startDue(input, &inputMu, func() bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	if !input.before {
+		t.Fatal("turn/start was sent before the prompt was announced")
+	}
+}
+
 func TestChatScheduleManagerStartFailures(t *testing.T) {
 	m := newTestScheduleManager(t)
 	var inputMu sync.Mutex

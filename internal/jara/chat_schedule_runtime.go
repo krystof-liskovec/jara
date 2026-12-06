@@ -282,12 +282,16 @@ func (m *chatScheduleManager) startDue(input io.Writer, inputMu *sync.Mutex, bus
 	if m.onStart != nil {
 		m.onStart(thread, requestID) // before the turn's own events can arrive
 	}
+	if m.onPrompt != nil {
+		// Windows show it as the user's prompt. It goes out before the
+		// request so turn/started cannot overtake it and give its turn ID to
+		// the previous prompt.
+		m.onPrompt(started)
+	}
 	_, err = input.Write(append(message, '\n'))
 	inputMu.Unlock()
 	if err != nil {
 		m.finishFailed(requestID, err.Error())
-	} else if m.onPrompt != nil {
-		m.onPrompt(started) // windows show it as the user's prompt
 	}
 	return err
 }
