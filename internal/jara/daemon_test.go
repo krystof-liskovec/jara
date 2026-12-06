@@ -42,19 +42,22 @@ func TestDaemonResumeContinuesInterruptedLocalWork(t *testing.T) {
 	}
 	// A window opening another conversation leaves the interrupted one.
 	other := Request{ID: q.ID, Resume: true}
-	applyDaemonResume(&other)
-	if other.Continue != "" || other.Conversation != "" {
+	if applyDaemonResume(&other) || other.Continue != "" || other.Conversation != "" {
 		t.Fatalf("resume picker received the interrupted work: %+v", other)
 	}
 	if err := saveDaemonResume(q, chatDaemonState{Conversation: "th-1", ActiveTurn: true}); err != nil {
 		t.Fatal(err)
 	}
 	opening := Request{ID: q.ID}
-	applyDaemonResume(&opening)
-	if opening.Conversation != "th-1" || opening.Continue != localContinueNote {
+	if !applyDaemonResume(&opening) || opening.Conversation != "th-1" || opening.Continue != localContinueNote {
 		t.Fatalf("opening the folder = %+v", opening)
 	}
-	if _, ok := takeDaemonResume(q.ID); ok {
+	// The record stays until the session continuing it runs.
+	if _, ok := loadDaemonResume(q.ID); !ok {
+		t.Fatal("interrupted work dropped before its session started")
+	}
+	dropDaemonResume(q.ID)
+	if _, ok := loadDaemonResume(q.ID); ok {
 		t.Fatal("interrupted work continued twice")
 	}
 
@@ -62,7 +65,7 @@ func TestDaemonResumeContinuesInterruptedLocalWork(t *testing.T) {
 	if err := saveDaemonResume(q, chatDaemonState{Conversation: "th-2"}); err != nil {
 		t.Fatal(err)
 	}
-	entry, ok := takeDaemonResume(q.ID)
+	entry, ok := loadDaemonResume(q.ID)
 	if !ok || !entry.Request.Headless || entry.Request.Continue != "" || entry.Request.Prompt != "" || entry.Request.Conversation != "th-2" {
 		t.Fatalf("entry = %+v %v", entry, ok)
 	}

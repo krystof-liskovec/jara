@@ -60,21 +60,25 @@ func saveDaemonResume(q Request, state chatDaemonState) error {
 	return fsutil.WriteJSON(daemonResumePath(q.ID), entry)
 }
 
-// takeDaemonResume removes and returns the interrupted session of id.
-func takeDaemonResume(id string) (daemonResume, bool) {
-	path := daemonResumePath(id)
-	data, err := os.ReadFile(path)
+// loadDaemonResume returns the interrupted session of id. It keeps the
+// record until dropDaemonResume, once the session continuing it runs, so a
+// session that fails to start does not lose the work; an unusable record is
+// dropped at once.
+func loadDaemonResume(id string) (daemonResume, bool) {
+	data, err := os.ReadFile(daemonResumePath(id))
 	if err != nil {
 		return daemonResume{}, false
 	}
-	_ = os.Remove(path)
 	var entry daemonResume
 	if json.Unmarshal(data, &entry) != nil || entry.Request.ID != id ||
 		time.Since(time.Unix(entry.At, 0)) > daemonResumeMaxAge {
+		dropDaemonResume(id)
 		return daemonResume{}, false
 	}
 	return entry, true
 }
+
+func dropDaemonResume(id string) { _ = os.Remove(daemonResumePath(id)) }
 
 // pendingDaemonResumes lists the sessions waiting to be continued.
 func pendingDaemonResumes() []string {
@@ -89,19 +93,24 @@ func pendingDaemonResumes() []string {
 }
 
 // applyDaemonResume lets a window opening a folder continue the work its
-// session was interrupted in, when the daemon has not already done so.
-func applyDaemonResume(q *Request) {
+// session was interrupted in, when the daemon has not already done so. It
+// reports whether q now continues it; the caller then drops the record once
+// the session runs.
+func applyDaemonResume(q *Request) bool {
 	if q.New || q.Continue != "" {
-		return
+		return false
 	}
-	entry, ok := takeDaemonResume(q.ID)
-	if !ok || q.Conversation != "" && q.Conversation != entry.Request.Conversation {
-		return
+	entry, ok := loadDaemonResume(q.ID)
+	if !ok {
+		return false
 	}
-	if q.Resume || q.ResumeLatest {
-		return // the user picks a conversation; the interrupted one waits in history
+	if q.Conversation != "" && q.Conversation != entry.Request.Conversation || q.Resume || q.ResumeLatest {
+		// The user picks a conversation; the interrupted one waits in history.
+		dropDaemonResume(q.ID)
+		return false
 	}
 	q.Conversation, q.Continue = entry.Request.Conversation, entry.Request.Continue
+	return true
 }
 
 // daemonMessage is one request to the Jara daemon, and its answer.

@@ -75,13 +75,16 @@ func adoptLegacySession(legacy, id string) error {
 
 // startLocalOnlyRunner starts the session of a folder without a remote.
 func startLocalOnlyRunner(q Request) (*appConnection, remoteChatServerReady, error) {
-	applyDaemonResume(&q)
+	resumed := applyDaemonResume(&q)
 	if err := updateLocalRunnerMarker(q.ID, func(m *localRunnerMarker) { m.Root = q.Root }); err != nil {
 		return nil, remoteChatServerReady{}, err
 	}
 	conn, err := startLocalRunnerDaemon(q)
 	if err != nil {
 		return nil, remoteChatServerReady{}, err
+	}
+	if resumed {
+		dropDaemonResume(q.ID)
 	}
 	return readyLocalRunner(conn, "")
 }

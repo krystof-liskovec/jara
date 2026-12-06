@@ -183,7 +183,7 @@ func (s *daemonSupervisor) resumeInterrupted() {
 		if chatDaemonRunning(id) {
 			continue // a window already reopened it
 		}
-		entry, ok := takeDaemonResume(id)
+		entry, ok := loadDaemonResume(id)
 		if !ok {
 			continue
 		}
@@ -196,9 +196,12 @@ func (s *daemonSupervisor) resumeInterrupted() {
 			err = fsutil.WritePrivateFile(paths.pid, []byte(strconv.Itoa(pid)+"\n"))
 		}
 		if err != nil {
+			// The record stays: the next window on the folder, or the
+			// daemon's next start, continues the work.
 			fmt.Fprintf(os.Stderr, "Could not continue the interrupted session in %s: %v\n", entry.Request.Root, err)
 			continue
 		}
+		dropDaemonResume(id)
 		fmt.Fprintf(os.Stderr, "Continuing the interrupted session in %s.\n", entry.Request.Root)
 	}
 }

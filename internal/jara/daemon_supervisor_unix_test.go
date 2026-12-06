@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"krystof.liskovec/jara/internal/fsutil"
 )
 
 func askSupervisor(t *testing.T, s *daemonSupervisor, request daemonMessage) daemonMessage {
@@ -26,6 +28,39 @@ func askSupervisor(t *testing.T, s *daemonSupervisor, request daemonMessage) dae
 		t.Fatal(err)
 	}
 	return answer
+}
+
+// Interrupted work is forgotten only once its session started: a failed
+// start leaves it for the next window or the daemon's next start.
+func TestDaemonKeepsInterruptedWorkUntilItsSessionStarts(t *testing.T) {
+	dir := shortTempDir(t)
+	t.Setenv("JARA_DATA", filepath.Join(dir, "d"))
+	q := Request{ID: "local-abc123", Root: dir, Runner: "laptop", UserInterface: "jara"}
+	if err := saveDaemonResume(q, chatDaemonState{Conversation: "th-1", ActiveTurn: true}); err != nil {
+		t.Fatal(err)
+	}
+	entry, _ := loadDaemonResume(q.ID)
+	entry.Executable = filepath.Join(dir, "missing-jara")
+	if err := fsutil.WriteJSON(daemonResumePath(q.ID), entry); err != nil {
+		t.Fatal(err)
+	}
+	s := &daemonSupervisor{children: map[int]*exec.Cmd{}, exited: make(chan struct{}, 1)}
+	s.resumeInterrupted()
+	if _, ok := loadDaemonResume(q.ID); !ok {
+		t.Fatal("interrupted work dropped although its session did not start")
+	}
+
+	entry.Executable = filepath.Join(dir, "fake-jara")
+	if err := os.WriteFile(entry.Executable, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := fsutil.WriteJSON(daemonResumePath(q.ID), entry); err != nil {
+		t.Fatal(err)
+	}
+	s.resumeInterrupted()
+	if _, ok := loadDaemonResume(q.ID); ok {
+		t.Fatal("interrupted work kept after its session started")
+	}
 }
 
 func TestDaemonSupervisorSpawnsSessionsAndStopsThemGracefully(t *testing.T) {
