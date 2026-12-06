@@ -51,7 +51,7 @@ func TestAccountPoolSwitchesToAnAccountWithUsageLeft(t *testing.T) {
 	_ = os.WriteFile(codexAuthPath(), []byte(strings.Replace(string(data), "r-b2", "r-b2-renewed", 1)), 0600)
 
 	reset := time.Now().Add(3 * time.Hour).Unix()
-	from, to, ok := switchAccount(protocol.AgentCodex, reset)
+	from, to, ok := switchAccount(protocol.AgentCodex, "", reset)
 	if !ok || from.Label != "b@example.com (pro)" || to.Label != "a@example.com (pro)" || activeCodex(t) != "a@example.com (pro)" {
 		t.Fatalf("switch: %v %q → %q, active %q", ok, from.Label, to.Label, activeCodex(t))
 	}
@@ -61,10 +61,10 @@ func TestAccountPoolSwitchesToAnAccountWithUsageLeft(t *testing.T) {
 		}
 	}
 	// a runs out too, while b is still out: nothing to switch to.
-	if _, _, ok = switchAccount(protocol.AgentCodex, 0); ok || activeCodex(t) != "a@example.com (pro)" {
+	if _, _, ok = switchAccount(protocol.AgentCodex, "", 0); ok || activeCodex(t) != "a@example.com (pro)" {
 		t.Fatalf("switched with every account out; active %q", activeCodex(t))
 	}
-	if accountAvailable(protocol.AgentCodex) {
+	if accountAvailable(protocol.AgentCodex, "") {
 		t.Fatal("an exhausted account counted as available")
 	}
 	// Picking one by hand clears its mark; the one in use cannot be removed.
@@ -103,13 +103,13 @@ func TestClaudeAccountsPoolTokensAndItsOwnLogin(t *testing.T) {
 	}
 	// From the second token the next with usage left is Claude Code's own
 	// login: the stored token goes, so the login is used.
-	if _, to, ok := switchAccount(protocol.AgentClaude, 0); !ok || !to.Login {
+	if _, to, ok := switchAccount(protocol.AgentClaude, "", 0); !ok || !to.Login {
 		t.Fatalf("switch to %+v", to)
 	}
 	if _, err := os.Stat(ClaudeTokenPath()); !os.IsNotExist(err) {
 		t.Fatal("the stored token stayed")
 	}
-	if _, to, ok := switchAccount(protocol.AgentClaude, 0); !ok || to.Token != "sk-ant-oat01-first" {
+	if _, to, ok := switchAccount(protocol.AgentClaude, "", 0); !ok || to.Token != "sk-ant-oat01-first" {
 		t.Fatalf("then %+v", to)
 	}
 	if data, _ := os.ReadFile(ClaudeTokenPath()); strings.TrimSpace(string(data)) != "sk-ant-oat01-first" {

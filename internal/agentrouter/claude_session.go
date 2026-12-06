@@ -30,6 +30,7 @@ type claudeSession struct {
 	plan        bool
 	mode        string // permission mode the running process uses
 	credentials string // the sign-in the running process started with
+	account     string // the pool account the running process started with
 
 	compacting    bool  // the running turn is Claude Code's /compact
 	contextTokens int64 // tokens in context after the latest model call
@@ -129,6 +130,9 @@ func (s *claudeSession) startProcess() error {
 	// variable, unlike the matching flag, is ignored by older Claude Code.
 	cmd.Env = append(claudeEnv(os.Environ()), "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT=1")
 	s.credentials = claudeCredentialStamp()
+	if account, ok := currentAccount(protocol.AgentClaude); ok {
+		s.account = account.ID
+	}
 	s.stderr = &tailBuffer{}
 	cmd.Stderr = s.stderr
 	stdin, err := cmd.StdinPipe()

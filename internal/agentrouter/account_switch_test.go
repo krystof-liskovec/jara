@@ -164,3 +164,44 @@ cat > "`+dir+`/input$n"
 		t.Fatalf("to the interface: %s", ui)
 	}
 }
+
+// Two threads hit the limit on one account: the first switches, the second
+// continues on the account now in use instead of marking it out too.
+func TestCodexSecondFailureOnTheOldAccountContinues(t *testing.T) {
+	isolateAccounts(t)
+	signInCodex(t, "a1", "a@example.com")
+	RememberAccounts()
+	signInCodex(t, "b2", "b@example.com")
+	RememberAccounts()
+
+	toUI, toCodex := &lockedBuffer{}, &bytes.Buffer{}
+	r := &agentRouter{out: toUI, codexIn: json.NewEncoder(toCodex), codexCalls: map[string]codexCall{},
+		threads: map[string]*Thread{}, codexToVirtual: map[string]string{}, codexChildren: map[string]bool{}}
+	fromCodex := func(method, params string) {
+		t.Helper()
+		if err := r.fromCodex(rpcMessage{Method: method, Params: json.RawMessage(params)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	limit := `"error":{"message":"You've hit your usage limit.","codexErrorInfo":"usageLimitExceeded"}`
+	fromCodex("turn/started", `{"threadId":"one","turn":{"id":"T1","status":"inProgress"}}`)
+	fromCodex("turn/started", `{"threadId":"two","turn":{"id":"U1","status":"inProgress"}}`)
+	for thread, turn := range map[string]string{"one": "T1", "two": "U1"} {
+		fromCodex("error", `{"threadId":"`+thread+`","turnId":"`+turn+`","willRetry":false,`+limit+`}`)
+		fromCodex("turn/completed", `{"threadId":"`+thread+`","turn":{"id":"`+turn+`","status":"failed",`+limit+`}}`)
+	}
+	toUI.mu.Lock()
+	ui := toUI.b.String()
+	toUI.mu.Unlock()
+	if strings.Contains(ui, "usage limit") || strings.Count(ui, `"jara/account/switched"`) != 2 || activeCodex(t) != "a@example.com (pro)" {
+		t.Fatalf("active %q, to the interface: %s", activeCodex(t), ui)
+	}
+	if strings.Count(toCodex.String(), AccountContinuation) != 2 {
+		t.Fatalf("continuations %s", toCodex)
+	}
+	for _, account := range Accounts() {
+		if account.Label == "a@example.com (pro)" && account.ExhaustedUntil != 0 {
+			t.Fatalf("a marked out until %d", account.ExhaustedUntil)
+		}
+	}
+}

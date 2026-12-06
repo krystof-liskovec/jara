@@ -206,9 +206,10 @@ func activate(agent string, account poolAccount) error {
 }
 
 // switchAccount marks the account in use as out of usage until resetsAt and
-// puts the next one with usage left in its place. A failure seen with an
-// account another session already switched away from just continues.
-func switchAccount(agent string, resetsAt int64) (poolAccount, poolAccount, bool) {
+// puts the next one with usage left in its place. used is the account the
+// failing turn ran on, when known: if another session already switched away
+// from it, nothing is marked and the turn just continues on the current one.
+func switchAccount(agent, used string, resetsAt int64) (poolAccount, poolAccount, bool) {
 	type result struct {
 		from, to poolAccount
 		ok       bool
@@ -218,6 +219,14 @@ func switchAccount(agent string, resetsAt int64) (poolAccount, poolAccount, bool
 		accounts := pool[agent]
 		if !ok || len(accounts) < 2 {
 			return result{}
+		}
+		if used != "" && used != current.ID {
+			for _, account := range accounts {
+				if account.ID == used {
+					return result{account, current, true}
+				}
+			}
+			return result{poolAccount{ID: used}, current, true}
 		}
 		now := time.Now().Unix()
 		if resetsAt <= now {

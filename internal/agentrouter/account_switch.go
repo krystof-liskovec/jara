@@ -24,13 +24,18 @@ type accountSwitches struct {
 	continuing map[string]string // Codex thread → the turn its next turn continues
 	alias      map[string]string // continuation turn → the turn clients know
 	latest     map[string]string // the turn clients know → the one running now
+	account    map[string]string // Codex thread → the account its running turn started on
 	resetsAt   int64             // when the Codex account in use gets usage back
 }
 
-// accountAvailable reports whether the pool has another account with usage
-// left for agent; it only reads the pool.
-func accountAvailable(agent string) bool {
+// accountAvailable reports whether a turn that ran on account used can go on
+// with another account: the pool has one with usage left for agent, or
+// another session already switched away from used. It only reads the pool.
+func accountAvailable(agent, used string) bool {
 	current, _ := currentAccount(agent)
+	if used != "" && used != current.ID {
+		return true
+	}
 	for _, account := range loadAccountPool()[agent] {
 		if account.ID != current.ID && account.ExhaustedUntil <= time.Now().Unix() {
 			return true
@@ -80,7 +85,7 @@ func (r *agentRouter) holdForAccountSwitch(m *rpcMessage) bool {
 		RememberAccounts()
 	case "error":
 		if !event.WillRetry && event.Error != nil && !r.codexChildren[thread] &&
-			protocol.IsUsageLimit(event.Error.CodexErrorInfo, event.Error.Message) && accountAvailable(protocol.AgentCodex) {
+			protocol.IsUsageLimit(event.Error.CodexErrorInfo, event.Error.Message) && accountAvailable(protocol.AgentCodex, sw.account[thread]) {
 			if sw.held == nil {
 				sw.held = map[string]bool{}
 			}
@@ -88,6 +93,9 @@ func (r *agentRouter) holdForAccountSwitch(m *rpcMessage) bool {
 			return true
 		}
 	case "turn/started":
+		if current, ok := currentAccount(protocol.AgentCodex); ok {
+			sw.mark(&sw.account)[thread] = current.ID
+		}
 		if original, ok := sw.continuing[thread]; ok {
 			delete(sw.continuing, thread)
 			sw.mark(&sw.alias)[event.Turn.ID] = original
@@ -103,6 +111,7 @@ func (r *agentRouter) holdForAccountSwitch(m *rpcMessage) bool {
 			protocol.IsUsageLimit(failure.CodexErrorInfo, failure.Message) && r.continueCodexTurn(thread, event.Turn.ID) {
 			return true
 		}
+		delete(sw.account, thread)
 		sw.forget(event.Turn.ID)
 	}
 	return false
@@ -127,7 +136,7 @@ func (sw *accountSwitches) forget(original string) {
 
 // continueCodexTurn switches the account and continues original on it.
 func (r *agentRouter) continueCodexTurn(thread, original string) bool {
-	from, to, ok := switchAccount(protocol.AgentCodex, r.switches.resetsAt)
+	from, to, ok := switchAccount(protocol.AgentCodex, r.switches.account[thread], r.switches.resetsAt)
 	if !ok {
 		return false
 	}
@@ -209,7 +218,7 @@ func (s *claudeSession) continueOnNextAccount() bool {
 	if s.r.claudeLimits != nil {
 		resetsAt = s.r.claudeLimits.ResetsAt
 	}
-	from, to, ok := switchAccount(protocol.AgentClaude, resetsAt)
+	from, to, ok := switchAccount(protocol.AgentClaude, s.account, resetsAt)
 	if !ok {
 		return false
 	}
