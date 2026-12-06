@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -133,14 +134,28 @@ func rpcToken(q Request) string {
 }
 
 // rpcCommand runs one short remote call over the connection shared with
-// other calls to r (see sshMuxArgs).
-func rpcCommand(r Remote, wire string) *exec.Cmd {
-	args := append(sshArgs(r, false), sshMuxArgs(r)...)
+// other calls to r (see sshMuxArgs). options go first, so they win over
+// sshArgs.
+func rpcCommand(r Remote, wire string, options ...string) *exec.Cmd {
+	args := slices.Concat(options, sshArgs(r, false), sshMuxArgs(r))
 	return exec.Command("ssh", append(args, "--", r.Host, shellArgs("jara", "_rpc", wire))...)
 }
 
 func rpc(r Remote, q Request, input io.Reader, v any) error {
-	cmd := rpcCommand(r, rpcToken(q))
+	return runRPC(rpcCommand(r, rpcToken(q)), r, q, input, v)
+}
+
+// batchOptions keep ssh from asking anything (a host key to trust, a
+// passphrase, a password): it fails instead.
+var batchOptions = []string{"-o", "BatchMode=yes"}
+
+// batchRPC is rpc for calls nobody waits at the terminal for, such as the
+// background version check: they must not prompt over a conversation.
+func batchRPC(r Remote, q Request, v any) error {
+	return runRPC(rpcCommand(r, rpcToken(q), batchOptions...), r, q, nil, v)
+}
+
+func runRPC(cmd *exec.Cmd, r Remote, q Request, input io.Reader, v any) error {
 	cmd.Stdin = compressRequestInput(r, input)
 	var out, stderr bytes.Buffer
 	cmd.Stdout = &out

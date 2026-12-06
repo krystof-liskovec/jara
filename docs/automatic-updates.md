@@ -97,7 +97,9 @@ the remote defers because it is in use is offered again next time.
 
 Release and remote versions come from a check made at most every six hours;
 opening waits up to three seconds for a due check and otherwise uses the
-previous one while the new one finishes in the background. "Not now" holds an
+previous one while the new one finishes in the background. The check never
+lets ssh prompt: a remote that would ask to trust its host key or for a
+passphrase is skipped until you connect to it once. "Not now" holds an
 offer back for a day, until a newer release comes out. `jara update` checks
 right away, including declined offers. Set `JARA_NO_UPDATE_CHECK=1` to turn
 the offers off.

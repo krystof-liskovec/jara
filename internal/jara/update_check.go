@@ -135,12 +135,15 @@ func rememberUpgradedRemote(c Config, name string) {
 	saveUpdateCheck(check)
 }
 
+// fetchRemoteVersions runs while a conversation may already own the
+// terminal, so ssh never prompts: a remote that needs an answer (an unknown
+// host key, a passphrase) records the failure instead.
 func fetchRemoteVersions(remote Remote) remoteVersions {
 	var versions remoteVersions
-	err := rpc(remote, Request{Op: "versions"}, nil, &versions.machineVersions)
+	err := batchRPC(remote, Request{Op: "versions"}, &versions.machineVersions)
 	if err != nil && strings.Contains(err.Error(), "unknown RPC operation") {
 		var old struct{ Version string }
-		if err = rpc(remote, Request{Op: "client-version"}, nil, &old); err == nil {
+		if err = batchRPC(remote, Request{Op: "client-version"}, &old); err == nil {
 			versions.Jara, versions.Partial = old.Version, true
 		}
 	}
