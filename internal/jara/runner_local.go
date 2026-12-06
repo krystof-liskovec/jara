@@ -172,7 +172,10 @@ func localRunnerAvailable() bool {
 func connectLocalRunner(o localRunnerOpen, q Request, first bool) (*appConnection, remoteChatServerReady, error) {
 	// A window and the daemon taking the conversation back must not both
 	// claim: the second claim would replace the first one's session.
-	unlock := lockLocalRunnerStart(q.ID)
+	unlock, err := lockLocalRunnerStart(q.ID)
+	if err != nil {
+		return nil, remoteChatServerReady{}, err
+	}
 	defer unlock()
 	marker := loadLocalRunnerMarker(q.ID)
 	if chatDaemonRunning(q.ID) {
@@ -243,7 +246,7 @@ func connectLocalRunner(o localRunnerOpen, q Request, first bool) (*appConnectio
 			}
 		}
 	}
-	err := updateLocalRunnerMarker(q.ID, func(m *localRunnerMarker) {
+	err = updateLocalRunnerMarker(q.ID, func(m *localRunnerMarker) {
 		m.Remote, m.Workspace, m.Root, m.Seq, m.Epoch, m.Lost = o.remoteName, o.binding.Workspace, o.root, claim.Seq, claim.Epoch, false
 		m.Branch = checkoutState(o.root).Branch
 		// Conversations the host has never received are sent by the first
