@@ -61,20 +61,35 @@ func (u *chatUI) request(method string, params any) error {
 	return u.requestWithAction(method, params, "")
 }
 func (u *chatUI) requestWithAction(method string, params any, action string) error {
-	if u.chatOffline() {
-		u.printRole("system", "Not connected to the Jara session yet; try again once it reconnects.\n")
-		return nil
-	}
-	id, err := u.c.request(method, params)
-	if err != nil {
-		return err
-	}
-	pending := chatPending{method: method, deadline: time.Now().Add(30 * time.Second), action: action}
+	pending := chatPending{action: action}
 	if chatGoalRequest(method) {
 		pending.threadID = u.thread
 	}
+	_, err := u.requestTracked(method, params, pending)
+	return err
+}
+
+// requestTracked sends a request and tracks its reply with pending, whose
+// method is filled in and whose deadline defaults to 30 seconds. While the
+// session reconnects nothing is sent: it says so and reports false.
+func (u *chatUI) requestTracked(method string, params any, pending chatPending) (bool, error) {
+	if u.chatOffline() {
+		u.printRole("system", "Not connected to the Jara session yet; try again once it reconnects.\n")
+		return false, nil
+	}
+	id, err := u.c.request(method, params)
+	if err != nil {
+		return false, err
+	}
+	pending.method = method
+	if pending.deadline.IsZero() {
+		pending.deadline = time.Now().Add(30 * time.Second)
+	}
+	if u.pending == nil {
+		u.pending = map[string]chatPending{}
+	}
 	u.pending[id] = pending
-	return nil
+	return true, nil
 }
 func (u *chatUI) setAgentState(state string) {
 	if state == "resuming" {

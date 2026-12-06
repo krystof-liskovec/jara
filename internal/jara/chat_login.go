@@ -67,15 +67,8 @@ func (u *chatUI) loginRequest(method string, params any) error {
 }
 
 func (u *chatUI) pendingRequest(method string, params any, action string, timeout time.Duration) error {
-	id, err := u.c.request(method, params)
-	if err != nil {
-		return err
-	}
-	if u.pending == nil {
-		u.pending = map[string]chatPending{}
-	}
-	u.pending[id] = chatPending{method: method, action: action, deadline: time.Now().Add(timeout)}
-	return nil
+	_, err := u.requestTracked(method, params, chatPending{action: action, deadline: time.Now().Add(timeout)})
+	return err
 }
 
 // requestSignInStatus asks both agents whether they are signed in; with

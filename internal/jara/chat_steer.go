@@ -2,7 +2,6 @@ package jara
 
 import (
 	"strings"
-	"time"
 )
 
 // A prompt sent while the agent works steers the running turn with
@@ -14,8 +13,8 @@ import (
 
 // steerPrompt hands message to the running turn, or queues it.
 func (u *chatUI) steerPrompt(message string) error {
-	if !u.canSteer() {
-		return u.queuePrompt(u.thread, message)
+	if !u.canSteer() || u.chatOffline() {
+		return u.queuePrompt(u.thread, message) // offline, it waits for the reconnect
 	}
 	images := u.takeChatImageURLs(message)
 	params := map[string]any{
@@ -23,16 +22,11 @@ func (u *chatUI) steerPrompt(message string) error {
 		"expectedTurnId": u.turn,
 		"input":          chatPromptInput(message, images),
 	}
-	id, err := u.c.request("turn/steer", params)
-	if err != nil {
-		return err
+	sent, err := u.requestTracked("turn/steer", params, chatPending{threadID: u.thread, queuedPrompt: message, queuedImages: images})
+	if sent {
+		u.recordRole("user", message)
 	}
-	if u.pending == nil {
-		u.pending = map[string]chatPending{}
-	}
-	u.pending[id] = chatPending{method: "turn/steer", deadline: time.Now().Add(30 * time.Second), threadID: u.thread, queuedPrompt: message, queuedImages: images}
-	u.recordRole("user", message)
-	return nil
+	return err
 }
 
 // canSteer reports whether the running turn can take a message now.

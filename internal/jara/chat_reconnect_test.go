@@ -2,6 +2,7 @@ package jara
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"io"
 	"net"
@@ -172,6 +173,37 @@ func TestLostConnectionSettlesItsRequests(t *testing.T) {
 	}
 	if !u.models.complete || u.models.failure == "" {
 		t.Fatalf("model lookup still loading: %+v", u.models)
+	}
+}
+
+// While reconnecting, settings requests say they were not sent instead of
+// timing out a minute later, and a steered message waits in the queue.
+func TestOfflineRequestsAreNotSent(t *testing.T) {
+	u, _ := newAgentTestUI(t)
+	u.c = offlineChatConnection()
+	u.startReconnect(func(string) (*appConnection, remoteChatServerReady, error) {
+		return nil, remoteChatServerReady{}, io.EOF
+	}, "Reconnecting", "lost\n")
+	defer u.stopReconnecting()
+	u.busy, u.attachedTurnActive, u.turn = true, true, "turn-1"
+	for name, send := range map[string]func() error{
+		"/default":  func() error { return u.setChatDefaultModel("m") },
+		"/fallback": func() error { return u.setChatFallbackModel("m") },
+		"defaults":  u.requestDefaultModels,
+	} {
+		u.out.(*bytes.Buffer).Reset()
+		if err := send(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(u.pending) != 0 || !strings.Contains(u.out.(*bytes.Buffer).String(), "Not connected") {
+			t.Fatalf("%s: pending %+v, output %q", name, u.pending, u.out.(*bytes.Buffer).String())
+		}
+	}
+	if err := u.steerPrompt("also this"); err != nil {
+		t.Fatal(err)
+	}
+	if len(u.pending) != 0 || len(u.queuedPrompts) != 1 || u.queuedPrompts[0].text != "also this" {
+		t.Fatalf("steer offline: pending %+v queue %+v", u.pending, u.queuedPrompts)
 	}
 }
 

@@ -51,15 +51,8 @@ func (u *chatUI) runChatFallbackCommand(line string) error {
 }
 
 func (u *chatUI) setChatFallbackModel(model string) error {
-	id, err := u.c.request("jara/fallbackModel/set", map[string]string{"model": model})
-	if err != nil {
-		return err
-	}
-	if u.pending == nil {
-		u.pending = map[string]chatPending{}
-	}
-	u.pending[id] = chatPending{method: "jara/fallbackModel/set", deadline: time.Now().Add(time.Minute), action: model}
-	return nil
+	_, err := u.requestTracked("jara/fallbackModel/set", map[string]string{"model": model}, chatPending{deadline: time.Now().Add(time.Minute), action: model})
+	return err
 }
 
 // retryOnFallback resends the prompt of a turn that ended at a usage limit
