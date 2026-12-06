@@ -24,6 +24,8 @@ type claudeSession struct {
 	resume      bool
 	cmd         *exec.Cmd
 	stdin       io.WriteCloser
+	exited      chan struct{} // closed once the running process exited
+	stopping    chan struct{} // closed when Jara stops it: its output is dropped
 	stderr      *tailBuffer
 	model       string
 	effort      string
@@ -126,6 +128,7 @@ func (s *claudeSession) startProcess() error {
 	}
 	cmd := exec.Command(protocol.ClaudeExecutable(), args...)
 	cmd.Dir = s.thread.CWD
+	isolateClaudeProcess(cmd)
 	// Forward subagents' messages so they can be viewed. An environment
 	// variable, unlike the matching flag, is ignored by older Claude Code.
 	cmd.Env = append(claudeEnv(os.Environ()), "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT=1")
@@ -146,14 +149,23 @@ func (s *claudeSession) startProcess() error {
 	if err = cmd.Start(); err != nil {
 		return fmt.Errorf("start Claude Code: %w", err)
 	}
-	s.cmd, s.stdin, s.resume = cmd, stdin, true
+	exited, stopping := make(chan struct{}), make(chan struct{})
+	s.cmd, s.stdin, s.exited, s.stopping, s.resume = cmd, stdin, exited, stopping, true
 	events := s.r.events
+	send := func(event routerEvent) {
+		select {
+		case events <- event:
+		case <-stopping:
+		}
+	}
 	go func() {
 		scanner := protocol.NewLineScanner(stdout)
 		for scanner.Scan() {
-			events <- routerEvent{source: "claude", session: s, process: cmd, line: append([]byte(nil), scanner.Bytes()...)}
+			send(routerEvent{source: "claude", session: s, process: cmd, line: append([]byte(nil), scanner.Bytes()...)})
 		}
-		events <- routerEvent{source: "claude", session: s, process: cmd, exited: fmt.Errorf("exit: %v", cmd.Wait())}
+		err := cmd.Wait()
+		close(exited)
+		send(routerEvent{source: "claude", session: s, process: cmd, exited: fmt.Errorf("exit: %v", err)})
 	}()
 	return nil
 }
@@ -300,10 +312,22 @@ func (s *claudeSession) setPlanMode(plan bool) {
 	s.r.notify("thread/settings/updated", map[string]any{"threadId": s.thread.ID, "threadSettings": map[string]any{"collaborationMode": map[string]any{"mode": map[bool]string{true: "plan", false: "default"}[plan]}}})
 }
 
+// claudeStopGrace is how long Claude Code gets to exit by itself once its
+// input ends.
+const claudeStopGrace = 2 * time.Second
+
+// stop ends Claude Code's input, gives it a moment to exit by itself, then
+// kills it with its process group, so no MCP server or background command
+// it started is left behind.
 func (s *claudeSession) stop() {
 	if s.cmd != nil && s.cmd.Process != nil {
+		close(s.stopping)
 		_ = s.stdin.Close()
-		_ = s.cmd.Process.Kill()
+		select {
+		case <-s.exited:
+		case <-time.After(claudeStopGrace):
+		}
+		killClaudeProcess(s.cmd)
 	}
 	s.cmd, s.stdin = nil, nil
 }
