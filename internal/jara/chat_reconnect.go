@@ -2,8 +2,11 @@ package jara
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"strings"
 	"time"
 )
 
@@ -86,6 +89,7 @@ func (u *chatUI) startReconnect(connect chatReconnector, label, message string) 
 	old := u.c
 	go old.close()
 	u.c = offlineChatConnection()
+	u.settleLostRequests()
 	u.pending = map[string]chatPending{}
 	u.pendingTurnModels = map[string]chatTurnRequest{}
 	u.items = map[string]json.RawMessage{}
@@ -96,6 +100,41 @@ func (u *chatUI) startReconnect(connect chatReconnector, label, message string) 
 	u.reconnectRuns = make(chan chatReconnectResult, 1)
 	u.reconnectStop = make(chan struct{})
 	go runChatReconnect(connect, u.thread, u.reconnectRuns, u.reconnectStop)
+}
+
+// settleLostRequests settles the requests the lost connection will never
+// answer, so nothing waits on them: subagents are read again, prompts already
+// taken from the queue or sent to steer go back to the front of it, and model
+// and session lookups report the failure.
+func (u *chatUI) settleLostRequests() {
+	lost := errors.New("the connection to the Jara session was lost")
+	for _, pending := range maps.Clone(u.pending) {
+		switch {
+		case strings.HasPrefix(pending.action, "agent:") || strings.HasPrefix(pending.action, "agentstatus:"):
+			_, agentID, _ := strings.Cut(pending.action, ":")
+			if agent := u.agentByID[agentID]; agent != nil && pending.method == "thread/read" {
+				agent.reading, agent.stale = false, true
+			}
+		case pending.method == "turn/start" || pending.method == "turn/steer":
+			u.requeueLostPrompt(pending)
+		case pending.method == "model/list":
+			u.failChatModelRequest(lost)
+		case pending.method == "thread/list":
+			u.failChatSessionRequest(lost)
+		}
+	}
+}
+
+// requeueLostPrompt puts a prompt whose turn/start or turn/steer got no reply
+// back at the front of this window's queue, which runs once the conversation
+// is open again.
+func (u *chatUI) requeueLostPrompt(pending chatPending) {
+	if pending.queuedPrompt == "" {
+		return
+	}
+	entry := u.newQueuedPrompt(pending.threadID, pending.queuedPrompt)
+	entry.images = pending.queuedImages
+	u.queuedPrompts = append([]chatQueuedPrompt{entry}, u.queuedPrompts...)
 }
 
 func runChatReconnect(reconnect chatReconnector, thread string, results chan<- chatReconnectResult, stop <-chan struct{}) {

@@ -148,6 +148,45 @@ func TestChatDoesNotReconnectAfterSessionStop(t *testing.T) {
 	}
 }
 
+func TestLostConnectionSettlesItsRequests(t *testing.T) {
+	u, _ := newAgentTestUI(t)
+	agent := spawnTestAgent(t, u, "child-1", "tests")
+	agent.reading = true
+	u.models = newChatModelBrowser()
+	u.pending = map[string]chatPending{
+		"1": {method: "thread/read", action: "agentstatus:child-1"},
+		"2": {method: "turn/start", threadID: u.thread, queuedPrompt: "queued one"},
+		"3": {method: "model/list"},
+	}
+	u.queuedPrompts = []chatQueuedPrompt{u.newQueuedPrompt(u.thread, "queued two")}
+	u.c = offlineChatConnection() // the connection that drops
+	u.startReconnect(func(string) (*appConnection, remoteChatServerReady, error) {
+		return nil, remoteChatServerReady{}, io.EOF
+	}, "Reconnecting", "lost\n")
+	defer u.stopReconnecting()
+	if agent.reading || !agent.stale {
+		t.Fatalf("subagent read stays pending: %+v", agent)
+	}
+	if len(u.queuedPrompts) != 2 || u.queuedPrompts[0].text != "queued one" {
+		t.Fatalf("queue = %+v", u.queuedPrompts)
+	}
+	if !u.models.complete || u.models.failure == "" {
+		t.Fatalf("model lookup still loading: %+v", u.models)
+	}
+}
+
+func TestExpiredSteerGoesBackToTheQueue(t *testing.T) {
+	u, _ := newAgentTestUI(t)
+	pending := chatPending{method: "turn/steer", threadID: u.thread, queuedPrompt: "also this"}
+	u.pending["5"] = pending
+	if err := u.expireChatRequest("5", pending); err != nil {
+		t.Fatal(err)
+	}
+	if len(u.queuedPrompts) != 1 || u.queuedPrompts[0].text != "also this" || len(u.pending) != 0 {
+		t.Fatalf("queue = %+v pending = %+v", u.queuedPrompts, u.pending)
+	}
+}
+
 func TestWindowAttachedMidTurnCanCancelIt(t *testing.T) {
 	conn, session := startScriptedChatSession(t)
 	options := chatLoopOptions{cwd: "/w", id: "th-1", persistentSession: true, initialized: true,

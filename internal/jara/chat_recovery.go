@@ -82,6 +82,11 @@ func (u *chatUI) expireChatRequest(id string, pending chatPending) error {
 	case pending.method == "model/list":
 		u.expireChatModelRequest(id)
 		return nil
+	case pending.method == "turn/steer" && pending.queuedPrompt != "":
+		delete(u.pending, id)
+		u.requeueLostPrompt(pending)
+		u.printRole("system", "The running turn did not answer the message in time; it runs right after the turn.\n")
+		return nil
 	}
 	delete(u.pending, id)
 	delete(u.pendingTurnModels, id)
