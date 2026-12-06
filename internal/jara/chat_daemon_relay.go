@@ -70,11 +70,13 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 	}
 	setAttachedCount := func() {
 		stateWriteMu.Lock()
+		// The hub's lock is not taken under stateMu.
+		count, reconnecting, pids := clients.count(), clients.reconnecting(), clients.stayingPIDs()
 		stateMu.Lock()
-		state.AttachedClients = clients.count()
-		state.ReconnectingClients = clients.reconnecting()
-		state.ClientPIDs = clients.stayingPIDs()
-		state.Attached = state.AttachedClients > 0
+		state.AttachedClients = count
+		state.ReconnectingClients = reconnecting
+		state.ClientPIDs = pids
+		state.Attached = count > 0
 		snapshot := state
 		stateMu.Unlock()
 		_ = writeChatDaemonState(paths, snapshot)

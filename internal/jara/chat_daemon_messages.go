@@ -414,7 +414,8 @@ func (q *chatDaemonRequestQueue) writePending(client *chatDaemonClient) error {
 }
 
 func writeChatDaemonLine(conn net.Conn, line []byte) error {
-	line = append(line, '\n')
+	// A broadcast line is shared by every client's writer: never append in place.
+	line = append(line[:len(line):len(line)], '\n')
 	for len(line) > 0 {
 		written, err := conn.Write(line)
 		if err != nil {

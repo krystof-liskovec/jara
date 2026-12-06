@@ -10,16 +10,100 @@ import (
 
 type chatDaemonClient struct {
 	conn       net.Conn
-	writeMu    sync.Mutex
 	reconnects bool // a relay for a client that reconnects after the session stops
 	pid        int  // the client process on the other end, 0 when unknown
+
+	// The outbox: lines are written in the order queued by the client's own
+	// writer, so a stalled client holds up neither the daemon nor others.
+	mu      sync.Mutex
+	lines   [][]byte
+	closing bool // write what is queued, then stop
+	stopped bool // the connection failed or was closed; drop everything
+	onFail  func(*chatDaemonClient)
+	wake    chan struct{}
+	done    chan struct{}
+	start   sync.Once
 }
 
+const chatDaemonClientWriteTimeout = 10 * time.Second
+
+// write queues line for the client. It fails only once the client's
+// connection has failed or been closed.
 func (c *chatDaemonClient) write(line []byte) error {
-	c.writeMu.Lock()
-	defer c.writeMu.Unlock()
-	_ = c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-	return writeChatDaemonLine(c.conn, line)
+	c.mu.Lock()
+	if c.stopped || c.closing {
+		c.mu.Unlock()
+		return net.ErrClosed
+	}
+	c.lines = append(c.lines, line)
+	c.mu.Unlock()
+	c.signal()
+	return nil
+}
+
+func (c *chatDaemonClient) signal() {
+	c.start.Do(func() {
+		c.wake = make(chan struct{}, 1)
+		c.done = make(chan struct{})
+		go c.writeQueued()
+	})
+	select {
+	case c.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (c *chatDaemonClient) writeQueued() {
+	defer close(c.done)
+	for {
+		c.mu.Lock()
+		for len(c.lines) == 0 && !c.stopped && !c.closing {
+			c.mu.Unlock()
+			<-c.wake
+			c.mu.Lock()
+		}
+		lines, stopped := c.lines, c.stopped
+		c.lines = nil
+		if stopped || len(lines) == 0 { // stopped, or closing with nothing left
+			c.mu.Unlock()
+			return
+		}
+		c.mu.Unlock()
+		for _, line := range lines {
+			_ = c.conn.SetWriteDeadline(time.Now().Add(chatDaemonClientWriteTimeout))
+			if err := writeChatDaemonLine(c.conn, line); err != nil {
+				c.mu.Lock()
+				c.stopped, c.lines = true, nil
+				onFail := c.onFail
+				c.mu.Unlock()
+				_ = c.conn.Close()
+				if onFail != nil {
+					onFail(c)
+				}
+				return
+			}
+		}
+	}
+}
+
+// stop drops what is still queued and closes the connection.
+func (c *chatDaemonClient) stop() {
+	c.mu.Lock()
+	c.stopped, c.lines = true, nil
+	c.mu.Unlock()
+	c.signal()
+	_ = c.conn.Close()
+}
+
+// flush writes what is already queued, then closes the connection. Each line
+// is bounded by the write timeout, after which the rest is dropped.
+func (c *chatDaemonClient) flush() {
+	c.mu.Lock()
+	c.closing = true
+	c.mu.Unlock()
+	c.signal()
+	<-c.done
+	_ = c.conn.Close()
 }
 
 // chatClientReconnects reports whether the peer is a relay for a client that
@@ -37,26 +121,37 @@ func newChatDaemonClientHub(requests *chatDaemonRequestQueue) *chatDaemonClientH
 }
 
 func (h *chatDaemonClientHub) attach(conn net.Conn, ready remoteChatServerReady) (*chatDaemonClient, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	client := &chatDaemonClient{conn: conn, reconnects: chatClientReconnects(conn), pid: chatPeerPID(conn)}
+	client := &chatDaemonClient{conn: conn, reconnects: chatClientReconnects(conn), pid: chatPeerPID(conn), onFail: h.drop}
+	// The client is not registered yet, so nothing else writes to it; the
+	// hub lock is not held while a slow connection takes the ready line.
+	_ = conn.SetWriteDeadline(time.Now().Add(chatDaemonClientWriteTimeout))
 	if err := writeChatDaemonReady(conn, ready); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	// Replayed requests are queued before any later broadcast.
 	if err := h.requests.writePending(client); err != nil {
-		_ = conn.Close()
+		client.stop()
 		return nil, err
 	}
 	h.clients[client] = struct{}{}
 	return client, nil
 }
 
+// drop forgets a client whose connection failed.
+func (h *chatDaemonClientHub) drop(client *chatDaemonClient) {
+	h.mu.Lock()
+	delete(h.clients, client)
+	h.mu.Unlock()
+}
+
 func (h *chatDaemonClientHub) detach(client *chatDaemonClient) {
 	h.mu.Lock()
 	delete(h.clients, client)
 	h.mu.Unlock()
-	_ = client.conn.Close()
+	client.stop()
 }
 
 func (h *chatDaemonClientHub) closeAll() {
@@ -67,8 +162,10 @@ func (h *chatDaemonClientHub) closeAll() {
 		delete(h.clients, client)
 	}
 	h.mu.Unlock()
+	// The last lines, such as jara/session/ended, reach every client that
+	// still takes them; a stalled one holds this up only for the timeout.
 	for _, client := range clients {
-		_ = client.conn.Close()
+		client.flush()
 	}
 }
 
@@ -118,10 +215,10 @@ func (h *chatDaemonClientHub) broadcast(line []byte, message appMessage) {
 			h.requests.remove(resolved.RequestID)
 		}
 	}
+	// Queuing does not block: each client's writer delivers in this order.
 	for client := range h.clients {
 		if err := client.write(line); err != nil {
 			delete(h.clients, client)
-			_ = client.conn.Close()
 		}
 	}
 }

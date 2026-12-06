@@ -84,8 +84,77 @@ func TestChatDaemonRequestQueueWriteFailure(t *testing.T) {
 	queue.add(json.RawMessage(`1`), []byte(`{"id":1,"method":"x"}`))
 	client, ui, _ := pipeDaemonClient(t)
 	_ = ui.Close()
+	failed := make(chan struct{})
+	client.onFail = func(*chatDaemonClient) { close(failed) }
+	// Lines are queued; the client's writer finds the connection closed.
+	if err := queue.writePending(client); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-failed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("a failed write was not reported")
+	}
 	if err := queue.writePending(client); err == nil {
-		t.Fatal("write to a closed client succeeded")
+		t.Fatal("write to a failed client succeeded")
+	}
+}
+
+func waitDaemonClientCount(t *testing.T, hub *chatDaemonClientHub, want int) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for hub.count() != want {
+		if time.Now().After(deadline) {
+			t.Fatalf("count = %d, want %d", hub.count(), want)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// One client that stops reading must not hold up broadcasts to the others or
+// the daemon's view of who is attached.
+func TestChatDaemonClientHubBroadcastDoesNotWaitForAStalledClient(t *testing.T) {
+	hub := newChatDaemonClientHub(newChatDaemonRequestQueue())
+	ready := remoteChatServerReady{CWD: "/w"}
+	attach := func() *bufio.Reader {
+		daemon, ui := net.Pipe()
+		t.Cleanup(func() { _ = daemon.Close(); _ = ui.Close() })
+		reader := bufio.NewReader(ui)
+		attached := make(chan error, 1)
+		go func() { _, err := hub.attach(daemon, ready); attached <- err }()
+		readPipeLines(t, reader, 1)
+		if err := <-attached; err != nil {
+			t.Fatal(err)
+		}
+		return reader
+	}
+	liveReader := attach()
+	attach() // never read from again: writes to it block until the timeout
+	lines := []string{`{"method":"a"}`, `{"method":"b"}`, `{"method":"c"}`}
+	returned := make(chan struct{})
+	go func() {
+		for _, line := range lines {
+			hub.broadcast([]byte(line), appMessage{Method: "x"})
+		}
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(time.Second):
+		t.Fatal("broadcast waited for a stalled client")
+	}
+	counted := make(chan int, 1)
+	go func() { counted <- hub.count() }()
+	select {
+	case count := <-counted:
+		if count != 2 {
+			t.Fatalf("count = %d", count)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("count waited for a stalled client")
+	}
+	if got := readPipeLines(t, liveReader, 3); strings.Join(got, ",") != strings.Join(lines, ",") {
+		t.Fatalf("live client read %q", got)
 	}
 }
 
@@ -166,9 +235,7 @@ func TestChatDaemonClientHubBroadcastQueuesServerRequestsAndDropsDeadClients(t *
 		t.Fatalf("broadcast %q", line)
 	}
 	wg.Wait()
-	if hub.count() != 1 {
-		t.Fatalf("dead client was kept: %d", hub.count())
-	}
+	waitDaemonClientCount(t, hub, 1) // the dead client's writer drops it
 	if !queue.claim(json.RawMessage(`"ap"`)) {
 		t.Fatal("server request was not queued for replay")
 	}
