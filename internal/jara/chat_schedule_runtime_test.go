@@ -273,6 +273,27 @@ func TestChatScheduleManagerRunsDuePromptsInOrder(t *testing.T) {
 	m.handleAppMessage(turnCompleted(t, "turn-2", "completed")) // no active job: ignored
 }
 
+func TestScheduledTurnCompletingBeforeItsStartResponseFinishes(t *testing.T) {
+	m := newTestScheduleManager(t)
+	var input bytes.Buffer
+	var inputMu sync.Mutex
+	job, _ := m.add("th", "quick", time.Now().Add(time.Hour))
+	makeDue(m, job.ID, time.Second)
+	if err := m.startDue(&input, &inputMu, func() bool { return false }); err != nil || !m.running() {
+		t.Fatalf("start: %v", err)
+	}
+	// A subagent's turn in another thread is not the scheduled one.
+	m.handleAppMessage(appMessage{Method: "turn/completed", Params: json.RawMessage(`{"threadId":"child","turn":{"id":"c1","status":"completed"}}`)})
+	if !m.running() {
+		t.Fatal("a subagent's turn finished the schedule")
+	}
+	m.handleAppMessage(appMessage{Method: "turn/completed", Params: json.RawMessage(`{"threadId":"th","turn":{"id":"turn-1","status":"completed"}}`)})
+	m.handleAppMessage(appResponse(t, "jara-schedule-start-"+job.ID, map[string]any{"turn": map[string]string{"id": "turn-1"}}, ""))
+	if m.running() || m.list("th")[0].Status != "completed" {
+		t.Fatalf("schedule stuck running: %+v", m.list("th"))
+	}
+}
+
 func TestChatScheduleManagerStartFailures(t *testing.T) {
 	m := newTestScheduleManager(t)
 	var inputMu sync.Mutex

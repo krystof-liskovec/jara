@@ -340,11 +340,12 @@ func (m *chatScheduleManager) handleAppMessage(message appMessage) {
 		_ = m.saveLocked()
 		return
 	}
-	if message.Method != "turn/completed" {
+	if message.Method != "turn/started" && message.Method != "turn/completed" {
 		return
 	}
 	var event struct {
-		Turn struct {
+		ThreadID string `json:"threadId"`
+		Turn     struct {
 			ID     string `json:"id"`
 			Status string `json:"status"`
 		} `json:"turn"`
@@ -353,7 +354,14 @@ func (m *chatScheduleManager) handleAppMessage(message appMessage) {
 		return
 	}
 	job := m.activeJobLocked()
-	if job == nil || job.TurnID == "" || job.TurnID != event.Turn.ID {
+	if job == nil {
+		return
+	}
+	// The turn's events can arrive before the turn/start response names it.
+	if job.TurnID == "" && m.requestID != "" && event.Turn.ID != "" && (event.ThreadID == "" || event.ThreadID == job.ThreadID) {
+		job.TurnID = event.Turn.ID
+	}
+	if message.Method != "turn/completed" || job.TurnID == "" || job.TurnID != event.Turn.ID {
 		return
 	}
 	if event.Turn.Status == "completed" {
