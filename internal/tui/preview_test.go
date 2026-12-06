@@ -30,14 +30,13 @@ func previewLauncher() Launcher {
 	}
 	return Launcher{Host: "jellyfish", Projects: []Project{
 		{Item: Item{Icon: "●", Title: "jara", Badge: "desktop", Tone: ToneLocal, Detail: "main · krystof.liskovec@gitea"}, Status: "● runs on desktop · working", StatusTone: ToneBusy,
-			NewRow: 0,
 			Places: []Item{{Icon: "●", Title: "desktop", Detail: "Runs there; you watch from here", Tone: ToneLocal}, {Icon: "◐", Title: "jellyfish (this host)", Detail: "desktop hands over first", Tone: ToneRemote}},
 			Rows: []Item{{Icon: "+", Title: "New conversation", Detail: "Codex · asks where to run it", Tone: ToneAccent, AskPlace: true},
 				conv("Fix sync lockout", "Codex · 2m ago", "working", ToneBusy),
 				conv("Idle file watcher", "Codex · 1h ago", "", ToneNone),
 				conv("Menu redesign", "Claude · yesterday", "", ToneNone)}},
-		{Item: Item{Icon: "◐", Title: "anytoggl", Badge: "remote", Tone: ToneRemote}, Status: "◐ runs on this host · idle", StatusTone: ToneRemote, NewRow: -1},
-		{Item: Item{Icon: "○", Title: "website", Tone: ToneMuted}, NewRow: -1},
+		{Item: Item{Icon: "◐", Title: "anytoggl", Badge: "remote", Tone: ToneRemote}, Status: "◐ runs on this host · idle", StatusTone: ToneRemote},
+		{Item: Item{Icon: "○", Title: "website", Tone: ToneMuted}},
 	}, More: []Item{{Icon: "⇄", Title: "Devices", Badge: "2 online"}, {Icon: "↻", Title: "All Codex conversations"}, {Icon: "✦", Title: "Diagnostics"}}}
 }
 

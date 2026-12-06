@@ -86,13 +86,9 @@ func (m launcherModel) footer() string {
 	case placePane:
 		return keys(t, cells, "↑↓", "choose", "⏎", "start", "esc", "cancel")
 	case rowsPane:
-		return keys(t, cells, "↑↓", "move", "⏎", "open", "n", "new", "esc", "projects", "type", "search", "r", "refresh")
+		return keys(t, cells, "↑↓", "move", "⏎", "open", "esc", "projects", "type", "search", "^r", "refresh")
 	}
-	pairs := []string{"↑↓", "move", "⏎", "open"}
-	if m.project >= 0 && m.data.Projects[m.project].NewRow >= 0 {
-		pairs = append(pairs, "n", "new")
-	}
-	return keys(t, cells, append(pairs, "type", "search", "r", "refresh", "esc", "quit")...)
+	return keys(t, cells, "↑↓", "move", "⏎", "open", "type", "search", "^r", "refresh", "esc", "quit")
 }
 
 // sidebar renders the projects and More entries, keeping the selection in

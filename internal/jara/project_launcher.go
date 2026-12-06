@@ -135,13 +135,10 @@ func buildProjectLauncher(data projectBrowserData) (tui.Launcher, []projectLaunc
 		places, placeItems := projectPlaces(p, runner, devices)
 		rows := append(newConversationRows(p), projectConversationRows(p, runner)...)
 		project := tui.Project{Item: tui.Item{Icon: "◆", Title: projectName(p), Detail: projectDetail(p), Badge: badge, Tone: tone},
-			Status: status, StatusTone: tone, Places: placeItems, NewRow: -1}
-		for i, row := range rows {
+			Status: status, StatusTone: tone, Places: placeItems}
+		for _, row := range rows {
 			item := menuTUIItems([]menuItem{row})[0]
 			if row.Kind == "new" {
-				if project.NewRow < 0 {
-					project.NewRow = i
-				}
 				item.AskPlace = true
 				if len(places) > 1 {
 					item.Detail += " · asks where to run it"
@@ -259,7 +256,8 @@ func launcherMoreEntries() []menuItem {
 	if hosts := otherNetworkHosts(); len(hosts) > 0 {
 		more = append(more, menuItem{Title: "Other hosts", Detail: fmt.Sprintf("%d hosts", len(hosts)), Kind: "hosts"})
 	}
-	return append(more, blankProjectEntry, browseRepositoriesEntry, menuItem{Title: "Diagnostics", Detail: "Host health", Kind: "diagnostics"})
+	return append(more, blankProjectEntry, browseRepositoriesEntry, menuItem{Title: "Diagnostics", Detail: "Host health", Kind: "diagnostics"},
+		menuItem{Title: "Refresh projects", Detail: "Reload conversations", Kind: "refresh"})
 }
 
 func openLauncherMore(entry menuItem) (menuItem, error) {

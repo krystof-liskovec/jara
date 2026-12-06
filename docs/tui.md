@@ -34,20 +34,20 @@ Typing searches titles and details; long lists scroll with the selection.
 │ MORE                      │    Default provider · asks where to run│
 │  ⇄ Devices                │  ○ Fix sync lockout     desktop        │
 │  ✦ Diagnostics            │    Codex · working · recent            │
-│                           │  ○ Idle file watcher                   │
-╰─ ↑↓ move  ⏎ open  n new  type search  r refresh  esc quit ─────────╯
+│  ✦ Refresh projects       │  ○ Idle file watcher                   │
+╰─ ↑↓ move  ⏎ open  type search  ^r refresh  esc quit ───────────────╯
 ```
 
 The sidebar lists projects, each with where its agent runs now: a device
 (`desktop`, green, orange while a turn runs; `⏾` when it went offline), this
-host (`host`, blue), or nothing. Below them are Devices, Other hosts and
-Diagnostics. The right pane shows the selected project: where it runs, its
+host (`host`, blue), or nothing. Below them are Devices, Other hosts,
+Diagnostics and Refresh projects. The right pane shows the selected project: where it runs, its
 branch and origin, a *New conversation* row (on the default provider; `/model`
 switches inside it), and its conversations, newest first. Conversations a
 device checkpointed here are listed too, even when this host never ran them;
 the one a machine has open carries that machine's name.
 
-Starting a new conversation (Enter on its row, or `n`) asks where to run it
+Starting a new conversation (Enter on its row, the first one) asks where to run it
 when there is a choice, in the Jara interface:
 
 - **The device running the workspace** — it starts there and you follow it
@@ -96,8 +96,8 @@ distinguish repositories with the same name. Projects sort by the most recently
 updated conversation. Empty registered projects remain available for new chats.
 
 Projects reloads history, terminal counts and where each project runs when you
-return to the list. Press `r` in the launcher (or choose **Refresh projects** in
-the plain menus) to fetch chats created elsewhere while it was open.
+return to the list. Press Ctrl-R or F5 in the launcher, or choose **Refresh
+projects** (in its sidebar and in the plain menus), to fetch chats created elsewhere while it was open.
 History failures display **History unavailable**, rather than a misleading zero
 count; partial results show a lower-bound count and **history incomplete**.
 The Codex history fallback remains available, with the loading error visible.
@@ -170,16 +170,15 @@ Up/Down (or Ctrl-P/Ctrl-N) move the selection; Page Up/Down and
 Home/End jump. Right and Enter open the selected item, and in menus that
 number their rows, `1`–`9` open the rows numbered on screen while no search is
 active. Left, Escape and Backspace return to the parent menu. Typing letters
-always searches, so there are no single-letter shortcuts such as `j`, `k` or
-`q` (the launcher's `n` and `r` apply only before a search starts); `/` starts
-a search explicitly.
+always searches, so there are no single-letter shortcuts such as `j`, `k`,
+`q`, `n` or `r`, in the launcher too; `/` starts a search explicitly.
 Backspace edits the search, and once it is empty, another Backspace returns.
 Escape clears a search before it returns. These keys work with both standard
 and application-mode terminal arrow sequences.
 
 In the launcher, Tab or Right moves from the projects to the selected
-project's rows, Left or Escape moves back, `n` starts a new conversation and
-`r` reloads. Escape on the projects leaves.
+project's rows, Left or Escape moves back, Enter on the first row starts a new
+conversation and Ctrl-R (or F5) reloads. Escape on the projects leaves.
 
 Ctrl-C (or Ctrl-D) closes the entire Jara interface, including through nested
 menus and an SSH client menu. It never means Back. Jara restores terminal state

@@ -29,7 +29,6 @@ type Project struct {
 	// Places are where a new conversation may run, the default first. A
 	// row with AskPlace asks among them when there is more than one.
 	Places []Item
-	NewRow int // the row n starts; -1 when nothing can be started
 }
 
 // ChoiceKind says what a Choice selected.
@@ -136,12 +135,9 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *launcherModel) sidebarKey(key tea.KeyPressMsg) bool {
-	if !m.side.searching && key.String() == "r" {
+	if refreshKey(key) {
 		m.choice = Choice{Kind: ChoseRefresh, Project: m.project, Row: -1, More: -1}
 		return true
-	}
-	if !m.side.searching && key.String() == "n" && m.project >= 0 && m.data.Projects[m.project].NewRow >= 0 {
-		return m.openRow(m.data.Projects[m.project].NewRow)
 	}
 	used, open := m.side.key(key, m.sidebarRows())
 	if used && !open {
@@ -175,16 +171,9 @@ func (m *launcherModel) rowsKey(key tea.KeyPressMsg) bool {
 		m.focus = sidebarPane
 		return false
 	}
-	if !m.rows.searching {
-		switch key.String() {
-		case "r":
-			m.choice = Choice{Kind: ChoseRefresh, Project: m.project, Row: m.rows.current(), More: -1}
-			return true
-		case "n":
-			if row := m.data.Projects[m.project].NewRow; row >= 0 {
-				return m.openRow(row)
-			}
-		}
+	if refreshKey(key) {
+		m.choice = Choice{Kind: ChoseRefresh, Project: m.project, Row: m.rows.current(), More: -1}
+		return true
 	}
 	used, open := m.rows.key(key, m.rowCapacity())
 	if open || !used && key.String() == "right" {
@@ -198,6 +187,12 @@ func (m *launcherModel) rowsKey(key tea.KeyPressMsg) bool {
 		m.focus = sidebarPane
 	}
 	return false
+}
+
+// refreshKey reports Ctrl-R or F5, which reload the launcher. Letters always
+// search, so reloading has no letter; the host also lists a Refresh row.
+func refreshKey(key tea.KeyPressMsg) bool {
+	return key.String() == "ctrl+r" || key.String() == "f5"
 }
 
 // openRow chooses row, first asking where to run it when that is open.

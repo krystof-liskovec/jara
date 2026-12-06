@@ -26,6 +26,8 @@ func press(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyBackspace}
 	case "ctrl+c":
 		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+	case "ctrl+r":
+		return tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}
 	}
 	return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
 }
@@ -118,11 +120,11 @@ func TestPickerKeepsTheSelectionOnScreen(t *testing.T) {
 func TestLauncherOpensRowsAndAsksWhereToRun(t *testing.T) {
 	data := previewLauncher()
 	m := newLauncher(data, Options{Width: 100, Height: 24})
-	// Enter on a project moves to its rows; n starts a conversation and,
-	// with two places, asks where.
-	m, quit := drive(t, m, "enter", "n")
+	// Enter on a project moves to its rows, New conversation first; Enter
+	// on it, with two places, asks where.
+	m, quit := drive(t, m, "enter", "enter")
 	if quit || m.focus != placePane {
-		t.Fatalf("n in a project with two places: focus %v quit %v", m.focus, quit)
+		t.Fatalf("new conversation with two places: focus %v quit %v", m.focus, quit)
 	}
 	m, quit = drive(t, m, "down", "enter")
 	if !quit || m.choice.Kind != ChoseRow || m.choice.Row != 0 || m.choice.Place != 1 || m.choice.Project != 0 {
@@ -146,15 +148,19 @@ func TestLauncherOpensRowsAndAsksWhereToRun(t *testing.T) {
 		t.Fatalf("more entry = %+v quit %v", m.choice, quit)
 	}
 	m = newLauncher(data, Options{Width: 100, Height: 24})
-	if m, quit = drive(t, m, "q", "h"); quit || m.side.filter != "qh" {
+	if m, quit = drive(t, m, "n", "r"); quit || m.side.filter != "nr" {
 		t.Fatalf("letters in the sidebar = %q %v", m.side.filter, quit)
+	}
+	m = newLauncher(data, Options{Width: 100, Height: 24})
+	if m, quit = drive(t, m, "enter", "r", "n"); quit || m.focus != rowsPane || m.rows.filter != "rn" {
+		t.Fatalf("letters in the rows = %q %v", m.rows.filter, quit)
 	}
 	m = newLauncher(data, Options{Width: 100, Height: 24})
 	if m, quit = drive(t, m, "esc"); !quit || !errors.Is(m.err, io.EOF) {
 		t.Fatalf("esc in the sidebar = %v %v", m.err, quit)
 	}
 	m = newLauncher(data, Options{Width: 100, Height: 24})
-	if m, quit = drive(t, m, "down", "r"); !quit || m.choice.Kind != ChoseRefresh || m.choice.Side != 1 {
+	if m, quit = drive(t, m, "down", "ctrl+r"); !quit || m.choice.Kind != ChoseRefresh || m.choice.Side != 1 {
 		t.Fatalf("refresh = %+v %v", m.choice, quit)
 	}
 }
