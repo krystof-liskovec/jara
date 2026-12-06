@@ -54,6 +54,7 @@ type chatFrame struct {
 	CursorRow, CursorCol int
 	Targets              []chatTapTarget // tappable regions, for phones
 	TranscriptRows       int             // rows the conversation fills
+	MaxScrollOffset      int             // how far back the transcript shown scrolls
 }
 
 type chatViewLine struct {
@@ -171,6 +172,9 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 	}
 	visibleTranscript, _, _ := chatTranscriptWindow(transcript, transcriptRows, model.ScrollOffset)
 	frame.TranscriptRows = transcriptRows
+	// Counted after short screens collapse blank lines, so it matches what
+	// is shown.
+	frame.MaxScrollOffset = max(0, len(transcript)-transcriptRows)
 
 	row := 0
 	for i := 0; i < transcriptRows; i++ {

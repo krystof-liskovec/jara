@@ -194,3 +194,18 @@ func TestFileChangesListEveryFileBeforeTheDiffs(t *testing.T) {
 		t.Fatalf("summary first:\n%s", text)
 	}
 }
+
+// Short screens collapse blank lines, so the scroll offset is kept within
+// the lines actually shown: the first press back down moves the view.
+func TestShortScreenScrollStopsAtTheOldestShownLine(t *testing.T) {
+	term, _ := newTestChatTerminal(t)
+	for i := range 12 {
+		term.transcript.WriteChatRole("assistant", "reply "+strings.Repeat("x", i+1)+"\n\n\n\nmore\n")
+	}
+	term.scrollOffset = 1000
+	top := chatScreenText(term.frame(44, 14, time.Now()))
+	term.scrollOffset--
+	if down := chatScreenText(term.frame(44, 14, time.Now())); down == top {
+		t.Fatalf("scrolling down from the top did nothing (offset %d):\n%s", term.scrollOffset, down)
+	}
+}
