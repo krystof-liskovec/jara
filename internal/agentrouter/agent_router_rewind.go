@@ -130,7 +130,7 @@ func (r *agentRouter) compactClaude(id json.RawMessage, thread *Thread) {
 	}
 	s.compacting = true
 	r.reply(id, map[string]any{})
-	_ = s.startTurnRecorded(nil, "/compact", "", false)
+	_ = s.startTurnRecorded(nil, "/compact", "", false, claudeTurnRequest{})
 	if s.turnID != "" {
 		s.r.notify("item/started", map[string]any{"threadId": thread.ID, "turnId": s.turnID, "item": map[string]any{"id": s.turnID + "-compact", "type": "contextCompaction"}})
 	}

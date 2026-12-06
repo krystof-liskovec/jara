@@ -305,16 +305,13 @@ func (r *agentRouter) startTurn(id json.RawMessage, params json.RawMessage) erro
 		} else if thread.claude == nil {
 			thread.claude = newClaudeSession(r, thread, thread.Current().BackendID, thread.Current().Started)
 		}
+		turn := claudeTurnRequest{images: turnImages(params), effort: request.Effort}
 		if request.Model != "" {
-			thread.Model = resolveClaudeDefault(request.Model)
-		}
-		if request.Effort != "" {
-			thread.Effort = request.Effort
+			turn.model = resolveClaudeDefault(request.Model)
 		}
 		thread.Save()
 		thread.claude.syncPermissionMode()
-		thread.claude.images = turnImages(params)
-		return thread.claude.startTurn(id, message, text)
+		return thread.claude.startRequestedTurn(id, message, text, turn)
 	}
 	if !switching {
 		return r.callCodex(codexCall{uiID: id, method: "turn/start"}, r.codexParams(params))

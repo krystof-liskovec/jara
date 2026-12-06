@@ -37,7 +37,6 @@ type claudeSession struct {
 	compacting    bool  // the running turn is Claude Code's /compact
 	contextTokens int64 // tokens in context after the latest model call
 	contextWindow int64 // model context window Claude Code reported
-	images        []map[string]any
 
 	resolvedModel string            // concrete model Claude Code reported at startup
 	mcpServers    []claudeMCPStatus // the MCP servers it reported at startup
@@ -73,6 +72,14 @@ type claudeTool struct {
 type queuedClaudeTurn struct {
 	id                  json.RawMessage
 	message, transcript string
+	request             claudeTurnRequest
+}
+
+// claudeTurnRequest is what a user's turn brings besides its text. It belongs
+// to that turn alone: the model and effort are kept only once it starts.
+type claudeTurnRequest struct {
+	images        []map[string]any
+	model, effort string
 }
 
 type claudeApproval struct {
@@ -213,16 +220,22 @@ func (s *claudeSession) ensureProcess() error {
 // as transcript. The entry is added only once the turn really opens, so a
 // queued or rejected message cannot take the running turn's reply.
 func (s *claudeSession) startTurn(id json.RawMessage, message, transcript string) error {
-	return s.startTurnRecorded(id, message, transcript, true)
+	return s.startTurnRecorded(id, message, transcript, true, claudeTurnRequest{})
 }
 
-// startTurnRecorded is startTurn; record false adds no transcript entry, for
-// a turn that is not part of the exchange, like a compaction.
-func (s *claudeSession) startTurnRecorded(id json.RawMessage, message, transcript string, record bool) error {
+// startRequestedTurn is startTurn for a user's turn with its images and the
+// model and effort it chose.
+func (s *claudeSession) startRequestedTurn(id json.RawMessage, message, transcript string, request claudeTurnRequest) error {
+	return s.startTurnRecorded(id, message, transcript, true, request)
+}
+
+// startTurnRecorded is startRequestedTurn; record false adds no transcript
+// entry, for a turn that is not part of the exchange, like a compaction.
+func (s *claudeSession) startTurnRecorded(id json.RawMessage, message, transcript string, record bool, request claudeTurnRequest) error {
 	if s.turnID != "" {
 		if s.goalTurn && id != nil {
 			// The user's message runs right after the goal continuation.
-			s.queued = append(s.queued, queuedClaudeTurn{id: id, message: message, transcript: transcript})
+			s.queued = append(s.queued, queuedClaudeTurn{id: id, message: message, transcript: transcript, request: request})
 			return nil
 		}
 		if id != nil {
@@ -234,7 +247,15 @@ func (s *claudeSession) startTurnRecorded(id json.RawMessage, message, transcrip
 		s.goalTurn = false
 		s.crunchTurn = strings.HasPrefix(string(id), `"jara-crunch-`)
 	}
+	model, effort := s.thread.Model, s.thread.Effort
+	if request.model != "" {
+		s.thread.Model = request.model
+	}
+	if request.effort != "" {
+		s.thread.Effort = request.effort
+	}
 	if err := s.ensureProcess(); err != nil {
+		s.thread.Model, s.thread.Effort = model, effort
 		if id != nil {
 			s.r.fail(id, err.Error())
 		}
@@ -244,8 +265,7 @@ func (s *claudeSession) startTurnRecorded(id json.RawMessage, message, transcrip
 		s.thread.beginTurn(transcript, protocol.AgentClaude)
 	}
 	s.openTurn(id)
-	content := append([]map[string]any{{"type": "text", "text": message}}, s.images...)
-	s.images = nil
+	content := append([]map[string]any{{"type": "text", "text": message}}, request.images...)
 	if err := s.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}}); err != nil {
 		s.finishTurn("failed", "send prompt to Claude Code: "+err.Error())
 	}

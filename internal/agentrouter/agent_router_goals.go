@@ -139,7 +139,7 @@ func (r *agentRouter) afterClaudeTurn(s *claudeSession, status, reply string, to
 	if len(s.queued) > 0 {
 		next := s.queued[0]
 		s.queued = s.queued[1:]
-		_ = s.startTurn(next.id, next.message, next.transcript)
+		_ = s.startRequestedTurn(next.id, next.message, next.transcript, next.request)
 		return
 	}
 	// Crunch drives its own turns; continuing here would run them twice.
