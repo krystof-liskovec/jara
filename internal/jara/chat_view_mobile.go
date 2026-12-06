@@ -76,3 +76,37 @@ func collapseChatBlankLines(lines []chatViewLine) []chatViewLine {
 	}
 	return out
 }
+
+// fitChatBorderControls joins the controls that ride in the input's bottom
+// border into a label of at most room cells, so the auto-mode glyph and the
+// corner stay on screen: the context meter and host go first, then the
+// model's name is shortened. It returns the label and the model as shown.
+func fitChatBorderControls(room int, send, model, reasoning, meter, host, auto string) (label, modelText string) {
+	join := func(parts ...string) string {
+		var kept []string
+		for _, part := range parts {
+			if part != "" {
+				kept = append(kept, part)
+			}
+		}
+		return strings.Join(kept, " · ")
+	}
+	for _, text := range []string{join(send, model, reasoning, meter, host, auto), join(send, model, reasoning, host, auto)} {
+		if uniseg.StringWidth(text) <= room {
+			return " " + text + " ", model
+		}
+	}
+	if model != "" {
+		without := uniseg.StringWidth(join(send, "x", reasoning, auto)) - 1
+		if fit := room - without; fit >= 2 {
+			model = fitChatView(model, min(fit, uniseg.StringWidth(model)))
+			return " " + join(send, model, reasoning, auto) + " ", model
+		}
+	}
+	for _, parts := range [][]string{{send, reasoning, auto}, {reasoning, auto}} {
+		if text := join(parts...); uniseg.StringWidth(text) <= room {
+			return " " + text + " ", ""
+		}
+	}
+	return " " + auto + " ", ""
+}

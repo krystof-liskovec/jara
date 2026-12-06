@@ -46,7 +46,9 @@ Prompts typed while a window reconnects wait in that window until it is back.
   `auto_review` reviewer, and Claude Code runs in its `auto` permission mode.
   `/auto off` returns to asking you, and `/auto status` reports the mode.
   Shift+Tab (or tapping the control) toggles it too; the controls under the
-  input show `⏵⏵ Auto mode on` or `◇ Auto mode off`. The choice applies from
+  input show `⏵⏵ Auto mode on` or `◇ Auto mode off` (just `⏵⏵` or `◇` on
+  narrow or short screens, where the context meter and host give way and the
+  model's name is shortened first so the control stays on screen). The choice applies from
   the next turn and resets to on when Jara reopens. In auto mode, an approval
   the reviewer still passes to you is allowed automatically after 3 minutes
   without an answer, so an unattended session does not stay stuck; the

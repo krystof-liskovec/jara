@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rivo/uniseg"
 	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/protocol"
 )
@@ -52,6 +53,34 @@ func TestShortScreensKeepTheConversationVisible(t *testing.T) {
 	tall := renderChatView(model, 44, 30, menuColorsForTerminal(), false)
 	if last := tall.Lines[29]; !strings.Contains(last, "◔ Context 82% left") {
 		t.Fatalf("the controls are the last row: %q", last)
+	}
+}
+
+func TestNarrowControlsKeepTheAutoModeOnScreen(t *testing.T) {
+	model := chatViewModel{ControlModel: "claude-sonnet-4-5", ControlReasoning: "Medium", ControlContext: "72% left", ControlHost: "jellyfish"}
+	tappable := func(frame chatFrame, row int, segment, action string) bool {
+		line := frame.Lines[row]
+		index := strings.Index(line, segment)
+		return index >= 0 && frame.target(row, uniseg.StringWidth(line[:index])) == action
+	}
+	// Short: the controls ride in the border, which keeps its corner.
+	for _, width := range []int{40, 30} {
+		frame := renderChatView(model, width, 12, menuColorsForTerminal(), false)
+		bottom := frame.Lines[11]
+		if !strings.HasSuffix(bottom, "╯") || !tappable(frame, 11, "⏵⏵", "auto") || !tappable(frame, 11, "claude", "model") {
+			t.Fatalf("border %q targets %+v", bottom, frame.Targets)
+		}
+	}
+	// Narrow but tall: the model and auto mode share a row that fits.
+	frame := renderChatView(model, 34, 30, menuColorsForTerminal(), false)
+	row := -1
+	for i, line := range frame.Lines {
+		if strings.Contains(line, "◈") {
+			row = i
+		}
+	}
+	if row < 0 || uniseg.StringWidth(strings.TrimRight(frame.Lines[row], " ")) > 34 || !tappable(frame, row, "⏵⏵", "auto") || !tappable(frame, row, "◈", "model") {
+		t.Fatalf("controls %q targets %+v", frame.Lines[max(row, 0)], frame.Targets)
 	}
 }
 

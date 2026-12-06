@@ -99,6 +99,9 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 		contextMeter = "  ◔ Context " + textutil.SanitizeText(model.ControlContext)
 	}
 	autoMode := chatAutoModeLabel(model.ControlAutoOff)
+	if narrow || short {
+		autoMode, _, _ = strings.Cut(autoMode, " ") // just the glyph fits
+	}
 	autoControl := "  " + autoMode + keyLabel("Shift+Tab")
 	modelControl += keyLabel("F2/F3")
 	hostControl := "" // where the agent runs, when that is a remote host
@@ -111,14 +114,19 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 	}
 	controls := modelControl + extras + autoControl
 	controlLines := []string{controls}
-	if uniseg.StringWidth(" "+controls) > width {
+	if short {
+		controlLines = nil
+	} else if uniseg.StringWidth(" "+controls) > width {
+		// Shorten the model so the auto-mode control stays on screen.
+		if over := uniseg.StringWidth(" "+modelControl+autoControl) - width; over > 0 {
+			controlModel = fitChatView(controlModel, uniseg.StringWidth(controlModel)-over)
+			_, modelControl = chatModelControl(controlModel, controlReasoning)
+			modelControl += keyLabel("F2/F3")
+		}
 		controlLines = []string{modelControl + autoControl}
 		if extras != "" {
 			controlLines = append(controlLines, strings.TrimSpace(extras))
 		}
-	}
-	if short {
-		controlLines = nil
 	}
 	controlRows := len(controlLines)
 	approvalRows := btoi(model.ApprovalPending)
@@ -253,19 +261,9 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 	}
 	if short {
 		// The controls ride in the bottom border: tap the model or reasoning.
-		parts := []string{controlModel, controlReasoning}
-		if label := strings.TrimSpace(sendLabel); label != "" {
-			parts = append([]string{label}, parts...)
-		}
-		if meter := textutil.SanitizeText(model.ControlContext); meter != "" {
-			parts = append(parts, meter)
-		}
-		if hostControl != "" {
-			parts = append(parts, hostControl)
-		}
-		autoMode, _, _ = strings.Cut(autoMode, " ") // just the glyph fits
-		parts = append(parts, autoMode)
-		sendLabel = " " + strings.Join(parts, " · ") + " "
+		more := visibleStart+inputRows < len(composerLines)
+		sendLabel, controlModel = fitChatBorderControls(width-4-2*btoi(more), strings.TrimSpace(sendLabel), controlModel, controlReasoning,
+			textutil.SanitizeText(model.ControlContext), hostControl, autoMode)
 	}
 	bottom := chatComposerBorder(width, "╰", "╯", sendLabel, visibleStart+inputRows < len(composerLines))
 	frame.Lines[row] = paintChatViewLine(bottom, "composer-border", "", false, width, palette, color)
