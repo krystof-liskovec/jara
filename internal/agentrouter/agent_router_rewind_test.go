@@ -72,6 +72,21 @@ func TestClaudeRewindCompactContextAndImages(t *testing.T) {
 	}
 }
 
+// A compaction Claude Code cannot start for fails and leaves the next turn a
+// real one.
+func TestClaudeCompactionThatCannotStartFails(t *testing.T) {
+	t.Setenv("JARA_DATA", t.TempDir())
+	t.Setenv("JARA_CLAUDE_BIN", t.TempDir()+"/missing-claude")
+	toUI := &lockedBuffer{}
+	r := &agentRouter{out: toUI, events: make(chan routerEvent, 8), threads: map[string]*Thread{}}
+	thread := &Thread{ID: "th", CWD: t.TempDir(), Segments: []ThreadSegment{{Agent: protocol.AgentClaude, BackendID: "b", StartTurn: 1, Started: true}}}
+	thread.claude = newClaudeSession(r, thread, "b", true)
+	r.compactClaude([]byte(`5`), thread)
+	if ui := toUI.b.String(); thread.claude.compacting || !strings.Contains(ui, `"error"`) || strings.Contains(ui, `"result"`) {
+		t.Fatalf("compacting %v, to the interface: %s", thread.claude.compacting, ui)
+	}
+}
+
 func TestCodexRewindRevertsNatively(t *testing.T) {
 	agentfake.Setup(t)
 	h := startRouterHarness(t, protocol.AgentCodex)

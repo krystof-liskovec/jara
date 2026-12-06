@@ -122,6 +122,12 @@ func (r *agentRouter) compactClaude(id json.RawMessage, thread *Thread) {
 		r.fail(id, "there is nothing to compact yet")
 		return
 	}
+	// Start Claude Code first: a compaction that cannot open its turn must
+	// not leave the next real turn marked as one.
+	if err := s.ensureProcess(); err != nil {
+		r.fail(id, err.Error())
+		return
+	}
 	s.compacting = true
 	r.reply(id, map[string]any{})
 	_ = s.startTurnRecorded(nil, "/compact", "", false)
