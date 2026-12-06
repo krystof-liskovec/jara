@@ -458,8 +458,9 @@ Native conversation migration is **unavailable**, with an explicit error and no
 source changes. See [migration findings](docs/migration.md). No summary fallback
 is substituted automatically.
 
-Run `go test ./...`, `go vet ./...`, and `staticcheck ./...` for local checks, and the tests again after a Codex upgrade
-(they check its app-server protocol). Use `go test -race ./...` when a C compiler is available. Container build and transport test commands are in the [verification guide](docs/verification.md#repeat-the-tests).
+Run `go test -shuffle=on ./...`, `go vet ./...`, and `staticcheck ./...` for local checks, and the tests again after a Codex upgrade
+(they check its app-server protocol). Shuffling catches tests that depend on what an earlier test left behind; a failure prints
+the `-test.shuffle` seed that reproduces it. Use `go test -race -shuffle=on ./...` when a C compiler is available. Container build and transport test commands are in the [verification guide](docs/verification.md#repeat-the-tests).
 
 The transport test (`scripts/e2e.py`) uses temporary keys and a fake Codex
 app-server behind Jara's interface; `scripts/toolchains_e2e.py` runs the actual
