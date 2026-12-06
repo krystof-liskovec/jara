@@ -68,8 +68,8 @@ type claudeTool struct {
 }
 
 type queuedClaudeTurn struct {
-	id      json.RawMessage
-	message string
+	id                  json.RawMessage
+	message, transcript string
 }
 
 type claudeApproval struct {
@@ -193,11 +193,20 @@ func (s *claudeSession) ensureProcess() error {
 	return nil
 }
 
-func (s *claudeSession) startTurn(id json.RawMessage, message string) error {
+// startTurn sends message as a new turn, which the conversation record shows
+// as transcript. The entry is added only once the turn really opens, so a
+// queued or rejected message cannot take the running turn's reply.
+func (s *claudeSession) startTurn(id json.RawMessage, message, transcript string) error {
+	return s.startTurnRecorded(id, message, transcript, true)
+}
+
+// startTurnRecorded is startTurn; record false adds no transcript entry, for
+// a turn that is not part of the exchange, like a compaction.
+func (s *claudeSession) startTurnRecorded(id json.RawMessage, message, transcript string, record bool) error {
 	if s.turnID != "" {
 		if s.goalTurn && id != nil {
 			// The user's message runs right after the goal continuation.
-			s.queued = append(s.queued, queuedClaudeTurn{id: id, message: message})
+			s.queued = append(s.queued, queuedClaudeTurn{id: id, message: message, transcript: transcript})
 			return nil
 		}
 		if id != nil {
@@ -214,6 +223,9 @@ func (s *claudeSession) startTurn(id json.RawMessage, message string) error {
 			s.r.fail(id, err.Error())
 		}
 		return nil
+	}
+	if record {
+		s.thread.beginTurn(transcript, protocol.AgentClaude)
 	}
 	s.openTurn(id)
 	content := append([]map[string]any{{"type": "text", "text": message}}, s.images...)

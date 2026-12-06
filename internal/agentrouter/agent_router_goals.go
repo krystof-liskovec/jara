@@ -101,9 +101,8 @@ func (r *agentRouter) continueGoal(threadID string) {
 		return
 	}
 	thread.goalContinuations++
-	thread.beginTurn("(continuing toward the goal)", protocol.AgentClaude)
 	thread.claude.goalTurn = true
-	_ = thread.claude.startTurn(nil, goalPreamble(thread.Goal)+"Continue working toward the goal.")
+	_ = thread.claude.startTurn(nil, goalPreamble(thread.Goal)+"Continue working toward the goal.", "(continuing toward the goal)")
 }
 
 func (r *agentRouter) updateGoalStatus(thread *Thread, status string) {
@@ -140,7 +139,7 @@ func (r *agentRouter) afterClaudeTurn(s *claudeSession, status, reply string, to
 	if len(s.queued) > 0 {
 		next := s.queued[0]
 		s.queued = s.queued[1:]
-		_ = s.startTurn(next.id, next.message)
+		_ = s.startTurn(next.id, next.message, next.transcript)
 		return
 	}
 	// Crunch drives its own turns; continuing here would run them twice.

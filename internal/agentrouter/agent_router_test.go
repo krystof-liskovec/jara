@@ -208,6 +208,19 @@ func TestAgentRouterClaudeGoals(t *testing.T) {
 	h.WaitFor(func(m map[string]any) bool {
 		return m["method"] == "item/agentMessage/delta" && strings.Contains(m["params"].(map[string]any)["delta"].(string), "user says hi")
 	})
+	h.WaitFor(agentfake.IsMethod("turn/completed"))
+	// The queued message got its own transcript entry when it ran; the
+	// continuation kept its reply instead of the message taking it.
+	record := LoadThread(thread)
+	var users []string
+	for _, turn := range record.Turns {
+		users = append(users, turn.User)
+	}
+	last := len(record.Turns) - 1
+	if last < 1 || record.Turns[last].User != "user says hi" || !strings.Contains(record.Turns[last].Reply, "user says hi") ||
+		record.Turns[last-1].User != "(continuing toward the goal)" || record.Turns[last-1].Reply == "" || strings.Contains(record.Turns[last-1].Reply, "user says hi") {
+		t.Fatalf("transcript after a queued message: %q, last two %+v", users, record.Turns[max(0, last-1):])
+	}
 
 	// Switching to Codex carries the active goal.
 	h.Response(h.Request("thread/goal/set", map[string]any{"threadId": thread, "status": "paused"}))

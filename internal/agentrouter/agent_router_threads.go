@@ -279,7 +279,9 @@ func (r *agentRouter) startTurn(id json.RawMessage, params json.RawMessage) erro
 		message = plan.fresh
 	}
 	startTurn := len(thread.Turns) + 1
-	thread.beginTurn(text, target)
+	if target != protocol.AgentClaude {
+		thread.beginTurn(text, target) // Claude's opens with its turn (see startTurn)
+	}
 	if target == protocol.AgentCodex && request.Model != "" {
 		// A new model without an effort runs at its default, unknown here.
 		thread.CodexModel, thread.CodexEffort = request.Model, request.Effort
@@ -311,7 +313,7 @@ func (r *agentRouter) startTurn(id json.RawMessage, params json.RawMessage) erro
 		thread.Save()
 		thread.claude.syncPermissionMode()
 		thread.claude.images = turnImages(params)
-		return thread.claude.startTurn(id, message)
+		return thread.claude.startTurn(id, message, text)
 	}
 	if !switching {
 		return r.callCodex(codexCall{uiID: id, method: "turn/start"}, r.codexParams(params))

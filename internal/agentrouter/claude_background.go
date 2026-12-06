@@ -67,6 +67,5 @@ func (s *claudeSession) wakeIfIdle() {
 	}
 	text, prompt := s.wakeText, s.wakePrompt
 	s.wakeText, s.wakePrompt = "", ""
-	s.thread.beginTurn(text, protocol.AgentClaude)
-	_ = s.startTurn(nil, prompt)
+	_ = s.startTurn(nil, prompt, text)
 }
