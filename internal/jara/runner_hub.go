@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"time"
 
@@ -153,13 +154,17 @@ func runnerRPC(q Request) error {
 
 // storeRunnerCheckpoint saves conversations and scheduled prompts written by
 // writer as the next checkpoint. The caller holds the lease lock.
-func storeRunnerCheckpoint(paths runnerPaths, lease *runnerLease, checkpoint runnerCheckpoint, writer string) error {
+func storeRunnerCheckpoint(paths runnerPaths, stored *runnerLease, checkpoint runnerCheckpoint, writer string) error {
 	if err := os.MkdirAll(paths.threads, 0700); err != nil {
 		return err
 	}
 	if err := checkNativeFiles(paths, checkpoint.Threads); err != nil {
 		return err
 	}
+	// The lease changes only once every file is stored: a caller that saves
+	// it after a failure must not record a checkpoint that is not there.
+	lease := *stored
+	lease.Threads = maps.Clone(stored.Threads)
 	lease.Seq++
 	if lease.Threads == nil {
 		lease.Threads = map[string]int64{}
@@ -194,6 +199,7 @@ func storeRunnerCheckpoint(paths runnerPaths, lease *runnerLease, checkpoint run
 	if writer == runnerHub {
 		lease.HubSeq = lease.Seq
 	}
+	*stored = lease
 	return nil
 }
 
@@ -247,13 +253,15 @@ func checkpointHubConversations(id, root string, paths runnerPaths, lease *runne
 		checkpoint.Schedules = pendingSchedules(daemon.schedules)
 		checkpoint.Crunch = activeCrunch(daemon.crunch)
 	}
-	lease.HubVersions = versions
 	if len(checkpoint.Threads) == 0 && len(checkpoint.Schedules) == 0 && len(checkpoint.Crunch) == 0 && (current == "" || current == lease.Conversation) {
+		lease.HubVersions = versions
 		return nil // nothing changed here since the last checkpoint
 	}
 	if err = storeRunnerCheckpoint(paths, lease, checkpoint, runnerHub); err != nil {
 		return err
 	}
+	// Only now are these versions saved: a failed store exports them again.
+	lease.HubVersions = versions
 	triggerStandbyForward(id, paths)
 	return nil
 }

@@ -1,6 +1,8 @@
 package jara
 
 import (
+	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 )
@@ -54,5 +56,27 @@ func TestWritesWithoutALeaseAreNotChecked(t *testing.T) {
 	}
 	if err := checkWriterLease(Request{Op: "apply", ID: "ws-none", Runner: "laptop", Epoch: 1}); err == nil {
 		t.Fatal("a runner write without any lease was accepted")
+	}
+}
+
+// A checkpoint that fails partway must leave the lease as it was, so the
+// caller cannot record conversations as sent that were never stored.
+func TestFailedCheckpointLeavesLeaseUnchanged(t *testing.T) {
+	runnerTestHomes(t)
+	paths, err := runnerPathSet("ws-partial")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.MkdirAll(paths.thread(".schedules"), 0700); err != nil { // makes the schedules write fail
+		t.Fatal(err)
+	}
+	lease := runnerLease{Workspace: "ws-partial", Seq: 4, Threads: map[string]int64{"old": 4}, Conversation: "old"}
+	before := lease
+	checkpoint := runnerCheckpoint{Current: "new", Threads: []runnerBundle{{ThreadID: "new", Thread: json.RawMessage(`{}`)}}}
+	if err = storeRunnerCheckpoint(paths, &lease, checkpoint, runnerHub); err == nil {
+		t.Fatal("store succeeded despite the failing schedules write")
+	}
+	if lease.Seq != before.Seq || lease.Conversation != "old" || lease.HubSeq != 0 || len(lease.Threads) != 1 || lease.Threads["new"] != 0 {
+		t.Fatalf("lease changed by a failed store: %+v", lease)
 	}
 }

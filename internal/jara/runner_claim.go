@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"os"
 	"time"
 )
 
@@ -72,8 +71,10 @@ func claimRunner(q Request, paths runnerPaths) (runnerClaim, error) {
 			return nil
 		}
 		if lease.LastRunner == runnerHub || lease.LastRunner == "" {
+			// A device continuing without the host's latest turns would
+			// overwrite them with its next checkpoint: refuse the claim.
 			if hubErr := checkpointHubConversations(q.ID, workspace.Path, paths, lease); hubErr != nil {
-				fmt.Fprintln(os.Stderr, "Could not checkpoint the remote host's conversations:", hubErr)
+				return fmt.Errorf("could not save the remote host's conversations for this device; retry: %w", hubErr)
 			}
 		}
 		now := time.Now().Unix()
