@@ -136,7 +136,7 @@ func openHubDeviceSession(device, folder string, fresh bool) error {
 	}
 	options := chatLoopOptions{
 		cwd: ready.CWD, id: conversation, workspaceLabel: ready.Workspace,
-		persistentSession: true, initialized: ready.Initialized, attachedTurnActive: ready.ActiveTurn,
+		persistentSession: true, initialized: ready.Initialized, attachedTurnActive: ready.ActiveTurn, attachedTurn: ready.TurnID,
 		sharedTurnSelection: ready.TurnSelection, reconnect: connect, notice: ready.Notice,
 	}
 	return chatLoopWithOptions(connection, os.Stdin, os.Stdout, options)

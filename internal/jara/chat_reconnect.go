@@ -136,6 +136,9 @@ func (u *chatUI) acceptReconnect(result chatReconnectResult) error {
 	noteChatRunner(result.ready)
 	u.connected = result.ready.Initialized
 	u.attachedTurnActive = result.ready.ActiveTurn
+	if u.attachedTurnActive {
+		u.turn = result.ready.TurnID // so /cancel and steering reach it
+	}
 	u.sharedTurnSelection = result.ready.TurnSelection
 	u.resumeAtStart = false
 	if u.thread == "" {

@@ -12,6 +12,7 @@ type remoteChatServerReady struct {
 	Conversation   string `json:"conversation,omitempty"`
 	Initialized    bool   `json:"initialized,omitempty"`
 	ActiveTurn     bool   `json:"active_turn,omitempty"`
+	TurnID         string `json:"turn_id,omitempty"` // the running turn, when known
 	TurnSelection  bool   `json:"turn_selection,omitempty"`
 	Error          string `json:"error,omitempty"`
 	ManagedSession bool   `json:"managed_session,omitempty"`

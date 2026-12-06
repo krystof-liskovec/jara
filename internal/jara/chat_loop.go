@@ -41,6 +41,7 @@ type chatLoopOptions struct {
 	sharedTurnSelection     bool
 	initialized             bool
 	attachedTurnActive      bool
+	attachedTurn            string // the running turn, when the session knows it
 	resumeAtStart           bool
 	resumeLatest            bool
 	reconnect               chatReconnector // nil when a lost connection ends the interface
@@ -62,6 +63,9 @@ func chatLoopWithOptions(c *appConnection, input io.Reader, output io.Writer, op
 		resumeAtStart:       options.resumeAtStart, resumeLatest: options.resumeLatest,
 		pending: map[string]chatPending{}, pendingTurnModels: map[string]chatTurnRequest{},
 		items: map[string]json.RawMessage{},
+	}
+	if options.attachedTurnActive {
+		u.turn = options.attachedTurn // so /cancel and steering reach it
 	}
 	if options.notice != "" {
 		u.afterHistory = options.notice + "\n"

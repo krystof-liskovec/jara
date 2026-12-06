@@ -27,7 +27,10 @@ type chatDaemonState struct {
 	ThreadLoaded bool   `json:"thread_loaded,omitempty"`
 	ActiveTurn   bool   `json:"active_turn,omitempty"`
 	// TurnThread is the conversation the running turn belongs to.
-	TurnThread      string `json:"turn_thread,omitempty"`
+	TurnThread string `json:"turn_thread,omitempty"`
+	// TurnID is the running turn, once its turn/started arrived, so a window
+	// attaching mid-turn can interrupt it.
+	TurnID          string `json:"turn_id,omitempty"`
 	Attached        bool   `json:"attached,omitempty"`
 	AttachedClients int    `json:"attached_clients,omitempty"`
 	// ReconnectingClients counts attached clients that reconnect by themselves.

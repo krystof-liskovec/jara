@@ -269,11 +269,14 @@ func applyChatDaemonEvent(line []byte, state *chatDaemonState, stateMu *sync.Mut
 	if json.Unmarshal(line, &message) != nil {
 		return false
 	}
-	changed := false
+	changed, turnID := false, ""
 	stateMu.Lock()
 	if message.Method == "turn/started" || message.Method == "turn/completed" {
 		var target struct {
 			ThreadID string `json:"threadId"`
+			Turn     struct {
+				ID string `json:"id"`
+			} `json:"turn"`
 		}
 		_ = json.Unmarshal(message.Params, &target)
 		if !state.conversationTurnEvent(target.ThreadID) {
@@ -283,13 +286,15 @@ func applyChatDaemonEvent(line []byte, state *chatDaemonState, stateMu *sync.Mut
 		if message.Method == "turn/started" && target.ThreadID != "" {
 			state.TurnThread = target.ThreadID
 		}
+		turnID = target.Turn.ID
 	}
 	switch message.Method {
 	case "turn/started":
 		state.ActiveTurn = true
+		state.TurnID = turnID
 		changed = true
 	case "turn/completed":
-		state.ActiveTurn, state.TurnThread = false, ""
+		state.ActiveTurn, state.TurnThread, state.TurnID = false, "", ""
 		changed = true
 	case protocol.TurnSelectionUpdated:
 		var update protocol.TurnSelectionUpdate
@@ -338,7 +343,7 @@ func applyChatDaemonEvent(line []byte, state *chatDaemonState, stateMu *sync.Mut
 		// An idle compaction marks the turn active before its turn starts.
 		if (method == "turn/start" || method == "thread/compact/start") && message.Error != nil {
 			stateMu.Lock()
-			state.ActiveTurn, state.TurnThread = false, ""
+			state.ActiveTurn, state.TurnThread, state.TurnID = false, "", ""
 			stateMu.Unlock()
 			changed = true
 		}

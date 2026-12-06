@@ -309,6 +309,9 @@ func (u *chatUI) response(m appMessage) error {
 		u.threadReady = true
 		u.loadChatTurnSelection()
 		u.busy = p.method == "thread/resume" && u.attachedTurnActive
+		if !u.busy {
+			u.turn = ""
+		}
 		if u.busy {
 			u.setActivityLabel("Thinking")
 			u.setAgentState("running")

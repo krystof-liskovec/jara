@@ -215,10 +215,10 @@ func TestApplyChatDaemonEventTracksTurnsAndThreads(t *testing.T) {
 	if apply(`not json`) || apply(`{"method":"item/started"}`) {
 		t.Fatal("irrelevant lines changed state")
 	}
-	if !apply(`{"method":"turn/started"}`) || !state.ActiveTurn {
-		t.Fatal("turn/started did not mark the turn active")
+	if !apply(`{"method":"turn/started","params":{"turn":{"id":"tq"}}}`) || !state.ActiveTurn || state.TurnID != "tq" {
+		t.Fatalf("turn/started did not mark the turn active: %+v", state)
 	}
-	if !apply(`{"method":"turn/completed"}`) || state.ActiveTurn {
+	if !apply(`{"method":"turn/completed"}`) || state.ActiveTurn || state.TurnID != "" {
 		t.Fatal("turn/completed did not clear the turn")
 	}
 	state.ActiveTurn = true

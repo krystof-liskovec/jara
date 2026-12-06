@@ -110,7 +110,7 @@ func TestChatDaemonHandoffWaitsForTurnButCloseEndsSession(t *testing.T) {
 
 	// The UI sends jara/detach while a turn runs; jara/close ends the session.
 	closer, ready := h.attach()
-	if !ready.ActiveTurn {
+	if !ready.ActiveTurn || ready.TurnID != "turn-1" {
 		t.Fatalf("reattach ready = %+v", ready)
 	}
 	closer.send(map[string]string{"method": "jara/close"})

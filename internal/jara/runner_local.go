@@ -128,7 +128,7 @@ func openLocalRunner(o localRunnerOpen, q Request) error {
 	}
 	options := chatLoopOptions{
 		cwd: ready.CWD, id: conversation, workspaceLabel: ready.Workspace,
-		persistentSession: true, initialized: ready.Initialized, attachedTurnActive: ready.ActiveTurn,
+		persistentSession: true, initialized: ready.Initialized, attachedTurnActive: ready.ActiveTurn, attachedTurn: ready.TurnID,
 		sharedTurnSelection: ready.TurnSelection,
 		resumeAtStart:       q.Conversation == "" && (q.Resume || q.ResumeLatest),
 		resumeLatest:        q.Conversation == "" && q.ResumeLatest,

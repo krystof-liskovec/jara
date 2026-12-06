@@ -86,7 +86,7 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 		pending[strconv.Quote(requestID)] = "thread/compact/start"
 		pendingMu.Unlock()
 		stateMu.Lock()
-		state.ActiveTurn, state.TurnThread = true, state.Conversation
+		state.ActiveTurn, state.TurnThread, state.TurnID = true, state.Conversation, ""
 		stateMu.Unlock()
 		writeState()
 		clients.broadcast(notice, appMessage{Method: "jara/idleCompaction/started"})
@@ -196,7 +196,7 @@ running:
 			stateMu.Lock()
 			ready := remoteChatServerReady{
 				CWD: state.CWD, Workspace: state.Workspace, Conversation: state.Conversation,
-				Initialized: state.Initialized, ActiveTurn: state.ActiveTurn, TurnSelection: true,
+				Initialized: state.Initialized, ActiveTurn: state.ActiveTurn, TurnID: state.TurnID, TurnSelection: true,
 			}
 			stateMu.Unlock()
 			client, err := clients.attach(conn, ready)
@@ -367,7 +367,7 @@ drained:
 	}
 	stateWriteMu.Lock()
 	stateMu.Lock()
-	state.ActiveTurn, state.TurnThread = false, ""
+	state.ActiveTurn, state.TurnThread, state.TurnID = false, "", ""
 	state.Attached = false
 	state.AttachedClients = 0
 	state.ClientPIDs = nil

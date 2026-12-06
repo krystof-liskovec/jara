@@ -33,7 +33,7 @@ func chatDaemonTurnTarget(params json.RawMessage) (thread string, subagent bool)
 // the state lock.
 func (s *chatDaemonState) startConversationTurn(thread string) {
 	s.ActiveTurn = true
-	s.TurnThread = thread
+	s.TurnThread, s.TurnID = thread, ""
 	if thread != "" && thread != s.Conversation {
 		s.Conversation = thread
 		s.ThreadLoaded = true // a window opened it in this session to type in it

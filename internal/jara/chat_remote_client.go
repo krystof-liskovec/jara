@@ -82,7 +82,7 @@ func openRelayJaraClient(relay chatRelay, request Request) (bool, error) {
 	}
 	options := chatLoopOptions{
 		cwd: ready.CWD, id: conversation, workspaceLabel: ready.Workspace,
-		persistentSession: true, initialized: ready.Initialized, attachedTurnActive: ready.ActiveTurn,
+		persistentSession: true, initialized: ready.Initialized, attachedTurnActive: ready.ActiveTurn, attachedTurn: ready.TurnID,
 		sharedTurnSelection: ready.TurnSelection,
 		resumeAtStart:       request.Conversation == "" && (request.Resume || request.ResumeLatest),
 		resumeLatest:        request.Conversation == "" && request.ResumeLatest,
@@ -132,7 +132,7 @@ func runRemoteChatClientConnection(request Request, connection net.Conn) error {
 	}
 	options := chatLoopOptions{
 		cwd: ready.CWD, id: conversation, workspaceLabel: ready.Workspace,
-		persistentSession: true, initialized: ready.Initialized, attachedTurnActive: ready.ActiveTurn,
+		persistentSession: true, initialized: ready.Initialized, attachedTurnActive: ready.ActiveTurn, attachedTurn: ready.TurnID,
 		sharedTurnSelection: ready.TurnSelection,
 		resumeAtStart:       request.Conversation == "" && (request.Resume || request.ResumeLatest),
 		resumeLatest:        request.Conversation == "" && request.ResumeLatest,

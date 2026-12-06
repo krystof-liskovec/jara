@@ -147,3 +147,21 @@ func TestChatDoesNotReconnectAfterSessionStop(t *testing.T) {
 		t.Fatal("interface kept running after the session stopped")
 	}
 }
+
+func TestWindowAttachedMidTurnCanCancelIt(t *testing.T) {
+	conn, session := startScriptedChatSession(t)
+	options := chatLoopOptions{cwd: "/w", id: "th-1", persistentSession: true, initialized: true,
+		attachedTurnActive: true, attachedTurn: "turn-7"}
+	input, typed := io.Pipe()
+	defer typed.Close()
+	go func() { _ = chatLoopWithOptions(conn, input, io.Discard, options) }()
+
+	session.expect(t, "thread/resume")
+	session.expect(t, chatCodexAccountMethod) // sent once the conversation opened
+	if _, err := io.WriteString(typed, "/cancel\n"); err != nil {
+		t.Fatal(err)
+	}
+	if params := session.expect(t, "turn/interrupt"); params["turnId"] != "turn-7" || params["threadId"] != "th-1" {
+		t.Fatalf("interrupt = %v", params)
+	}
+}
