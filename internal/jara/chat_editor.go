@@ -356,51 +356,6 @@ func (e *chatEditor) deleteRange(start, end int) bool {
 	return true
 }
 
-func (e *chatEditor) moveUp() bool {
-	if e.completionVisible() {
-		if e.selected > 0 {
-			e.selected--
-			return true
-		}
-		return false
-	}
-	if len(e.history) == 0 || e.historyIndex == 0 {
-		return false
-	}
-	if e.historyIndex == len(e.history) {
-		e.historyDraft = e.text
-	}
-	e.historyIndex--
-	e.text = e.history[e.historyIndex]
-	e.cursor = len(e.text)
-	e.pastePreviews = nil
-	e.afterCursorMove()
-	return true
-}
-
-func (e *chatEditor) moveDown() bool {
-	if e.completionVisible() {
-		if e.selected+1 < len(e.candidates) {
-			e.selected++
-			return true
-		}
-		return false
-	}
-	if e.historyIndex >= len(e.history) {
-		return false
-	}
-	e.historyIndex++
-	if e.historyIndex == len(e.history) {
-		e.text = e.historyDraft
-	} else {
-		e.text = e.history[e.historyIndex]
-	}
-	e.cursor = len(e.text)
-	e.pastePreviews = nil
-	e.afterCursorMove()
-	return true
-}
-
 // ApplyCompletion applies candidate index, as when it is tapped.
 func (e *chatEditor) ApplyCompletion(index int) bool {
 	if e.dismissed || index < 0 || index >= len(e.candidates) {

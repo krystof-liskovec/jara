@@ -96,6 +96,37 @@ func TestChatEditorHistoryCyclesAndRestoresCurrentDraft(t *testing.T) {
 	}
 }
 
+func TestChatEditorArrowsMoveWithinMultiLineDraft(t *testing.T) {
+	e := newChatEditor(128)
+	editorText(e, "old")
+	e.Apply(chatEditorInput{Key: chatEditorEnter})
+	e.Apply(chatEditorInput{Key: chatEditorPaste, Text: "first line\nab\nthird"})
+	e.Apply(chatEditorInput{Key: chatEditorUp})
+	if e.Text() != "first line\nab\nthird" || e.CursorByte() != len("first line\nab") {
+		t.Fatalf("up in a draft = %q at %d", e.Text(), e.CursorByte())
+	}
+	e.Apply(chatEditorInput{Key: chatEditorUp})
+	if e.CursorByte() != len("fi") {
+		t.Fatalf("up kept no column: %d", e.CursorByte())
+	}
+	e.Apply(chatEditorInput{Key: chatEditorDown})
+	e.Apply(chatEditorInput{Key: chatEditorDown})
+	if e.Text() != "first line\nab\nthird" || e.CursorByte() != len("first line\nab\nth") {
+		t.Fatalf("down in a draft = %q at %d", e.Text(), e.CursorByte())
+	}
+	// From the first line, Up reaches history.
+	e.Apply(chatEditorInput{Key: chatEditorUp})
+	e.Apply(chatEditorInput{Key: chatEditorUp})
+	e.Apply(chatEditorInput{Key: chatEditorUp})
+	if e.Text() != "old" {
+		t.Fatalf("history from the first line = %q", e.Text())
+	}
+	e.Apply(chatEditorInput{Key: chatEditorDown})
+	if e.Text() != "first line\nab\nthird" {
+		t.Fatalf("down did not restore the draft: %q", e.Text())
+	}
+}
+
 func TestChatEditorCompletionRequiresApplyBeforeSubmit(t *testing.T) {
 	e := newChatEditor(256)
 	editorText(e, "/mo")

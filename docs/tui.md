@@ -134,6 +134,10 @@ Registered workspaces open in a persistent session that outlives the SSH
 connection. Conversations outside registered workspaces open directly in the
 SSH terminal using their saved working directory, without that persistence.
 
+In the conversation composer, Up and Down move between the lines of a
+multi-line draft, keeping the column; from the first line Up, and from the
+last line Down, step through earlier prompts, restoring the draft at the end.
+
 ## Vim editing in conversations
 
 Press **F7** or submit `/vim` to toggle Vim editing in the full-screen
