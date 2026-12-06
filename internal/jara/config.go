@@ -33,6 +33,10 @@ type Remote struct {
 type Binding struct {
 	Remote    string `json:"remote"`
 	Workspace string `json:"workspace"`
+	// Runner and Epoch, when set, are the runner lease the device writes
+	// under: the host refuses its writes once another machine took over.
+	Runner string `json:"-"`
+	Epoch  int64  `json:"-"`
 }
 type HostDeployment struct {
 	Name           string `json:"name,omitempty"`

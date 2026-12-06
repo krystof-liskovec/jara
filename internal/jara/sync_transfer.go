@@ -146,7 +146,7 @@ func syncWorkspaceWith(r Remote, b Binding, root, direction string, force bool, 
 			}
 			syncProgress.stage(label, 0.97, transferExpectation(int64(len(payload))))
 			upload := &progressReader{r: bytes.NewReader(payload), total: int64(len(payload)), report: syncProgress.advance}
-			if err = rpc(r, Request{Op: "apply", ID: b.Workspace, Force: force}, upload, nil); err != nil {
+			if err = rpc(r, Request{Op: "apply", ID: b.Workspace, Force: force, Runner: b.Runner, Epoch: b.Epoch}, upload, nil); err != nil {
 				return err
 			}
 			for p, f := range metadata(u.Files) {

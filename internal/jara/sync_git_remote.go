@@ -110,11 +110,19 @@ func receiveBundle() (string, func(), error) {
 // its files, stopping an idle persistent session first and refusing while an
 // agent runs there unless the request forces it.
 func lockWorkspaceForWrite(q Request) (Workspace, func(), error) {
+	// Check a device's lease before stopping anything, and again once locked.
+	if err := checkWriterLease(q); err != nil {
+		return Workspace{}, nil, err
+	}
 	if err := releaseIdleChatDaemon(q.ID); err != nil {
 		return Workspace{}, nil, err
 	}
 	unlock, err := lockWorkspace(q.ID)
 	if err != nil {
+		return Workspace{}, nil, err
+	}
+	if err = checkWriterLease(q); err != nil {
+		unlock()
 		return Workspace{}, nil, err
 	}
 	w, err := workspaceInfo(q.ID)

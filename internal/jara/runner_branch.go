@@ -61,7 +61,8 @@ func alignRunnerBranch(o localRunnerOpen, last string, deviceLeads, force bool) 
 	var moved struct {
 		Stash string `json:"stash"`
 	}
-	q := Request{Op: "git-switch", ID: o.binding.Workspace, Branch: local.Branch, Commits: branchBaseCandidates(o.root, local, remote), Force: force}
+	q := Request{Op: "git-switch", ID: o.binding.Workspace, Branch: local.Branch, Commits: branchBaseCandidates(o.root, local, remote), Force: force,
+		Runner: o.binding.Runner, Epoch: o.binding.Epoch}
 	if err := rpc(o.remote, q, nil, &moved); err != nil {
 		if strings.Contains(err.Error(), "unknown RPC operation") {
 			err = fmt.Errorf("%s is on %s; upgrade its Jara (`jara deployment upgrade`) so it follows this checkout's branch, or switch one so both match", o.remoteName, remote.describe())

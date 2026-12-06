@@ -76,7 +76,8 @@ func pushCommits(r Remote, b Binding, root string, local, remote gitCheckoutStat
 		return nil, err
 	}
 	defer cleanup()
-	q := Request{Op: "git-advance", ID: b.Workspace, Base: remote.Head, Branch: remote.Branch, Commit: local.Head, Force: force, Synced: syncedRecordFor(b, root, remote.Head, local.Head)}
+	q := Request{Op: "git-advance", ID: b.Workspace, Base: remote.Head, Branch: remote.Branch, Commit: local.Head, Force: force, Synced: syncedRecordFor(b, root, remote.Head, local.Head),
+		Runner: b.Runner, Epoch: b.Epoch}
 	if err = rpc(r, q, bundle, nil); err != nil {
 		return nil, fmt.Errorf("commits were not transferred: %w", err)
 	}

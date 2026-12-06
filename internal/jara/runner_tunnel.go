@@ -115,16 +115,20 @@ func (lr *localRunner) checkpoint(state chatDaemonState) error {
 		return errRunnerLost
 	}
 	marker := loadLocalRunnerMarker(lr.request.ID)
+	// These forced writes carry the lease: the host refuses them, before
+	// touching its files or its session, once another machine took over.
+	binding := lr.binding
+	binding.Runner, binding.Epoch = lr.request.Runner, lr.request.Epoch
 	// The host follows the branch this device's agent or user switched to.
 	branch := checkoutState(lr.request.Root).Branch
 	if branch != marker.Branch {
 		if _, err := alignRunnerBranch(localRunnerOpen{remote: lr.remote, remoteName: lr.request.RemoteName,
-			binding: lr.binding, root: lr.request.Root, isGit: true}, "", true, true); err != nil {
-			return fmt.Errorf("copy files to the remote: %w", err)
+			binding: binding, root: lr.request.Root, isGit: true}, "", true, true); err != nil {
+			return lr.pushFailed(err)
 		}
 	}
-	if err := syncWorkspace(lr.remote, lr.binding, lr.request.Root, "push", true, false, true); err != nil {
-		return fmt.Errorf("copy files to the remote: %w", err)
+	if err := syncWorkspace(lr.remote, binding, lr.request.Root, "push", true, false, true); err != nil {
+		return lr.pushFailed(err)
 	}
 	// Session files go as the bytes appended since the host's copy, with
 	// checksums once the turn has ended.
@@ -151,6 +155,16 @@ func (lr *localRunner) checkpoint(state chatDaemonState) error {
 	return updateLocalRunnerMarker(lr.request.ID, func(m *localRunnerMarker) {
 		m.Seq, m.Versions, m.Branch, m.Sent = answer.Seq, versions, branch, stored
 	})
+}
+
+// pushFailed reports a failed checkpoint push, noting a lease the host says
+// this device lost so it stops writing and sets its work aside.
+func (lr *localRunner) pushFailed(err error) error {
+	if strings.Contains(err.Error(), runnerLostMessage) {
+		lr.markLost()
+		return errRunnerLost
+	}
+	return fmt.Errorf("copy files to the remote: %w", err)
 }
 
 // release answers a jara/release request once this session is idle.

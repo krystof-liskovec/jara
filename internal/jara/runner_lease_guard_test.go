@@ -1,0 +1,58 @@
+package jara
+
+import (
+	"strings"
+	"testing"
+)
+
+// A device that lost its lease while offline must not overwrite what the host
+// did after continuing its conversation, even with a forced checkpoint push.
+func TestStaleRunnerCannotOverwriteHostWork(t *testing.T) {
+	f := newCommitSyncFixture(t)
+	paths, err := runnerPathSet("w-sync")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The host replaced the offline laptop: the lease moved on to epoch 2.
+	if err = saveRunnerLease(paths, runnerLease{Workspace: "w-sync", Owner: runnerHub, Epoch: 2}); err != nil {
+		t.Fatal(err)
+	}
+	writeSyncFile(t, f.remote, "b.txt", "host edit\n")
+	remoteHead := gitHead(f.remote)
+
+	writeSyncFile(t, f.local, "a.txt", "laptop commit\n")
+	f.commit(t, f.local, "laptop work")
+	writeSyncFile(t, f.local, "b.txt", "laptop stale\n")
+	stale := f.binding
+	stale.Runner, stale.Epoch = "laptop", 1
+	err = syncWorkspace(f.remoteHost, stale, f.local, "push", true, false, true)
+	if err == nil || !strings.Contains(err.Error(), runnerLostMessage) {
+		t.Fatalf("stale push = %v, want a lost lease", err)
+	}
+	if got := readSyncFile(t, f.remote, "b.txt"); got != "host edit\n" || gitHead(f.remote) != remoteHead {
+		t.Fatalf("host work changed: b.txt %q, head moved %v", got, gitHead(f.remote) != remoteHead)
+	}
+
+	// The lease holder's writes go through.
+	if err = saveRunnerLease(paths, runnerLease{Workspace: "w-sync", Owner: "laptop", Epoch: 3}); err != nil {
+		t.Fatal(err)
+	}
+	current := f.binding
+	current.Runner, current.Epoch = "laptop", 3
+	if err = syncWorkspace(f.remoteHost, current, f.local, "push", true, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := readSyncFile(t, f.remote, "b.txt"); got != "laptop stale\n" || gitHead(f.remote) != gitHead(f.local) {
+		t.Fatalf("lease holder's push: b.txt %q", got)
+	}
+}
+
+func TestWritesWithoutALeaseAreNotChecked(t *testing.T) {
+	runnerTestHomes(t)
+	if err := checkWriterLease(Request{Op: "apply", ID: "ws-none"}); err != nil {
+		t.Fatalf("manual sync refused: %v", err)
+	}
+	if err := checkWriterLease(Request{Op: "apply", ID: "ws-none", Runner: "laptop", Epoch: 1}); err == nil {
+		t.Fatal("a runner write without any lease was accepted")
+	}
+}

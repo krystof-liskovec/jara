@@ -250,3 +250,24 @@ func (lease runnerLease) yieldsTo(device string) string {
 	}
 	return best
 }
+
+// checkWriterLease refuses a write a device sends under a runner lease it no
+// longer holds, as when the host continued its conversation while it was
+// offline. Writes without a lease (manual syncs, standbys) pass.
+func checkWriterLease(q Request) error {
+	if q.Runner == "" {
+		return nil
+	}
+	paths, err := runnerPathSet(q.ID)
+	if err != nil {
+		return err
+	}
+	lease, _, err := loadRunnerLease(paths, q.ID)
+	if err != nil {
+		return err
+	}
+	if !lease.holds(q.Runner, q.Epoch) {
+		return errRunnerLost
+	}
+	return nil
+}
