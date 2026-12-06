@@ -2,6 +2,7 @@ package jara
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,5 +99,32 @@ func TestRunnerLeaseLockIgnoresOldLockDirectories(t *testing.T) {
 	}
 	if lease, _, _ := loadRunnerLease(paths, "ws-lock"); lease.Owner != "laptop" {
 		t.Fatalf("lease = %+v", lease)
+	}
+}
+
+// A device's checkpoint after the host took over stops at the first write:
+// the device learns it lost the lease and records that, so it sets its own
+// work aside later, and the host's files stay as they are.
+func TestDeviceCheckpointStopsWhenTheHostTookOver(t *testing.T) {
+	f := newCommitSyncFixture(t)
+	paths, err := runnerPathSet("w-sync")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = saveRunnerLease(paths, runnerLease{Workspace: "w-sync", Owner: runnerHub, Epoch: 2}); err != nil {
+		t.Fatal(err)
+	}
+	writeSyncFile(t, f.remote, "b.txt", "host edit\n")
+	writeSyncFile(t, f.local, "b.txt", "laptop stale\n")
+	lr := &localRunner{remote: f.remoteHost, binding: f.binding, lost: make(chan struct{}),
+		request: Request{ID: "w-sync", Root: f.local, Runner: "laptop", Epoch: 1, RemoteName: "fake"}}
+	if err = lr.checkpoint(chatDaemonState{}); !errors.Is(err, errRunnerLost) {
+		t.Fatalf("checkpoint = %v, want a lost lease", err)
+	}
+	if !lr.isLost() || !loadLocalRunnerMarker("w-sync").Lost {
+		t.Fatal("the device did not record that it lost the lease")
+	}
+	if got := readSyncFile(t, f.remote, "b.txt"); got != "host edit\n" {
+		t.Fatalf("host edit overwritten: %q", got)
 	}
 }
