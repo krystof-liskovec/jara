@@ -34,16 +34,18 @@ func openEditorOrTools(c Config, r Remote, chosen string, b Binding, rel, action
 	if err := interactive(sshCommand(r, true, shellArgs("jara", "_tools", "install", remotePath))); err != nil {
 		return err
 	}
-	if selected == "vim" || selected == "nvim" {
+	// A configured command wins, even over the built-in code, vim and nvim.
+	argv, custom := c.EditorCommands[selected]
+	custom = custom && len(argv) > 0
+	if !custom && (selected == "vim" || selected == "nvim") {
 		return interactive(sshCommand(r, true, shellArgs("jara", "_tools", "exec", remotePath, selected, "--", remotePath)))
 	}
 	alias, err := editorAlias(chosen, r)
 	if err != nil {
 		return err
 	}
-	if selected != "code" {
-		argv, ok := c.EditorCommands[selected]
-		if !ok || len(argv) == 0 {
+	if custom || selected != "code" {
+		if !custom {
 			return fmt.Errorf("unknown editor %q; configure an editor-command argument array", selected)
 		}
 		expanded := make([]string, len(argv))

@@ -82,6 +82,13 @@ func remoteCommand(c *Config, args []string) error {
 		if err := validateRemote(r); err != nil {
 			return err
 		}
+		if existing, ok := c.Remotes[args[1]]; ok {
+			// Re-adding changes how to connect; keep the remote's settings.
+			r.Editor, r.Agent, r.Standby = existing.Editor, existing.Agent, existing.Standby
+			if existing.Host == r.Host {
+				r.PeerHost, r.KnownHosts = existing.PeerHost, existing.KnownHosts
+			}
+		}
 		if err := doctor(args[1], r); err != nil {
 			return err
 		}

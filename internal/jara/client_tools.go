@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"krystof.liskovec/jara/internal/fsutil"
 )
 
 func doctor(remoteName string, r Remote) error {
@@ -239,20 +241,35 @@ func editorAlias(name string, r Remote) (string, error) {
 		}
 		out.WriteString("\n")
 	}
-	if err = os.WriteFile(generated, []byte(out.String()), 0600); err != nil {
+	if err = fsutil.WritePrivateFile(generated, []byte(out.String())); err != nil {
 		return "", err
 	}
 	config := filepath.Join(dir, "config")
+	if resolved, err := filepath.EvalSymlinks(config); err == nil {
+		config = resolved // keep a symlinked config a symlink
+	}
 	existing, err := os.ReadFile(config)
 	if err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
 	include := "Include jara_config"
-	if !strings.Contains(string(existing), include) {
+	if !sshConfigIncludes(string(existing), include) {
 		existing = append([]byte(include+"\n"), existing...)
-		if err = os.WriteFile(config, existing, 0600); err != nil {
+		// Replace it atomically: a torn write would lose every SSH host.
+		if err = fsutil.WritePrivateFile(config, existing); err != nil {
 			return "", err
 		}
 	}
 	return alias, nil
+}
+
+// sshConfigIncludes reports whether config has line as an active
+// (uncommented) directive.
+func sshConfigIncludes(config, line string) bool {
+	for _, l := range strings.Split(config, "\n") {
+		if strings.TrimSpace(l) == line {
+			return true
+		}
+	}
+	return false
 }
