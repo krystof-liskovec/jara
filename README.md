@@ -170,9 +170,10 @@ after generating the pair with `jara keygen --out ~/.ssh/phone`. Manual Compose
 deployments still use `deploy/authorized_keys`. Guided keys can be listed and
 removed with `jara key list` and `jara key remove --fingerprint SHA256:...`.
 Passphrase setup is handled by OpenSSH.
-Concurrent configuration updates fail rather than overwrite each other's changes; retry
-the command. An interrupted config update may leave
-a `config.json.lock` directory; remove it only after confirming no Jara writer runs.
+Commands that update the configuration at the same time keep each other's changes;
+only the same setting changed both ways fails, asking you to retry. An interrupted
+update leaves no lock behind (a `config.json.lock` directory from an older Jara can be
+removed).
 
 From a repository:
 

@@ -1,13 +1,14 @@
 package jara
 
 import (
-	"crypto/sha256"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
 )
@@ -76,7 +77,9 @@ type Config struct {
 	// DeviceCallable lets other devices start and join agent sessions on
 	// this one through its remote hosts (jara device allow).
 	DeviceCallable bool `json:"device_callable,omitempty"`
-	original       [32]byte
+	// original is the file this configuration was read from, so saving
+	// can merge in what other commands changed meanwhile.
+	original []byte
 }
 
 var nameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
@@ -110,7 +113,7 @@ func readConfig() (Config, error) {
 	if err = json.Unmarshal(b, &c); err != nil {
 		return c, fmt.Errorf("read %s: %w", p, err)
 	}
-	c.original = sha256.Sum256(b)
+	c.original = b
 	if c.Remotes == nil {
 		c.Remotes = map[string]Remote{}
 	}
@@ -130,23 +133,35 @@ func saveConfig(c Config) error {
 	if err = os.MkdirAll(filepath.Dir(p), 0700); err != nil {
 		return err
 	}
-	lock := p + ".lock"
-	if err = os.Mkdir(lock, 0700); err != nil {
-		return fmt.Errorf("configuration is being updated (or stale lock %s); retry: %w", lock, err)
+	unlock, err := fsutil.LockFile(p+".flock", 10*time.Second)
+	if errors.Is(err, fsutil.ErrLockTimeout) {
+		return fmt.Errorf("configuration is being updated by another command; retry")
 	}
-	defer os.Remove(lock)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	current, err := os.ReadFile(p)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	var hash [32]byte
-	if err == nil {
-		hash = sha256.Sum256(current)
+	if bytes.Equal(current, c.original) {
+		return fsutil.WriteJSON(p, c)
 	}
-	if hash != c.original {
-		return fmt.Errorf("configuration changed concurrently; retry the command")
+	// Another command saved since this one read the file: keep its changes.
+	mine, err := json.Marshal(c)
+	if err != nil {
+		return err
 	}
-	return fsutil.WriteJSON(p, c)
+	merged, err := mergeConfigChanges(c.original, mine, current)
+	if err != nil {
+		return err
+	}
+	var out Config
+	if err = json.Unmarshal(merged, &out); err != nil {
+		return err
+	}
+	return fsutil.WriteJSON(p, out)
 }
 
 func validateRemote(r Remote) error {
