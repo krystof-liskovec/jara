@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/agentrouter"
+	"krystof.liskovec/jara/internal/fsutil"
 )
 
 // offlineBudget bounds the final checkpoint of a session stopped while it
@@ -217,7 +218,7 @@ func startLocalRunnerDaemon(q Request) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = os.WriteFile(paths.pid, []byte(fmt.Sprintf("%d\n", pid)), 0600); err != nil {
+	if err = fsutil.WritePrivateFile(paths.pid, []byte(fmt.Sprintf("%d\n", pid))); err != nil {
 		return nil, err
 	}
 	deadline := time.Now().Add(chatDaemonStartupTimeout)

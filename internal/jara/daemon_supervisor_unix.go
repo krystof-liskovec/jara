@@ -15,6 +15,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"krystof.liskovec/jara/internal/fsutil"
 )
 
 // daemonStopTimeout is how long the daemon gives its sessions to hand their
@@ -191,7 +193,7 @@ func (s *daemonSupervisor) resumeInterrupted() {
 		}
 		pid, err := s.spawn(entry.Executable, "_runner-daemon", entry.Request, paths.log, entry.Env)
 		if err == nil {
-			err = os.WriteFile(paths.pid, []byte(strconv.Itoa(pid)+"\n"), 0600)
+			err = fsutil.WritePrivateFile(paths.pid, []byte(strconv.Itoa(pid)+"\n"))
 		}
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Could not continue the interrupted session in %s: %v\n", entry.Request.Root, err)

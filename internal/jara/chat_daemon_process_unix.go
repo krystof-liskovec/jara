@@ -50,9 +50,12 @@ func startDetachedJara(command string, request Request, logPath string) (int, er
 	return cmd.Process.Pid, nil
 }
 
+// chatProcessExists reports whether pid, recorded for a Jara process, still
+// runs one. After a reboot or container restart the number may belong to
+// another program; that counts as gone.
 func chatProcessExists(pid int) bool {
 	err := syscall.Kill(pid, 0)
-	return err == nil || err == syscall.EPERM
+	return (err == nil || err == syscall.EPERM) && processMayBeJara(pid)
 }
 
 func chatDaemonTerminationSignals() []os.Signal {

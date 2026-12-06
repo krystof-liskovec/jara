@@ -241,7 +241,7 @@ func startChatDaemon(q Request, paths chatDaemonPaths) (net.Conn, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	if err = os.WriteFile(paths.pid, []byte(strconv.Itoa(pid)+"\n"), 0600); err != nil {
+	if err = fsutil.WritePrivateFile(paths.pid, []byte(strconv.Itoa(pid)+"\n")); err != nil {
 		return nil, false, err
 	}
 	deadline := time.Now().Add(chatDaemonStartupTimeout)

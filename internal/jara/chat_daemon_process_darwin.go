@@ -18,3 +18,6 @@ func killPersistentChatProcess(cmd *exec.Cmd) {
 		}
 	}
 }
+
+// processMayBeJara cannot tell programs apart here; see the Linux version.
+func processMayBeJara(int) bool { return true }
