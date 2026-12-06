@@ -124,7 +124,7 @@ func newBlankRemoteProject(c Config) error {
 	var w Workspace
 	if err = rpc(remote, Request{Op: "create-blank", Name: name}, nil, &w); err != nil {
 		if strings.Contains(err.Error(), "unknown RPC operation") {
-			return errors.New("this remote does not support blank projects yet; run `jara deployment upgrade --remote " + remoteName + "`")
+			return errors.New("this remote does not support blank projects yet; run `" + hostUpgradeCommand(remote, remoteName) + "`")
 		}
 		return err
 	}

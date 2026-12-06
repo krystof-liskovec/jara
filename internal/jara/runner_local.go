@@ -301,7 +301,7 @@ func readyLocalRunner(conn net.Conn, notice string) (*appConnection, remoteChatS
 func watchRunner(o localRunnerOpen, q Request, runner string) (*appConnection, remoteChatServerReady, error) {
 	wire := Request{UserInterface: "jara", ID: o.binding.Workspace, Conversation: q.Conversation, Reconnect: true}
 	diagnostics := &chatDiagnosticBuffer{}
-	connection, err := startChatServerCommand(sshCommand(o.remote, false, shellArgs("jara", "_chat-server", token(wire))), diagnostics)
+	connection, err := startChatServerCommand(sshCommand(o.remote, false, remoteJara(o.remote, "_chat-server", token(wire))), diagnostics)
 	if err != nil {
 		return nil, remoteChatServerReady{}, err
 	}

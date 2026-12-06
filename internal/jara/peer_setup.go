@@ -77,7 +77,7 @@ func setupPeers(c Config) error {
 	warn := func(name string, err error) {
 		failed++
 		if strings.Contains(err.Error(), "unknown RPC operation") {
-			err = fmt.Errorf("its Jara is too old; upgrade it with jara deployment upgrade --remote %s", name)
+			err = fmt.Errorf("its Jara is too old; upgrade it with %s", hostUpgradeCommand(c.Remotes[name], name))
 		}
 		fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
 	}

@@ -16,7 +16,7 @@ type chatRelay func(Request) *exec.Cmd
 
 func sshChatRelay(remote Remote) chatRelay {
 	return func(q Request) *exec.Cmd {
-		return sshCommand(remote, false, shellArgs("jara", "_chat-server", token(q)))
+		return sshCommand(remote, false, remoteJara(remote, "_chat-server", token(q)))
 	}
 }
 

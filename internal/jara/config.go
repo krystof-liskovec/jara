@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
@@ -30,6 +31,10 @@ type Remote struct {
 	// KnownHosts pins the host keys of a remote learned by joining a Jara
 	// network (jara join), instead of the user's known_hosts.
 	KnownHosts string `json:"known_hosts,omitempty"`
+	// Command runs Jara on the host when it is not `jara` on the PATH of a
+	// noninteractive SSH session: the launcher of a direct install
+	// (jara setup → install, see host_install.go).
+	Command string `json:"command,omitempty"`
 }
 type Binding struct {
 	Remote    string `json:"remote"`
@@ -177,6 +182,17 @@ func validateRemote(r Remote) error {
 	}
 	if r.Port < 0 || r.Port > 65535 {
 		return fmt.Errorf("port must be between 1 and 65535")
+	}
+	return validRemoteCommand(r.Command)
+}
+
+// validRemoteCommand accepts an absolute path to Jara on the host, or none.
+func validRemoteCommand(command string) error {
+	if command == "" {
+		return nil
+	}
+	if !strings.HasPrefix(command, "/") || strings.ContainsFunc(command, func(ch rune) bool { return ch < 32 || ch == 127 }) {
+		return fmt.Errorf("the host's Jara command must be an absolute path")
 	}
 	return nil
 }

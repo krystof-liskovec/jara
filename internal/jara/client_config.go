@@ -12,7 +12,7 @@ import (
 
 func remoteCommand(c *Config, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("use remote add, list, use, order, standby, or remove")
+		return fmt.Errorf("use remote add, install, list, use, order, standby, or remove")
 	}
 	switch args[0] {
 	case "order":
@@ -70,6 +70,7 @@ func remoteCommand(c *Config, args []string) error {
 		f.IntVar(&r.Port, "port", 0, "SSH port (default: SSH configuration)")
 		f.StringVar(&r.User, "user", "", "SSH user")
 		f.StringVar(&r.Identity, "identity", "", "private key path")
+		f.StringVar(&r.Command, "command", "", "absolute path of Jara on the host, when SSH does not find it")
 		if err := f.Parse(args[2:]); err != nil {
 			return err
 		}
@@ -98,6 +99,8 @@ func remoteCommand(c *Config, args []string) error {
 			c.Default = args[1]
 		}
 		return saveConfig(*c)
+	case "install":
+		return remoteInstallCommand(c, args[1:])
 	}
 	return fmt.Errorf("unknown remote command")
 }

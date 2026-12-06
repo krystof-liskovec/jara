@@ -27,6 +27,7 @@ type networkHost struct {
 	User     string   `json:"user,omitempty"`
 	HostKeys []string `json:"host_keys"`
 	Standby  bool     `json:"standby,omitempty"`
+	Command  string   `json:"command,omitempty"` // Remote.Command
 }
 
 type networkInvite struct {
@@ -58,7 +59,7 @@ func networkAuthorizedLines(dir string) []string {
 			inviteID(invite.Key) != id || time.Now().Unix() > invite.Expires {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf(`restrict,command="jara _join %s" %s jara-join:%s`, id, invite.Key, id))
+		lines = append(lines, fmt.Sprintf(`restrict,command="%s _join %s" %s jara-join:%s`, hostJara("jara"), id, invite.Key, id))
 	}
 	devices, _ := filepath.Glob(filepath.Join(dir, "devices", "*.pub"))
 	sort.Strings(devices)

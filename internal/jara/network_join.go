@@ -91,7 +91,7 @@ func firstNonEmpty(values ...string) string {
 // networkHostFor describes how another device reaches one of your remotes:
 // its real address (not your SSH alias) and its host keys.
 func networkHostFor(name string, remote Remote, address string) (networkHost, error) {
-	host := networkHost{Name: name, Standby: remote.Standby}
+	host := networkHost{Name: name, Standby: remote.Standby, Command: remote.Command}
 	if address == "" {
 		address = remote.PeerHost
 	}
@@ -163,7 +163,7 @@ func inviteDevice(c Config, remoteName, address string, lifetime time.Duration) 
 	}
 	if err = rpc(entry, Request{Op: "network-invite"}, bytes.NewReader(body), &answer); err != nil {
 		if strings.Contains(err.Error(), "unknown RPC operation") {
-			err = fmt.Errorf("its Jara cannot invite devices yet; upgrade it with jara deployment upgrade --remote %s", remoteName)
+			err = fmt.Errorf("its Jara cannot invite devices yet; upgrade it with %s", hostUpgradeCommand(entry, remoteName))
 		}
 		return err
 	}
@@ -333,7 +333,7 @@ func installNetwork(c Config, registry []networkHost, keyPath, device string) er
 			fmt.Printf("Skipping an invalid host %q.\n", chatText(host.Name))
 			continue
 		}
-		remote := Remote{Host: host.Host, Port: host.Port, User: host.User, Identity: keyPath, KnownHosts: known, Standby: host.Standby}
+		remote := Remote{Host: host.Host, Port: host.Port, User: host.User, Identity: keyPath, KnownHosts: known, Standby: host.Standby, Command: host.Command}
 		if existing, ok := c.Remotes[host.Name]; ok && (existing.Host != remote.Host || existing.Port != remote.Port) {
 			fmt.Printf("Keeping your remote %s; the network's host of that name is at %s.\n", host.Name, host.Host)
 			continue

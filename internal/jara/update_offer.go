@@ -48,7 +48,7 @@ func planUpdates(c Config, check updateCheck, here machineVersions, now time.Tim
 			(remote.Jara == Version && remote.Build.olderThan(thisBuild())))
 		if key := "jara/" + name + "/" + Version + "/" + thisBuild().Source; older && awake(key) {
 			_, managed := c.HostDeployments[name]
-			plan.jara[name] = managed
+			plan.jara[name] = managed || c.Remotes[name].Command != "" // a direct install updates by installing again
 			plan.snoozeIn = append(plan.snoozeIn, key)
 		}
 	}
@@ -258,6 +258,14 @@ func runUpdates(c Config, choices updateChoices, out io.Writer) []string {
 	}
 	var names []string
 	for _, name := range sortedKeys(choices.remotes) {
+		if r := c.Remotes[name]; r.Command != "" && choices.remotes[name]["jara"] {
+			fmt.Fprintf(out, "Updating Jara on %s…\n", name)
+			if _, err := installDirectHost(r, out); err != nil {
+				fmt.Fprintf(out, "%s was not updated: %v\n", name, err)
+			} else {
+				updated = append(updated, name)
+			}
+		}
 		if _, ok := c.HostDeployments[name]; ok {
 			names = append(names, name)
 		}

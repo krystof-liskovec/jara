@@ -99,7 +99,7 @@ func runDeviceLinkConnection(remote Remote, device, socket string, stop <-chan s
 	_, _ = rand.Read(nonce)
 	wire := Request{Runner: device, Link: hex.EncodeToString(nonce)}
 	args := append(sshArgs(remote, false), "-o", "BatchMode=yes", "-o", "ExitOnForwardFailure=yes",
-		"-R", socket+":"+deviceRemoteSocketPath(), "--", remote.Host, shellArgs("jara", "_device-link", token(wire)))
+		"-R", socket+":"+deviceRemoteSocketPath(), "--", remote.Host, remoteJara(remote, "_device-link", token(wire)))
 	cmd := exec.Command("ssh", args...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

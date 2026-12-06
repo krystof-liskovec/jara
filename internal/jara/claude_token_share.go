@@ -61,7 +61,7 @@ func readSecretLine(fromStdin bool, prompt string) (string, error) {
 
 // sendClaudeToken stores secret in a remote's agent home over SSH standard input.
 func sendClaudeToken(remote Remote, secret []byte) error {
-	cmd := sshCommand(remote, false, shellArgs("jara", "_auth", protocol.AgentClaude, claudeTokenDestination))
+	cmd := sshCommand(remote, false, remoteJara(remote, "_auth", protocol.AgentClaude, claudeTokenDestination))
 	cmd.Stdin = bytes.NewReader(secret)
 	var output bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &output

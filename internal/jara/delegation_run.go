@@ -99,7 +99,8 @@ func launchTaskRun(task delegatedTask, run int) error {
 	if err := runTmux("set-window-option", "-t", task.TmuxSession, "remain-on-exit", "on"); err != nil {
 		return fail(err)
 	}
-	if err := runTmux("respawn-pane", "-k", "-t", task.TmuxSession, "mise", "exec", "--", "jara", "_delegate-run", task.ID, strconv.Itoa(run)); err != nil {
+	pane := append([]string{"respawn-pane", "-k", "-t", task.TmuxSession}, toolchainCommand(hostJara("jara"), "_delegate-run", task.ID, strconv.Itoa(run))...)
+	if err := runTmux(pane...); err != nil {
 		return fail(fmt.Errorf("start task: %w", err))
 	}
 	return nil

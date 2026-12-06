@@ -154,7 +154,7 @@ func peerAuthorizedLines(dir string) []string {
 		if err != nil || !nameRE.MatchString(name) || !peerKeyRE.MatchString(key) {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf(`restrict,command="jara _peer %s" %s jara-peer:%s`, name, key, name))
+		lines = append(lines, fmt.Sprintf(`restrict,command="%s _peer %s" %s jara-peer:%s`, hostJara("jara"), name, key, name))
 	}
 	return lines
 }

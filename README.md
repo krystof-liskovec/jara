@@ -10,7 +10,7 @@ new conversation starts on your default one, and `/model` switches between them
 mid-conversation. Each agent CLI owns inference, its authentication, and tools.
 Nothing else is needed: no server, SSH or Docker.
 
-Optionally attach a remote host (Docker or Compose over standard OpenSSH) for
+Optionally attach a remote host (Docker, Compose, or [installed directly](docs/direct-host.md), over standard OpenSSH) for
 [device handoffs](docs/local-runner.md): the host keeps a shared copy, continues
 a turn when your laptop sleeps, and lets a phone or another computer follow the
 conversation. Hosts also offer SFTP, VS Code Remote SSH and port forwarding.
@@ -57,7 +57,9 @@ own terminal. A folder stays local until you attach it to a remote.
 ## Add a remote host
 
 Run `jara setup` and choose `remote` to reuse a saved remote, connect to a Jara
-server (enter its SSH address and key), or deploy a new Linux Docker host. Setup
+server (enter its SSH address and key), deploy a new Linux Docker host, or
+install Jara directly on a machine without Docker (`jara remote install NAME
+--host HOST`; see [direct install](docs/direct-host.md)). Setup
 also offers to register Docker host access for upgrades; rerun it with the same
 remote name to add that later. Deployments need Docker and `tar` on the host; the
 guide can generate a service key or reuse yours, transfers the source bundled in

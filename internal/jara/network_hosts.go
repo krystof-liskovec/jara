@@ -24,7 +24,7 @@ import (
 func networkHostsPath() string { return filepath.Join(networkDir(), "hosts.json") }
 
 func validNetworkHost(h networkHost) error {
-	if !nameRE.MatchString(h.Name) || validateRemote(Remote{Host: h.Host, Port: h.Port, User: h.User}) != nil ||
+	if !nameRE.MatchString(h.Name) || validateRemote(Remote{Host: h.Host, Port: h.Port, User: h.User, Command: h.Command}) != nil ||
 		strings.HasPrefix(h.User, "-") || strings.ContainsAny(h.Host+h.User, "\"'#,[]@*?!") {
 		return fmt.Errorf("invalid host %q", h.Name)
 	}
@@ -172,7 +172,11 @@ func hopSSHArgs(h networkHost, known string) []string {
 	if h.User != "" {
 		args = append(args, "-l", h.User)
 	}
-	return append(args, "--", h.Host, "jara connect")
+	command := "jara connect"
+	if h.Command != "" {
+		command = remoteJara(Remote{Command: h.Command}, "connect")
+	}
+	return append(args, "--", h.Host, command)
 }
 
 // shareNetworkHosts gives every host the list of your hosts, so its

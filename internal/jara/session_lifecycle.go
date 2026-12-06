@@ -98,7 +98,7 @@ func installSessionAttachHook(session string) error {
 	if err == nil && strings.TrimSpace(string(installed)) == "1" {
 		return nil
 	}
-	command := "run-shell -b '/usr/local/bin/jara _session-attached " + session + "'"
+	command := "run-shell -b '" + hostJara("/usr/local/bin/jara") + " _session-attached " + session + "'"
 	if err = runTmux("set-hook", "-t", session, "client-attached", command); err != nil {
 		return fmt.Errorf("configure session attachment tracking: %w", err)
 	}

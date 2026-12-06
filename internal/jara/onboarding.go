@@ -49,7 +49,7 @@ func guidedSetup(c Config) error {
 		if _, managed := c.HostDeployments[name]; managed {
 			return fmt.Errorf("guided deployment %q has no saved remote connection; remove its local entry or repair the Jara config", name)
 		}
-		method, err := askSetup(reader, "Connect to an existing Jara host or deploy a new one? [connect/deploy]", "connect")
+		method, err := askSetup(reader, "Connect to an existing Jara host, deploy one in Docker, or install directly on a machine? [connect/deploy/install]", "connect")
 		if err != nil {
 			return err
 		}
@@ -69,8 +69,13 @@ func guidedSetup(c Config) error {
 				return err
 			}
 			checkRemote = true
+		case "install":
+			if r, err = installDirectHostFromSetup(reader); err != nil {
+				return err
+			}
+			checkRemote = true
 		default:
-			return fmt.Errorf("choose connect or deploy")
+			return fmt.Errorf("choose connect, deploy or install")
 		}
 	}
 	c.Remotes[name] = r
@@ -89,7 +94,7 @@ func guidedSetup(c Config) error {
 			return err
 		}
 	}
-	if _, managed := c.HostDeployments[name]; !managed {
+	if _, managed := c.HostDeployments[name]; !managed && r.Command == "" {
 		c, err = readConfig()
 		if err != nil {
 			return err

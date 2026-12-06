@@ -283,7 +283,7 @@ func (lr *localRunner) runLink(socket, local string) error {
 	wire := lr.wire("")
 	wire.Link = hex.EncodeToString(nonce)
 	args := append(sshArgs(lr.remote, false), "-o", "ExitOnForwardFailure=yes", "-R", socket+":"+local,
-		"--", lr.remote.Host, shellArgs("jara", "_runner-link", token(wire)))
+		"--", lr.remote.Host, remoteJara(lr.remote, "_runner-link", token(wire)))
 	cmd := exec.Command("ssh", args...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

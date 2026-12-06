@@ -82,7 +82,7 @@ func authCommand(c Config, args []string) error {
 	if err := validateProvider(provider, destination); err != nil {
 		return err
 	}
-	return interactive(sshCommand(r, false, shellArgs("jara", "_auth", provider, destination)))
+	return interactive(sshCommand(r, false, remoteJara(r, "_auth", provider, destination)))
 }
 
 // authOptions lists what each jara auth provider uses, on one remote and
@@ -235,7 +235,7 @@ func gitAuthCommand(remote Remote, username string, tokenStdin bool) error {
 	if username == "" || strings.ContainsAny(username, "\r\n\x00") {
 		return fmt.Errorf("Git username is required")
 	}
-	cmd := sshCommand(remote, false, shellArgs("jara", "_auth", "git", target.URL, username))
+	cmd := sshCommand(remote, false, remoteJara(remote, "_auth", "git", target.URL, username))
 	cmd.Stdin = bytes.NewReader(secret)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err = cmd.Run(); err != nil {

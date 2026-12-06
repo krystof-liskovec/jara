@@ -175,7 +175,7 @@ func (s remoteRepositorySource) repositories(instance RepositoryProvider) ([]Rem
 }
 
 func (s remoteRepositorySource) addInstance(provider, destination string, token []byte) error {
-	cmd := sshCommand(s.remote, false, shellArgs("jara", "_auth", provider, destination))
+	cmd := sshCommand(s.remote, false, remoteJara(s.remote, "_auth", provider, destination))
 	cmd.Stdin = bytes.NewReader(token)
 	var output bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &output

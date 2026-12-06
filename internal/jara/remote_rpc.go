@@ -77,8 +77,9 @@ func remoteRPC(q Request) error {
 		}
 		for _, tool := range []string{"git", "tmux", "codex", "ssh", "mise"} {
 			if _, err := exec.LookPath(tool); err != nil {
-				d.OK = false
-				d.Checks = append(d.Checks, "MISSING "+tool+": rebuild the environment with this tool")
+				check, required := missingToolCheck(tool)
+				d.OK = d.OK && !required
+				d.Checks = append(d.Checks, check)
 			} else {
 				d.Checks = append(d.Checks, "OK "+tool)
 			}

@@ -36,6 +36,9 @@ available to your Jara client and install it with the command above. Configure
 Termius to use that key; SSH will launch `jara connect` automatically for it. A
 connect-only key cannot open a normal shell, use SFTP, or forward ports.
 
+On a host where Jara is [installed directly](direct-host.md#phone-keys), add
+the phone key to `~/.ssh/authorized_keys` yourself, with the same forced command.
+
 Guided deployments support `jara key install --remote NAME --public-key FILE`,
 `jara key list`, and `jara key remove --fingerprint SHA256:...`. These use the
 saved Docker-host connection to update the live authorized key file without

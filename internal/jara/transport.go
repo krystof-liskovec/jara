@@ -138,7 +138,17 @@ func rpcToken(q Request) string {
 // sshArgs.
 func rpcCommand(r Remote, wire string, options ...string) *exec.Cmd {
 	args := slices.Concat(options, sshArgs(r, false), sshMuxArgs(r))
-	return exec.Command("ssh", append(args, "--", r.Host, shellArgs("jara", "_rpc", wire))...)
+	return exec.Command("ssh", append(args, "--", r.Host, remoteJara(r, "_rpc", wire))...)
+}
+
+// remoteJara is the shell command running Jara on r with args: `jara` on
+// the host's PATH, or the launcher a direct install wrote (Remote.Command).
+func remoteJara(r Remote, args ...string) string {
+	name := "jara"
+	if r.Command != "" {
+		name = r.Command
+	}
+	return shellArgs(append([]string{name}, args...)...)
 }
 
 func rpc(r Remote, q Request, input io.Reader, v any) error {
@@ -203,5 +213,5 @@ func openRemote(r Remote, q Request) error {
 // openRemoteLegacy runs the host's launcher over SSH, for requests without a
 // workspace yet.
 func openRemoteLegacy(r Remote, q Request) error {
-	return remoteMenuResult(interactive(sshCommand(r, true, shellArgs("jara", "_open", token(q)))))
+	return remoteMenuResult(interactive(sshCommand(r, true, remoteJara(r, "_open", token(q)))))
 }

@@ -193,7 +193,7 @@ func connectLiveSession(c Config, session liveSession, thread string) (*appConne
 	}
 	wire := Request{UserInterface: "jara", ID: session.Workspace, Conversation: thread, Reconnect: true, Attach: true, RemoteName: session.Remote}
 	diagnostics := &chatDiagnosticBuffer{}
-	connection, err := startChatServerCommand(sshCommand(remote, false, shellArgs("jara", "_chat-server", token(wire))), diagnostics)
+	connection, err := startChatServerCommand(sshCommand(remote, false, remoteJara(remote, "_chat-server", token(wire))), diagnostics)
 	if err != nil {
 		return nil, remoteChatServerReady{}, err
 	}
@@ -219,7 +219,7 @@ func connectLiveSession(c Config, session liveSession, thread string) (*appConne
 func connectDeviceFolder(remote Remote, device, folder, thread string) (*appConnection, remoteChatServerReady, error) {
 	wire := Request{Runner: device, Root: folder, Conversation: thread}
 	diagnostics := &chatDiagnosticBuffer{}
-	connection, err := startChatServerCommand(sshCommand(remote, false, shellArgs("jara", "_device-open", token(wire))), diagnostics)
+	connection, err := startChatServerCommand(sshCommand(remote, false, remoteJara(remote, "_device-open", token(wire))), diagnostics)
 	if err != nil {
 		return nil, remoteChatServerReady{}, err
 	}

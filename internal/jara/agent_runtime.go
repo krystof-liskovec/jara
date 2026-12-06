@@ -8,7 +8,9 @@ import (
 // claudeDiagnostics reports optional Claude Code readiness without failing
 // hosts that only use Codex.
 func claudeDiagnostics() []string {
-	if _, err := exec.LookPath("claude"); err != nil {
+	if _, err := exec.LookPath("claude"); err != nil && directInstall() {
+		return []string{"INFO Claude Code not installed: install it on the host so a login shell finds it, then run jara setup again"}
+	} else if err != nil {
 		return []string{"INFO Claude Code not installed: set CLAUDE_CODE_VERSION in the deployment settings and rebuild, or run jara deployment upgrade"}
 	}
 	if claudeCredentialsPresent() {
