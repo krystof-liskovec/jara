@@ -69,6 +69,7 @@ type Thread struct {
 	// transcript even when only Codex ran them.
 	Portable bool `json:"portable,omitempty"`
 
+	pendingTurn       *TranscriptTurn // a Codex turn awaiting Codex's acceptance
 	goalContinuations int
 	crunchGoal        bool // /goalcrunch drives the goal's turns
 }
@@ -280,9 +281,6 @@ func (r *agentRouter) startTurn(id json.RawMessage, params json.RawMessage) erro
 		message = plan.fresh
 	}
 	startTurn := len(thread.Turns) + 1
-	if target != protocol.AgentClaude {
-		thread.beginTurn(text, target) // Claude's opens with its turn (see startTurn)
-	}
 	if target == protocol.AgentCodex && request.Model != "" {
 		// A new model without an effort runs at its default, unknown here.
 		thread.CodexModel, thread.CodexEffort = request.Model, request.Effort
@@ -314,7 +312,7 @@ func (r *agentRouter) startTurn(id json.RawMessage, params json.RawMessage) erro
 		return thread.claude.startRequestedTurn(id, message, text, turn)
 	}
 	if !switching {
-		return r.callCodex(codexCall{uiID: id, method: "turn/start"}, r.codexParams(params))
+		return r.startCodexTurn(id, thread, text, target, r.codexParams(params))
 	}
 	if thread.claude != nil {
 		thread.claude.stop()

@@ -62,6 +62,10 @@ func TestIdleCodexMainAgentIsToldWhenASubagentFinishes(t *testing.T) {
 	if !strings.Contains(codex.String(), `"method":"turn/start"`) || !strings.Contains(codex.String(), `Your subagent \"tests\" finished`) {
 		t.Fatalf("not woken: %s", codex.String())
 	}
+	if r.threads["main"].lastTurn() != nil {
+		t.Fatal("the wake turn was recorded before Codex took it")
+	}
+	codexNotify(t, r, "turn/started", map[string]any{"threadId": "main", "turn": map[string]any{"id": "t2"}})
 	if r.threads["main"].lastTurn().User != `(subagent "tests" finished)` {
 		t.Fatalf("label %q", r.threads["main"].lastTurn().User)
 	}

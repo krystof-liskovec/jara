@@ -52,7 +52,7 @@ func TestClaudeCodeTurnsTakeSteeredMessages(t *testing.T) {
 	steer(`3`, s.turnID, "one more thing")
 	ui.Reset()
 	s.finishTurn("completed", "")
-	if s.turnID == "" || !strings.Contains(ui.String(), `"method":"turn/started"`) || thread.lastTurn().User != "one more thing" {
+	if s.turnID == "" || !strings.Contains(ui.String(), `"method":"turn/started"`) || thread.lastTurn().User != "one more thing" || thread.Turns[1].User != "second task" {
 		t.Fatalf("no continuation turn: turn %q, ui %s", s.turnID, ui.String())
 	}
 }

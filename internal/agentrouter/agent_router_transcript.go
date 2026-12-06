@@ -103,6 +103,7 @@ func (r *agentRouter) observeCodexNotification(m rpcMessage) {
 		thread.Save()
 		return
 	case "turn/started":
+		thread.openPendingTurn() // Codex may report the turn before answering turn/start
 		// Codex turn IDs let /rewind revert the Codex thread natively.
 		if turn := thread.lastTurn(); turn != nil && turn.ID == "" {
 			turn.ID = p.Turn.ID

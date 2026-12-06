@@ -134,5 +134,5 @@ func (r *agentRouter) continueOnCodex(id json.RawMessage, thread *Thread, params
 	fields["threadId"] = backend
 	fields["input"] = append([]any{map[string]any{"type": "text", "text": message}}, turnAttachments(params)...)
 	turnParams, _ := json.Marshal(fields)
-	_ = r.callCodex(codexCall{uiID: id, method: "turn/start"}, turnParams)
+	_ = r.startCodexTurn(id, thread, turnText(params), protocol.AgentCodex, turnParams)
 }

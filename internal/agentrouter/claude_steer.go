@@ -2,6 +2,7 @@ package agentrouter
 
 import (
 	"encoding/json"
+	"strings"
 
 	"krystof.liskovec/jara/internal/protocol"
 )
@@ -43,6 +44,10 @@ func (s *claudeSession) continueSteeredTurn() {
 	s.unanswered, s.steerText = false, ""
 	if s.turnID != "" || s.cmd == nil {
 		return
+	}
+	// The ending turn did not take the message: it belongs to this turn only.
+	if turn := s.thread.lastTurn(); turn != nil && text != "" {
+		turn.User = strings.TrimSuffix(turn.User, "\n\n"+text)
 	}
 	s.thread.beginTurn(text, protocol.AgentClaude)
 	s.openTurn(nil)

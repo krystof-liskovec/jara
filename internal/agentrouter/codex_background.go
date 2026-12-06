@@ -165,11 +165,14 @@ func (r *agentRouter) wakeCodexParent(parent string) {
 	prompt := fmt.Sprintf("Your subagent %s finished while you were idle. Read the results and continue the task; "+
 		"if other subagents are still running, wait for them.", strings.Join(quoted, ", "))
 	params, _ := json.Marshal(map[string]any{"threadId": parent, "input": []map[string]any{{"type": "text", "text": prompt}}})
-	thread.beginTurn(label, protocol.AgentCodex)
+	thread.expectTurn(label, protocol.AgentCodex)
 	b.busy[parent] = true // until Codex reports the turn, or refuses it
 	_ = r.callCodex(codexCall{method: "turn/start", callback: func(_ json.RawMessage, failure json.RawMessage) {
 		if failure != nil {
 			b.busy[parent] = false
+			thread.pendingTurn = nil
+		} else {
+			thread.openPendingTurn()
 		}
 	}}, r.codexParams(params))
 }
