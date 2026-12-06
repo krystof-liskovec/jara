@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"path"
 	"strings"
+	"time"
 )
 
 func uninstallCommand(c *Config, args []string) error {
@@ -89,11 +91,13 @@ func uninstallCommand(c *Config, args []string) error {
 			return err
 		}
 	}
-	dir := `"$HOME/` + deployment.Directory + `"`
-	container, image := "jara-agent-"+lowerName, "jara-agent-"+lowerName
-	command := "if docker container inspect " + quote(container) + " >/dev/null 2>&1; then docker rm -f " + quote(container) + " || exit; fi"
-	command += "; if docker image inspect " + quote(image) + " >/dev/null 2>&1; then docker image rm " + quote(image) + " || exit; fi"
-	command += volumeCommands + "; rm -rf -- " + dir
+	// Not while an upgrade, update or key change replaces the container.
+	release, err := lockDeploymentForUninstall(deployment.Admin, actualName)
+	if err != nil {
+		return err
+	}
+	defer release()
+	command := uninstallHostCommand(lowerName) + volumeCommands + "; rm -rf -- " + `"$HOME/` + deployment.Directory + `"`
 	if err = runBootstrapSSH(deployment.Admin, command, nil); err != nil {
 		return fmt.Errorf("remove Jara from host: %w", err)
 	}
@@ -180,4 +184,41 @@ func forgetRemoteConfig(c *Config, name string, preserveWorkspaces bool) {
 		}
 	}
 	c.Order = c.rankedRemotes()
+}
+
+// uninstallHostCommand removes a guided deployment's containers, the agent
+// container and any an interrupted upgrade left for rollback, then its
+// images, including upgrade and update tags. An image still in use is
+// reported and kept rather than stopping the uninstall halfway.
+func uninstallHostCommand(lowerName string) string {
+	container, project := quote("jara-agent-"+lowerName), "jara-"+lowerName
+	command := "if docker container inspect " + container + " >/dev/null 2>&1; then docker rm -f " + container + " || exit; fi"
+	command += "; for name in $(docker ps -a --format '{{.Names}}'); do case \"$name\" in " + container + "-rollback-*) docker rm -f \"$name\" || exit;; esac; done"
+	command += "; for image in " + container + " $(docker image ls --format '{{.Repository}}:{{.Tag}}' " + quote("jara-upgrade-"+project) +
+		"; docker image ls --format '{{.Repository}}:{{.Tag}}' " + quote("jara-update-"+project) + ")" +
+		"; do if docker image inspect \"$image\" >/dev/null 2>&1; then docker image rm \"$image\" >/dev/null || echo \"Kept image $image; remove it with docker image rm.\" >&2; fi; done"
+	return command
+}
+
+// lockDeploymentForUninstall takes the deployment lock that upgrades, host
+// updates and key changes hold.
+func lockDeploymentForUninstall(admin Remote, name string) (func(), error) {
+	runner := hostSSHRunner{remote: admin}
+	homeData, err := runner.shell(20*time.Second, `printf '%s' "$HOME"`, nil, false)
+	if err != nil {
+		return nil, fmt.Errorf("find Docker host home: %w", err)
+	}
+	home := strings.TrimSpace(string(homeData))
+	if !path.IsAbs(home) || strings.ContainsAny(home, "\r\n\x00") {
+		return nil, fmt.Errorf("Docker host returned an invalid home directory")
+	}
+	lock, err := acquireRemoteDeployLock(runner, path.Join(home, ".jara-deploy-"+name+".upgrade.lock"), "", "uninstall", os.Stderr)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		if releaseErr := lock.release(); releaseErr != nil {
+			fmt.Fprintln(os.Stderr, "WARNING: could not release deployment lock:", releaseErr)
+		}
+	}, nil
 }
