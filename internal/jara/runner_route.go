@@ -56,8 +56,10 @@ func hubRunnerRoute(q *Request) (net.Conn, error) {
 			lease.replaceDevice()
 		}
 		before := lease.HubSeq
+		// Running the host's stale copy would lose the device's last turns
+		// once a device claims it back: keep the lease where it is instead.
 		if importErr := importHubCheckpoint(q.ID, paths, lease); importErr != nil {
-			fmt.Fprintln(os.Stderr, "Could not restore the conversation checkpoint:", importErr)
+			return fmt.Errorf("could not restore the conversation checkpoint; try again: %w", importErr)
 		}
 		imported = lease.HubSeq != before
 		lease.LastRunner = runnerHub
@@ -100,8 +102,10 @@ func continueOnHub(id, reason string, applies func(runnerLease) bool) error {
 		}
 		device, conversation, busy = lease.Owner, lease.Conversation, lease.Busy
 		lease.replaceDevice()
+		// The lease stays with the device until the host holds its last
+		// checkpoint; the caller retries.
 		if importErr := importHubCheckpoint(id, paths, lease); importErr != nil {
-			fmt.Fprintln(os.Stderr, "Could not restore the conversation checkpoint:", importErr)
+			return fmt.Errorf("restore the conversation checkpoint: %w", importErr)
 		}
 		lease.LastRunner = runnerHub
 		return nil
