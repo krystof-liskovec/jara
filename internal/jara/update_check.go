@@ -161,7 +161,7 @@ func thisMachineVersions() machineVersions {
 	if codex, ok := installedAgent(protocol.CodexExecutable(), "codex"); ok {
 		wait.Go(func() {
 			versions.Codex = agentVersion(codex)
-			versions.CodexAuth = exec.Command(codex, "login", "status").Run() == nil
+			versions.CodexAuth = codexSignedIn(codex)
 		})
 	}
 	if claude, ok := installedAgent(protocol.ClaudeExecutable(), "claude"); ok {
@@ -174,15 +174,27 @@ func thisMachineVersions() machineVersions {
 
 var releasePattern = regexp.MustCompile(`\d+\.\d+\.\d+`)
 
+// agentProbeTimeout bounds each agent CLI call the version check makes: a
+// hung CLI must not hold up every start.
+var agentProbeTimeout = 15 * time.Second
+
 // agentVersion reads an agent CLI's x.y.z version.
 func agentVersion(binary string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), agentProbeTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, binary, "--version").Output()
 	if err != nil {
 		return ""
 	}
 	return releasePattern.FindString(string(out))
+}
+
+// codexSignedIn reports whether codex has a sign-in; one it cannot confirm
+// in time counts as none.
+func codexSignedIn(codex string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), agentProbeTimeout)
+	defer cancel()
+	return exec.CommandContext(ctx, codex, "login", "status").Run() == nil
 }
 
 func versionsRPC() error {

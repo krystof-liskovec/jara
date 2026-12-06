@@ -3,6 +3,8 @@ package jara
 import (
 	"bufio"
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -113,5 +115,25 @@ func TestBuildStampsAndClaudePins(t *testing.T) {
 	}
 	if got := string(setEnvSetting([]byte("A=1\nCLAUDE_CODE_VERSION=2.1.1\nB=2\n"), "CLAUDE_CODE_VERSION", "2.1.5")); got != "A=1\nCLAUDE_CODE_VERSION=2.1.5\nB=2\n" {
 		t.Fatalf("env %q", got)
+	}
+}
+
+// A codex that hangs on login status must not hold up every start.
+func TestCodexSignInCheckGivesUp(t *testing.T) {
+	bin := t.TempDir()
+	writeTestFile(t, bin, "codex", "#!/bin/sh\nexec sleep 30\n", time.Now())
+	codex := filepath.Join(bin, "codex")
+	if err := os.Chmod(codex, 0700); err != nil {
+		t.Fatal(err)
+	}
+	previous := agentProbeTimeout
+	agentProbeTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { agentProbeTimeout = previous })
+	start := time.Now()
+	if codexSignedIn(codex) {
+		t.Fatal("a hung codex counted as signed in")
+	}
+	if waited := time.Since(start); waited > 5*time.Second {
+		t.Fatalf("waited %v", waited)
 	}
 }
