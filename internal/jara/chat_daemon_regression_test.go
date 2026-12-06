@@ -23,7 +23,18 @@ import (
 func TestConnectingToAnEndingSessionReturnsWhenItExits(t *testing.T) {
 	useChatDaemonData(t)
 	paths := chatDaemonTestPaths(t, "w-1")
-	ending := exec.Command("/bin/sh", "-c", "sleep 0.5")
+	// A stand-in named like Jara, since a live PID of another program
+	// does not count as a session.
+	sleep, err := exec.LookPath("sleep")
+	if err != nil {
+		t.Skip("needs sleep")
+	}
+	standIn := filepath.Join(t.TempDir(), "jara-ending")
+	if err = os.Symlink(sleep, standIn); err != nil {
+		t.Fatal(err)
+	}
+	ending := exec.Command(standIn, "0.5")
+	ending.Args[0] = "sleep" // multi-call binaries pick their program by this name
 	if err := ending.Start(); err != nil {
 		t.Fatal(err)
 	}
