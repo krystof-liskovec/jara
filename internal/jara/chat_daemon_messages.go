@@ -92,11 +92,15 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 					stateMu.Lock()
 					cwd := state.CWD
 					stateMu.Unlock()
-					result := runChatShellRequest(message.Params, cwd)
-					response, marshalErr := json.Marshal(map[string]any{"id": message.ID, "result": result})
-					if marshalErr == nil {
-						_ = client.write(response)
-					}
+					// Off the reader, so prompts and interrupts keep flowing
+					// while the command runs.
+					go func(id json.RawMessage, params json.RawMessage) {
+						result := runChatShellRequest(params, cwd)
+						response, marshalErr := json.Marshal(map[string]any{"id": id, "result": result})
+						if marshalErr == nil {
+							_ = client.write(response)
+						}
+					}(message.ID, message.Params)
 				}
 				continue
 			}

@@ -235,3 +235,35 @@ func TestChatDaemonRunsDueScheduleThenExits(t *testing.T) {
 		t.Fatalf("schedule after run = %+v", jobs)
 	}
 }
+
+func TestChatDaemonRejectedScheduleDoesNotStayBusy(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for the daemon's one-second schedule tick")
+	}
+	h := startDaemonHarness(t, daemonHarnessOptions{
+		state: chatDaemonState{Conversation: "th-0", ThreadLoaded: true},
+		setup: func(h *daemonHarness) {
+			if _, err := h.schedules.add("th-0", "rejected work", time.Now().Add(20*time.Millisecond)); err != nil {
+				t.Fatal(err)
+			}
+		},
+	})
+	h.server.setHandler(func(f *fakeAppServer, message map[string]any) {
+		if message["method"] == "turn/start" {
+			f.emit(map[string]any{"id": message["id"], "error": map[string]any{"code": -32000, "message": "thread not loaded"}})
+		}
+	})
+	h.server.nextMethod("turn/start")
+	select {
+	case err := <-h.done:
+		h.done <- err
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatalf("daemon stayed busy after a rejected scheduled turn: %+v", h.state())
+	}
+	if jobs := h.schedules.list("th-0"); len(jobs) != 1 || jobs[0].Status != "failed" {
+		t.Fatalf("schedule after rejection = %+v", jobs)
+	}
+}

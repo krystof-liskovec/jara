@@ -96,6 +96,7 @@ func (m *chatScheduleManager) enqueue(threadID, prompt string, images []string) 
 		return fmt.Errorf("prompt queue is full (%d prompts)", chatPromptQueueLimit)
 	}
 	now := time.Now()
+	m.pruneFinishedLocked()
 	m.jobs = append(m.jobs, chatSchedule{ID: "q-" + hex.EncodeToString(id), ThreadID: threadID, Prompt: prompt,
 		Images: images, RunAt: now, CreatedAt: now, Status: "pending", Queued: true})
 	return m.saveLocked()

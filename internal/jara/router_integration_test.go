@@ -59,16 +59,19 @@ func TestRoutedConversationsInBrowser(t *testing.T) {
 	claudeThread.Save()
 	mixed := &agentrouter.Thread{ID: "codex-a", CWD: "/w", Segments: []agentrouter.ThreadSegment{{Agent: protocol.AgentCodex, BackendID: "codex-a"}, {Agent: protocol.AgentClaude, BackendID: "c-2"}, {Agent: protocol.AgentCodex, BackendID: "codex-b"}}}
 	mixed.Save()
+	// A portable thread that never left Codex is listed as Codex, once.
+	portable := &agentrouter.Thread{ID: "codex-p", CWD: "/w", Portable: true, Segments: []agentrouter.ThreadSegment{{Agent: protocol.AgentCodex, BackendID: "codex-p", Started: true}}}
+	portable.Save()
 	listed, err := routedConversations{}.List(context.Background())
-	if err != nil || len(listed) != 2 {
+	if err != nil || len(listed) != 3 {
 		t.Fatalf("listed %v %v", listed, err)
 	}
-	all := hideRoutedSegments(append(listed, Conversation{ID: "codex-a", Agent: "Codex"}, Conversation{ID: "codex-b", Agent: "Codex"}, Conversation{ID: "other", Agent: "Codex"}))
+	all := hideRoutedSegments(append(listed, Conversation{ID: "codex-a", Agent: "Codex"}, Conversation{ID: "codex-b", Agent: "Codex"}, Conversation{ID: "other", Agent: "Codex"}, Conversation{ID: "codex-p", Agent: "Codex"}))
 	var ids []string
 	for _, c := range all {
 		ids = append(ids, c.ID+"="+c.Agent)
 	}
-	if got := strings.Join(ids, ","); !strings.Contains(got, "c-1=Claude Code") || !strings.Contains(got, "codex-a=Codex (switched)") || !strings.Contains(got, "other=Codex") || strings.Contains(got, "codex-b") || strings.Count(got, "codex-a") != 1 {
+	if got := strings.Join(ids, ","); !strings.Contains(got, "c-1=Claude Code") || !strings.Contains(got, "codex-a=Codex (switched)") || !strings.Contains(got, "other=Codex") || strings.Contains(got, "codex-b") || strings.Count(got, "codex-a") != 1 || strings.Count(got, "codex-p=Codex") != 1 {
 		t.Fatalf("browser entries %s", got)
 	}
 }

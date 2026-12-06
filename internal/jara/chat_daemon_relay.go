@@ -44,8 +44,12 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 	stopAccept := make(chan struct{})
 	schedules.onQueue = func(line []byte) { clients.broadcast(line, appMessage{Method: "jara/queue/updated"}) }
 	schedules.onPrompt = func(line []byte) { clients.broadcast(line, appMessage{Method: "jara/prompt/started"}) }
-	schedules.onStart = func(thread string) {
+	schedules.onStart = func(thread, requestID string) {
 		// A queued or scheduled prompt runs as if typed in its conversation.
+		// Its request is tracked so a rejected start clears the busy turn.
+		pendingMu.Lock()
+		pending[strconv.Quote(requestID)] = "turn/start"
+		pendingMu.Unlock()
 		stateMu.Lock()
 		state.startConversationTurn(thread)
 		stateMu.Unlock()

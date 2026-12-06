@@ -38,8 +38,9 @@ type chatScheduleManager struct {
 	requestID string
 	onQueue   func([]byte) // broadcasts jara/queue/updated
 	onPrompt  func([]byte) // broadcasts jara/prompt/started
-	// onStart runs just before a prompt is sent to start a turn in thread.
-	onStart func(thread string)
+	// onStart runs just before a prompt is sent, as request requestID, to
+	// start a turn in thread.
+	onStart func(thread, requestID string)
 }
 
 func newChatScheduleManager(path string) (*chatScheduleManager, error) {
@@ -148,6 +149,7 @@ func (m *chatScheduleManager) add(threadID, prompt string, runAt time.Time) (cha
 	if pending >= chatScheduleLimit {
 		return chatSchedule{}, fmt.Errorf("this workspace already has %d pending scheduled prompts", chatScheduleLimit)
 	}
+	m.pruneFinishedLocked()
 	m.jobs = append(m.jobs, job)
 	if err := m.saveLocked(); err != nil {
 		m.jobs = m.jobs[:len(m.jobs)-1]
@@ -278,7 +280,7 @@ func (m *chatScheduleManager) startDue(input io.Writer, inputMu *sync.Mutex, bus
 		return m.deferStart(requestID)
 	}
 	if m.onStart != nil {
-		m.onStart(thread) // before the turn's own events can arrive
+		m.onStart(thread, requestID) // before the turn's own events can arrive
 	}
 	_, err = input.Write(append(message, '\n'))
 	inputMu.Unlock()
@@ -386,6 +388,35 @@ func (m *chatScheduleManager) finishFailed(requestID, detail string) {
 	}
 	m.activeID, m.requestID = "", ""
 	_ = m.saveLocked()
+}
+
+// chatFinishedJobsKept bounds the finished prompts kept for /schedule list.
+const chatFinishedJobsKept = 50
+
+// pruneFinishedLocked drops all but the latest finished jobs, so the store
+// does not grow with every prompt ever queued. Call it only where no pointer
+// into m.jobs is held.
+func (m *chatScheduleManager) pruneFinishedLocked() {
+	finished := 0
+	for _, job := range m.jobs {
+		if job.Status != "pending" && job.Status != "running" {
+			finished++
+		}
+	}
+	drop := finished - chatFinishedJobsKept
+	if drop <= 0 {
+		return
+	}
+	kept := m.jobs[:0]
+	for _, job := range m.jobs {
+		if drop > 0 && job.Status != "pending" && job.Status != "running" {
+			drop--
+			continue
+		}
+		kept = append(kept, job)
+	}
+	clear(m.jobs[len(kept):])
+	m.jobs = kept
 }
 
 func (m *chatScheduleManager) saveLocked() error {

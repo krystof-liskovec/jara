@@ -351,3 +351,25 @@ func TestChatScheduleManagerStartFailures(t *testing.T) {
 		t.Fatal("unknown cancel accepted")
 	}
 }
+
+func TestFinishedScheduleJobsArePruned(t *testing.T) {
+	m := newTestScheduleManager(t)
+	m.mu.Lock()
+	for i := 0; i < chatFinishedJobsKept+10; i++ {
+		m.jobs = append(m.jobs, chatSchedule{ID: "old-" + string(rune('a'+i%26)) + strings.Repeat("x", i), Status: "completed"})
+	}
+	m.jobs = append(m.jobs, chatSchedule{ID: "waiting", Status: "pending", RunAt: time.Now().Add(time.Hour)})
+	m.pruneFinishedLocked()
+	finished, waiting := 0, false
+	for _, job := range m.jobs {
+		if job.Status == "completed" {
+			finished++
+		}
+		waiting = waiting || job.ID == "waiting"
+	}
+	last := m.jobs[len(m.jobs)-2].ID
+	m.mu.Unlock()
+	if finished != chatFinishedJobsKept || !waiting || last != "old-"+string(rune('a'+(chatFinishedJobsKept+9)%26))+strings.Repeat("x", chatFinishedJobsKept+9) {
+		t.Fatalf("kept %d finished, waiting %v, newest finished %q", finished, waiting, last)
+	}
+}

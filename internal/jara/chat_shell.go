@@ -100,13 +100,19 @@ func runChatShell(ctx context.Context, cwd, command string) chatShellResult {
 	}
 	cmd := exec.CommandContext(ctx, shell, args...)
 	cmd.Dir = cwd
+	killChatProcessGroupOnCancel(cmd)
+	// A background child (`cmd &`) keeps the output pipe open; stop waiting
+	// for it shortly after the shell itself exits or is canceled.
+	cmd.WaitDelay = 2 * time.Second
 	capture := &chatShellCapture{}
 	cmd.Stdout, cmd.Stderr = capture, capture
 	err := cmd.Run()
 	result := chatShellResult{Output: capture.text.String(), ExitCode: 0}
 	if err != nil {
 		var exitError *exec.ExitError
-		if errors.As(err, &exitError) {
+		if errors.Is(err, exec.ErrWaitDelay) {
+			// The shell finished; only a background child still held its output.
+		} else if errors.As(err, &exitError) {
 			result.ExitCode = exitError.ExitCode()
 		} else {
 			result.ExitCode = -1

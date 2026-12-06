@@ -169,7 +169,7 @@ func (r *agentRouter) askClaudeBtw(id json.RawMessage, thread *Thread, segment T
 	go func() {
 		answer, err := runClaudeBtw(cwd, args, question)
 		if err != nil {
-			r.fail(id, err.Error())
+			r.sendError(id, err.Error())
 			return
 		}
 		r.reply(id, map[string]any{"answer": answer})

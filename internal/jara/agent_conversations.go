@@ -22,13 +22,14 @@ func (routedConversations) List(context.Context) ([]Conversation, error) {
 			agent += " (switched)"
 		}
 		out = append(out, Conversation{ID: thread.ID, Preview: thread.Preview(), CWD: thread.CWD,
-			Updated: thread.Updated, Created: thread.Created, Agent: agent})
+			Updated: thread.Updated, Created: thread.Created, Agent: agent, Routed: true})
 	}
 	return out, nil
 }
 
 // hideRoutedSegments drops Codex threads that are now part of a routed
-// conversation, so each conversation is listed once.
+// conversation, so each conversation is listed once. A routed conversation
+// still running on Codex is labeled Codex too, but is never dropped.
 func hideRoutedSegments(all []Conversation) []Conversation {
 	hidden := map[string]bool{}
 	for _, thread := range agentrouter.ListThreads() {
@@ -39,7 +40,7 @@ func hideRoutedSegments(all []Conversation) []Conversation {
 	}
 	out := all[:0]
 	for _, conversation := range all {
-		if conversation.Agent == "Codex" && hidden[conversation.ID] {
+		if !conversation.Routed && conversation.Agent == "Codex" && hidden[conversation.ID] {
 			continue
 		}
 		out = append(out, conversation)

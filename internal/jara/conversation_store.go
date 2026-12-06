@@ -16,6 +16,7 @@ type Conversation struct {
 	Updated int64  `json:"updatedAt"`
 	Created int64  `json:"createdAt"`
 	Agent   string `json:"-"`
+	Routed  bool   `json:"-"` // kept by the agent router, not a provider backend
 	Status  struct {
 		Type string `json:"type"`
 	} `json:"status"`

@@ -63,7 +63,7 @@ func (r *agentRouter) handleClaudeLogin(id json.RawMessage, method string, param
 		token := strings.TrimSpace(request.Token)
 		go func() {
 			if err := StoreClaudeToken(token); err != nil {
-				r.fail(id, err.Error())
+				r.sendError(id, err.Error())
 				return
 			}
 			r.reply(id, claudeAuthStatus())
@@ -152,7 +152,7 @@ func (r *agentRouter) followClaudeLogin(id json.RawMessage, loginID string, cmd 
 	r.logins.mu.Unlock()
 	failure := claudeLoginFailure(cmd, transcript.String())
 	if !sent {
-		r.fail(id, "Claude Code's sign-in did not start: "+failure)
+		r.sendError(id, "Claude Code's sign-in did not start: "+failure)
 		return
 	}
 	success := cmd.ProcessState != nil && cmd.ProcessState.Success()

@@ -169,6 +169,12 @@ func (r *agentRouter) reply(id json.RawMessage, result any) {
 
 func (r *agentRouter) fail(id json.RawMessage, message string) {
 	r.finishTurnSelection(id, false)
+	r.sendError(id, message)
+}
+
+// sendError answers id with an error without touching router state, so
+// background goroutines can use it; fail is for the event loop only.
+func (r *agentRouter) sendError(id json.RawMessage, message string) {
 	r.send(map[string]any{"id": id, "error": map[string]any{"code": -32000, "message": message}})
 }
 
