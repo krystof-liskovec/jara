@@ -42,6 +42,7 @@ func (s *claudeSession) followSelfStartedTurn(line claudeLine) {
 // noteBackgroundFinished arranges for the main agent to continue once one of
 // its background subagents finished while it was idle.
 func (s *claudeSession) noteBackgroundFinished(agent *claudeSubagent) {
+	s.markIdle()
 	if s.turnID != "" || agent.parentThread != s.thread.ID || s.cmd == nil {
 		return // a running turn gets the notification from Claude Code itself
 	}

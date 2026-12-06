@@ -223,6 +223,9 @@ func (r *agentRouter) handle(event routerEvent) error {
 	case "codex-check":
 		r.checkCodexChildren(event.thread)
 		return nil
+	case "claude-idle":
+		event.session.stopIfIdle(event.process)
+		return nil
 	case "claude-wake":
 		if event.process == event.session.cmd {
 			event.session.wakeIfIdle()

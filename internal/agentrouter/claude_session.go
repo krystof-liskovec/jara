@@ -44,6 +44,7 @@ type claudeSession struct {
 	turnID       string
 	turnCount    int
 	turnStarted  time.Time
+	idleSince    time.Time // when the session last finished work (see stopIfIdle)
 	tokens       int64
 	goalTurn     bool
 	crunchTurn   bool // started by crunch, which drives the next turn itself
@@ -158,6 +159,8 @@ func (s *claudeSession) startProcess() error {
 	}
 	exited, stopping := make(chan struct{}), make(chan struct{})
 	s.cmd, s.stdin, s.exited, s.stopping, s.resume = cmd, stdin, exited, stopping, true
+	s.markIdle()
+	s.armIdleStop(cmd, ClaudeIdleTimeout)
 	events := s.r.events
 	send := func(event routerEvent) {
 		select {
@@ -396,6 +399,7 @@ func (s *claudeSession) finishTurn(status, message string) {
 	s.approvals = map[string]claudeApproval{}
 	s.tools = map[string]*claudeTool{}
 	s.turnID = ""
+	s.markIdle()
 	s.r.notify("turn/completed", map[string]any{"threadId": s.thread.ID, "turn": turn})
 	if compacted {
 		s.goalTurn, s.usageLimited = false, false

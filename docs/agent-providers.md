@@ -211,6 +211,10 @@ to Claude Code when it is the selected provider. The launcher and `/resume`
 list Codex, Claude Code, and switched conversations. Clients pick Claude Code through `--agent`, so update hosts
 running older Jara versions, which ignore the field and start Codex.
 
+A Claude Code conversation left idle for 15 minutes, with no turn, goal or
+background agent running, has its Claude Code process (and the MCP servers it
+started) stopped; the next message resumes the same session.
+
 Claude Code runs as the unprivileged `agent` user inside the container, which
 is the isolation boundary. It does not use Codex's sandbox. Choose its
 permission mode with Claude Code arguments, for example
