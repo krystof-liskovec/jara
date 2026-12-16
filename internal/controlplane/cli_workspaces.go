@@ -67,11 +67,32 @@ func (s *Server) workspaceAdmin(ctx context.Context, r AdminRequest, a *AdminAns
 		return s.store.DeleteWorkspace(ctx, w.ID, "owner")
 	case "stop":
 		return s.stop(ctx, r.Target)
+	case "workspace-branch":
+		w, err := s.branchWorkspace(ctx, r.Target, r.Name)
+		if err != nil {
+			return err
+		}
+		status, err := s.workspaceStatus(ctx, w)
+		a.Workspaces = []WorkspaceStatus{status}
+		return err
 	}
 	return fmt.Errorf("unknown command %q", r.Command)
 }
 
 func workspacesCommand(home string, args []string) error {
+	if (len(args) == 2 || len(args) == 3) && args[0] == "branch" {
+		r := AdminRequest{Command: "workspace-branch", Target: args[1]}
+		if len(args) == 3 {
+			r.Name = args[2]
+		}
+		a, err := Admin(home, r)
+		if err != nil {
+			return err
+		}
+		w := a.Workspaces[0]
+		fmt.Printf("Made %s from %s's latest checkpoint, on the branch %s. Start it with jara cp open %s.\n", w.Name, args[1], w.Branch, w.Name)
+		return nil
+	}
 	if len(args) == 2 && args[0] == "delete" {
 		if _, err := Admin(home, AdminRequest{Command: "workspace-delete", Target: args[1]}); err != nil {
 			return err

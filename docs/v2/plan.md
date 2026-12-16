@@ -308,8 +308,12 @@ starts a new conversation or opens one, asking where when the workspace is
 not running (placement, a linked worker, or its home client's folder),
 moves a running workspace to another machine, stops it, and deletes one
 that is stopped (a soft delete: the name is freed, the history kept;
-`jara cp workspaces delete`). Open: starting a conversation in a new Git
-worktree, and shells from the launcher (phone keys stay chat-only).
+`jara cp workspaces delete`). Shells stay out of the launcher (phone keys
+stay chat-only). Later (2026-12-16): "New conversation in a new worktree"
+branches a workspace (`jara cp workspaces branch NAME [NEW]`): a new
+workspace, NAME-2 by default, from NAME's latest checkpoint (staged and
+unstaged work included) on the branch `jara/NEW`, with its own lease and
+conversations, started on a worker.
 
 ## Phase 8: Credential broker and central configuration
 

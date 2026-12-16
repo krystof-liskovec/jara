@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -75,5 +76,35 @@ func TestTheLauncherShowsWhereWorkRunsAndWhereItCanGo(t *testing.T) {
 	}
 	if l.Projects[6].Title != "desk" || len(l.Projects[6].Rows) != 0 {
 		t.Fatalf("desk: %+v", l.Projects[6])
+	}
+}
+
+// A workspace with a checkpoint offers a worktree, which starts on workers
+// only: the home client has the one folder.
+func TestTheLauncherOffersAWorktreeOnWorkers(t *testing.T) {
+	d := launcherData{
+		Machines: []MachineStatus{
+			{Machine: cpstore.Machine{ID: "m1", Name: "build-1", Role: cpstore.RoleWorker}, Linked: true},
+			{Machine: cpstore.Machine{ID: "m3", Name: "laptop", Role: cpstore.RoleClient}, Linked: true},
+		},
+		Workspaces: []WorkspaceStatus{
+			{Workspace: cpstore.Workspace{ID: "wb", Name: "web", HomeClient: "m3"},
+				Lease: &cpstore.Lease{State: cpstore.LeaseReleased, CheckpointSeq: 3}, Machine: "laptop"},
+			{Workspace: cpstore.Workspace{ID: "wn", Name: "new"}},
+		},
+	}
+	l, actions := buildLauncher(d, time.Unix(1_800_000_000, 0))
+	row := l.Projects[0].Rows[1]
+	if row.Title != "New conversation in a new worktree" || len(row.Ask.Options) != 2 {
+		t.Fatalf("web's second row: %+v", row)
+	}
+	want := []LauncherAction{{Kind: "worktree", Workspace: "web"}, {Kind: "worktree", Workspace: "web", On: "build-1"}}
+	if got := actions[0][1]; len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("worktree actions: %+v", got)
+	}
+	for _, r := range l.Projects[1].Rows {
+		if strings.Contains(r.Title, "worktree") {
+			t.Fatal("a workspace without a checkpoint offers a worktree")
+		}
 	}
 }

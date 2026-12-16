@@ -102,7 +102,10 @@ when it stops; the installer does.
 
 Add a phone's key on the control plane with `jara cp keys add FILE
 --connect-only`. Its SSH session then opens the launcher: every workspace, its
-conversations, and the machines, with start, open, move and stop.
+conversations, and the machines, with start, open, move and stop. "New
+conversation in a new worktree" branches the workspace: a new one on the
+branch `jara/NAME`, from its latest checkpoint, that runs on a worker beside
+it (`jara cp workspaces branch NAME` does the same).
 
 ## What happens when a machine goes away
 

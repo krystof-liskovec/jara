@@ -172,7 +172,7 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		return err
 	case "credentials", "credential-set", "credential-lease", "credential-remove":
 		return s.credentialAdmin(ctx, r, a)
-	case "workspace-add", "workspaces", "open", "stop", "workspace-delete":
+	case "workspace-add", "workspaces", "open", "stop", "workspace-delete", "workspace-branch":
 		return s.workspaceAdmin(ctx, r, a)
 	case "conversations", "events":
 		return s.conversationAdmin(ctx, r, a)

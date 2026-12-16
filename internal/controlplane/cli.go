@@ -37,7 +37,7 @@ const cpUsage = `jara cp: the control plane
   jara cp keys [add FILE [--name N] [--connect-only] | remove FINGERPRINT]
   jara cp auth status|codex|claude|git HOST|remove NAME   the logins the control plane holds and lends
   jara cp mcp [add|remove NAME …]               MCP servers sessions get
-  jara cp workspaces [add NAME ORIGIN [--branch B] [--labels a,b] | delete NAME]
+  jara cp workspaces [add NAME ORIGIN [--branch B] [--labels a,b] | branch NAME [NEW] | delete NAME]
   jara cp open WORKSPACE [--on WORKER] [--prompt TEXT]   run it on a worker
   jara cp stop WORKSPACE                        stop its session, release its lease
   jara cp connect [WORKSPACE]                   the launcher, or a chat window on a workspace (phone keys run this)

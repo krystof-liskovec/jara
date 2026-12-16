@@ -33,7 +33,7 @@ type launcherData struct {
 
 // LauncherAction is what choosing a row (and answering its question) does.
 type LauncherAction struct {
-	Kind         string // open, new, move, stop, delete, refresh
+	Kind         string // open, new, worktree, move, stop, delete, refresh
 	Workspace    string // its name
 	Conversation string
 	On           string // the machine to start it on; "" lets the CP place it
@@ -61,6 +61,16 @@ func (d launcherData) places(ws WorkspaceStatus, except string) []place {
 		}
 	}
 	return out
+}
+
+// isWorker says whether the machine named name is a worker.
+func (d launcherData) isWorker(name string) bool {
+	for _, m := range d.Machines {
+		if m.Name == name {
+			return m.Role == cpstore.RoleWorker
+		}
+	}
+	return false
 }
 
 func placeQuestion(prompt string, places []place) *tui.Question {
@@ -149,6 +159,27 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 			newDetail = "starts it"
 		}
 		add(tui.Item{Icon: "+", Title: "New conversation", Detail: newDetail, Tone: tui.ToneAccent, Ask: ask("Start it on…")}, open("", true)...)
+		if ws.Lease != nil && ws.Lease.CheckpointSeq > 0 {
+			// A worktree runs on workers: the home client has one folder.
+			var workers []place
+			for _, pl := range places {
+				if pl.name == "" || d.isWorker(pl.name) {
+					workers = append(workers, pl)
+				}
+			}
+			var acts []LauncherAction
+			for _, pl := range workers {
+				acts = append(acts, LauncherAction{Kind: "worktree", Workspace: ws.Name, On: pl.name})
+			}
+			var question *tui.Question
+			if len(workers) > 1 {
+				question = placeQuestion("Start the worktree on…", workers)
+			}
+			if len(acts) > 0 {
+				add(tui.Item{Icon: "⑂", Title: "New conversation in a new worktree", Detail: "a workspace of its own, on a new branch",
+					Ask: question}, acts...)
+			}
+		}
 		conversations := append([]cpstore.Conversation(nil), d.Conversations[ws.ID]...)
 		sort.SliceStable(conversations, func(i, j int) bool { return conversations[i].UpdatedAt > conversations[j].UpdatedAt })
 		for _, c := range conversations {
@@ -288,6 +319,12 @@ func (a LauncherAction) Do(home string) (string, error) {
 		if _, err := Admin(home, AdminRequest{Command: "stop", Target: a.Workspace}); err != nil {
 			return "", err
 		}
+	case "worktree":
+		branched, err := Admin(home, AdminRequest{Command: "workspace-branch", Target: a.Workspace})
+		if err != nil {
+			return "", err
+		}
+		a.Workspace, a.Kind = branched.Workspaces[0].Name, "new"
 	}
 	LauncherBehind(true)
 	defer LauncherBehind(false)
