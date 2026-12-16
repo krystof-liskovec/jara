@@ -125,7 +125,8 @@ from `conversations` and the segments, without any machine.
 Lent logins are recorded in the audit log (`credential.lease`, actor the
 machine), not in a table of their own: a lent token cannot be recalled, so
 there is nothing to revoke, only the record `jara cp machines revoke` warns
-from. Git host credentials are not stored yet.
+from. A Git host's HTTPS token is a credential named `git:HOST`, its
+`account` the username.
 
 
 Secrets are AES-256-GCM with `secret.key`, with a fresh nonce on every write.

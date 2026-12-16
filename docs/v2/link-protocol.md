@@ -291,10 +291,13 @@ hands Claude Code its token on a pipe (`CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`
 an API key goes in the environment). Before each Claude turn the router asks
 again, and a changed token restarts Claude Code on the same session. When the
 CP cannot lend (an offline client), the agents use the machine's own logins.
+Git asks through a credential helper the machine adds to everything it
+starts (`GIT_CONFIG_*`: `credential.helper` = `jara _git-credential SOCKET`),
+after any helper the machine's own Git configuration names.
 
 | Method | Direction | Purpose |
 |---|---|---|
-| `credential.lease {provider, refresh?}` | machine → CP | only from a machine holding a lease; result `{access_token, account_id, expires_at}` (Codex) or `{token, expires_at}` (Claude Code). `refresh` when Codex reported the token refused: the keeper refreshes, once a minute at most whoever asks. Recorded in the audit log |
+| `credential.lease {provider, refresh?, host?}` | machine → CP | only from a machine holding a lease; result `{access_token, account_id, expires_at}` (Codex), `{token, expires_at}` (Claude Code) or `{username, token}` (provider `git`, for `host`; empty when the CP has none). `refresh` when Codex reported the token refused: the keeper refreshes, once a minute at most whoever asks. Recorded in the audit log |
 | `release.available {version, name, sha256, size}` (notification) | CP → client | a newer release for the client's platform; the client offers it to its owner |
 | `worker.update {version, name, sha256, size}` | CP → worker | fetch the artifact on a `release` stream (header `{type, version, name}`), check its size and SHA-256 and that it reports `version`, answer, then exit for the supervisor to start it |
 

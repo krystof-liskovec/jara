@@ -155,3 +155,17 @@ func (s *Store) LentTo(ctx context.Context, machine string) ([]Lent, error) {
 	}
 	return out, rows.Err()
 }
+
+// RemoveCredential forgets a credential; ErrNotFound when there is none.
+func (s *Store) RemoveCredential(ctx context.Context, provider, actor string) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		result, err := tx.Exec(`DELETE FROM credentials WHERE provider = ?`, provider)
+		if err != nil {
+			return err
+		}
+		if n, _ := result.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return Audit(tx, s.unix(), actor, "credential.remove", provider, nil)
+	})
+}

@@ -171,6 +171,13 @@ func LastLine(s string) string {
 
 func fakeCodex() {
 	Log("codex-start", strings.Join(os.Args[1:], " ")+"|git="+os.Getenv("GIT_AUTHOR_NAME")+" <"+os.Getenv("GIT_AUTHOR_EMAIL")+">")
+	if n := os.Getenv("GIT_CONFIG_COUNT"); n != "" {
+		var count int
+		_, _ = fmt.Sscan(n, &count)
+		for i := range count {
+			Log("codex-git-config", os.Getenv(fmt.Sprint("GIT_CONFIG_KEY_", i))+"="+os.Getenv(fmt.Sprint("GIT_CONFIG_VALUE_", i)))
+		}
+	}
 	out := json.NewEncoder(os.Stdout)
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64*1024), 8<<20)

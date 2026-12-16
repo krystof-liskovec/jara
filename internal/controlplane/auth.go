@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -23,6 +24,8 @@ const authUsage = `jara cp auth: the provider logins the control plane holds
   jara cp auth status     which logins the control plane has
   jara cp auth codex      sign the token keeper in to ChatGPT (device code)
   jara cp auth claude     store a token from claude setup-token (read from stdin)
+  jara cp auth git HOST [--username U]   store an HTTPS token for a Git host (read from stdin)
+  jara cp auth remove NAME               forget a login (codex, claude, git:HOST)
 `
 
 // setupTokenLifetime is how long a claude setup-token token is assumed to
@@ -58,6 +61,17 @@ func authCommand(home string, args []string) error {
 		return authCodex(home)
 	case "claude":
 		return authClaude(home)
+	case "git":
+		return authGit(home, args[1:])
+	case "remove":
+		if len(args) != 2 {
+			return fmt.Errorf("use jara cp auth remove NAME")
+		}
+		if _, err := Admin(home, AdminRequest{Command: "credential-remove", Target: args[1]}); err != nil {
+			return err
+		}
+		fmt.Printf("Removed %s. Tokens already lent stay valid until they expire.\n", args[1])
+		return nil
 	case "lease":
 		// Hidden, for the owner and the spikes: prints a credential's
 		// material as JSON. Machines will lease over their link instead.
@@ -104,23 +118,10 @@ func authCodex(home string) error {
 
 // authClaude stores a setup-token token, typed (hidden) or piped in.
 func authClaude(home string) error {
-	var token string
-	if term.IsTerminal(int(os.Stdin.Fd())) {
-		fmt.Fprint(os.Stderr, "Run claude setup-token (anywhere), then paste the token here: ")
-		data, err := term.ReadPassword(int(os.Stdin.Fd()))
-		fmt.Fprintln(os.Stderr)
-		if err != nil {
-			return err
-		}
-		token = string(data)
-	} else {
-		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-		if err != nil && line == "" {
-			return fmt.Errorf("pipe the token from claude setup-token into jara cp auth claude")
-		}
-		token = line
+	token, err := readSecret("Run claude setup-token (anywhere), then paste the token here: ")
+	if err != nil {
+		return fmt.Errorf("pipe the token from claude setup-token into jara cp auth claude")
 	}
-	token = strings.TrimSpace(token)
 	if token == "" || strings.ContainsAny(token, " \t\r\n") {
 		return fmt.Errorf("that does not look like a token from claude setup-token")
 	}
@@ -129,6 +130,49 @@ func authClaude(home string) error {
 	}
 	fmt.Println("The control plane holds the Claude Code token; machines get it per session.")
 	return nil
+}
+
+// authGit stores a Git host's HTTPS token, typed (hidden) or piped in.
+func authGit(home string, args []string) error {
+	if len(args) != 1 && (len(args) != 3 || args[1] != "--username") || !hostRE.MatchString(args[0]) {
+		return fmt.Errorf("use jara cp auth git HOST [--username U], e.g. github.com")
+	}
+	username := ""
+	if len(args) == 3 {
+		username = args[2]
+	}
+	token, err := readSecret("Paste the token for " + args[0] + ": ")
+	if err != nil || token == "" || strings.ContainsAny(token, " \t\r\n") {
+		return fmt.Errorf("give the token on stdin, one line")
+	}
+	if _, err = Admin(home, AdminRequest{Command: "credential-set", Target: wire.GitCredentialName(args[0]), Role: "https-token", Name: username, Value: token}); err != nil {
+		return err
+	}
+	fmt.Printf("The control plane holds the token for %s; sessions' Git gets it when it asks.\n", args[0])
+	return nil
+}
+
+var hostRE = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]+)?$`)
+
+// readSecret reads one line, hidden when typed.
+func readSecret(prompt string) (string, error) {
+	var token string
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		fmt.Fprint(os.Stderr, prompt)
+		data, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return "", err
+		}
+		token = string(data)
+	} else {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return "", fmt.Errorf("nothing on stdin")
+		}
+		token = line
+	}
+	return strings.TrimSpace(token), nil
 }
 
 // credentialAdmin serves the credential commands of AdminRequest.
@@ -145,9 +189,14 @@ func (s *Server) credentialAdmin(ctx context.Context, r AdminRequest, a *AdminAn
 			c.Secret, c.ExpiresAt = []byte(r.Value), time.Now().Add(setupTokenLifetime).Unix()
 		case "codex":
 		default:
-			return fmt.Errorf("unknown provider %q", r.Target)
+			if !strings.HasPrefix(r.Target, "git:") {
+				return fmt.Errorf("unknown provider %q", r.Target)
+			}
+			c.Secret = []byte(r.Value)
 		}
 		return s.store.SetCredential(ctx, c, "owner")
+	case "credential-remove":
+		return notFound(s.store.RemoveCredential(ctx, r.Target, "owner"), "login", r.Target)
 	case "credential-lease":
 		var material any
 		switch r.Target {
@@ -193,6 +242,15 @@ func (s *Server) lendCredential(ctx context.Context, l *link, p wire.CredentialP
 			return out, wire.Errorf(wire.ReasonUnavailable, "%v", err)
 		}
 		out = wire.Credential{AccessToken: token.AccessToken, AccountID: token.AccountID, ExpiresAt: token.ExpiresAt}
+	case wire.ProviderGit:
+		c, err := s.store.Credential(ctx, wire.GitCredentialName(p.Host))
+		if errors.Is(err, cpstore.ErrNotFound) {
+			return out, nil // none for this host: Git asks elsewhere
+		}
+		if err != nil {
+			return out, wire.Errorf(wire.ReasonUnavailable, "%v", err)
+		}
+		out = wire.Credential{Username: c.Account, Token: string(c.Secret)}
 	case wire.ProviderClaude:
 		c, err := s.store.Credential(ctx, "claude")
 		if errors.Is(err, cpstore.ErrNotFound) {
@@ -205,7 +263,13 @@ func (s *Server) lendCredential(ctx context.Context, l *link, p wire.CredentialP
 	default:
 		return out, &wire.Error{Code: wire.CodeInvalidParams, Message: "unknown provider"}
 	}
+	if p.Provider == wire.ProviderGit && out.Token == "" {
+		return out, nil
+	}
 	detail := map[string]any{"provider": p.Provider}
+	if p.Provider == wire.ProviderGit {
+		detail["provider"] = wire.GitCredentialName(p.Host)
+	}
 	if p.Refresh {
 		detail["refresh"] = true
 	}
@@ -225,6 +289,11 @@ func warnLent(name string, lent []cpstore.Lent) {
 		case wire.ProviderClaude:
 			fmt.Printf("Warning: %s was lent the Claude Code token (last %s); it stays valid until it expires.\n"+
 				"  If the machine is lost, revoke the token in your Claude account settings and run jara cp auth claude with a new one.\n", name, when)
+		default:
+			if host, ok := strings.CutPrefix(l.Provider, "git:"); ok {
+				fmt.Printf("Warning: %s was lent the Git token for %s (last %s).\n"+
+					"  If the machine is lost, revoke the token at %s and store a new one with jara cp auth git.\n", name, host, when, host)
+			}
 		}
 	}
 }

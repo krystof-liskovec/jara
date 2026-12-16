@@ -245,7 +245,8 @@ there or it returns home.
   to the machine running the session. There they sit in the session's own
   files (0600) and, for Codex, on its command line, as in v1: readable by the
   machine's user, unlike lent logins, which never touch the disk.
-- Git identity and Git host credentials work the same way.
+- Git identity works the same way. Git host tokens are lent like provider
+  logins: a credential helper on the machine asks the CP when Git needs one.
 
 ## Registration and updates
 

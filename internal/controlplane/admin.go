@@ -158,7 +158,7 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		log, err := s.store.AuditLog(ctx, 50)
 		a.Audit = log
 		return err
-	case "credentials", "credential-set", "credential-lease":
+	case "credentials", "credential-set", "credential-lease", "credential-remove":
 		return s.credentialAdmin(ctx, r, a)
 	case "workspace-add", "workspaces", "open", "stop", "workspace-delete":
 		return s.workspaceAdmin(ctx, r, a)

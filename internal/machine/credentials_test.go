@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -158,4 +159,47 @@ func TestSessionsGetTheControlPlanesMCPServersAndGitIdentity(t *testing.T) {
 		t.Fatalf("mcp list: %+v", list)
 	}
 	admin(t, cpHome, controlplane.AdminRequest{Command: "stop", Target: "demo"})
+}
+
+func TestSessionsGitBorrowsHostTokensFromTheControlPlane(t *testing.T) {
+	cpHome, _ := setup(t)
+	w := startWorker(t, cpHome, "build-1")
+	admin(t, cpHome, controlplane.AdminRequest{Command: "credential-set", Target: wire.GitCredentialName("git.example.test"),
+		Role: "https-token", Name: "jara-bot", Value: "glpat-lent"})
+	admin(t, cpHome, controlplane.AdminRequest{Command: "workspace-add", Name: "demo", Origin: originRepo(t)})
+	if a := admin(t, cpHome, controlplane.AdminRequest{Command: "open", Target: "demo", Prompt: "hello"}); a.Reply != "codex: hello" {
+		t.Fatalf("reply = %q", a.Reply)
+	}
+	// The agent inherited a credential helper from the worker; run Git's
+	// own credential lookup through it, as git push would.
+	var helper string
+	for _, line := range strings.Split(readText(t, filepath.Join(w.home, "fake.log")), "\n") {
+		var entry map[string]string
+		if json.Unmarshal([]byte(line), &entry) == nil && entry["kind"] == "codex-git-config" {
+			helper, _ = strings.CutPrefix(entry["text"], "credential.helper=")
+		}
+	}
+	if !strings.Contains(helper, "_git-credential") {
+		t.Fatalf("the session has no credential helper: %q", helper)
+	}
+	fill := func(host string) string {
+		cmd := exec.Command("git", "credential", "fill")
+		cmd.Env = append(os.Environ(), "HOME="+t.TempDir(), "XDG_CONFIG_HOME="+t.TempDir(), "GIT_CONFIG_NOSYSTEM=1",
+			"GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=",
+			"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0="+helper)
+		cmd.Stdin = strings.NewReader("protocol=https\nhost=" + host + "\n\n")
+		out, _ := cmd.Output()
+		return string(out)
+	}
+	if got := fill("git.example.test"); !strings.Contains(got, "username=jara-bot\n") || !strings.Contains(got, "password=glpat-lent\n") {
+		t.Fatalf("git credential fill: %q", got)
+	}
+	if got := fill("other.example.test"); strings.Contains(got, "password=") {
+		t.Fatalf("a host without a token got one: %q", got)
+	}
+	admin(t, cpHome, controlplane.AdminRequest{Command: "stop", Target: "demo"})
+	// Without a lease, the worker is lent nothing.
+	if got := fill("git.example.test"); strings.Contains(got, "glpat-lent") {
+		t.Fatalf("a worker without a session borrowed a token: %q", got)
+	}
 }

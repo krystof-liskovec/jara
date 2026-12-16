@@ -340,9 +340,12 @@ the CP is available in the next session on every machine.
   servers, the CP's winning on a name. Tested: a server added on the CP is in
   the next session on another worker.
 
+- Git host credentials (`jara cp auth git HOST`): a linked machine adds a
+  Git credential helper for everything it starts, through `GIT_CONFIG_*`
+  rather than any config file, and the helper borrows the host's token over
+  the same socket. Tested with Git's own `git credential fill`.
+
 Left:
-- Git host credentials (a Git credential helper borrowing over the same
-  socket).
 - Live check against the real CLIs (the spikes ran each piece by hand; the
   router's wiring has only met the fake agents).
 

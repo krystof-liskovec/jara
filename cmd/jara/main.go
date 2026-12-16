@@ -46,6 +46,8 @@ func run(args []string) error {
 		case "_version": // what an update checks a downloaded binary with
 			fmt.Println(buildinfo.Version())
 			return nil
+		case "_git-credential": // the Git credential helper machines add
+			return machine.GitCredential(args[1:])
 		case "_git-stream":
 			return machine.GitStream(args[1:])
 		case "client":

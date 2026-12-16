@@ -44,6 +44,9 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	sess.worker = c.Role == "worker"
 	// The session daemons this machine starts borrow logins through it.
 	_ = os.Setenv(wire.CredentialSocketEnv, socketPath(dir))
+	if err = addGitHelper(dir); err != nil {
+		return err
+	}
 	current := &atomic.Pointer[wire.Session]{}
 	sess.cp = newCheckpointer(dir, current, logger)
 	sess.cp.visible = c.Role == "client"
