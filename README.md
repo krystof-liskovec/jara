@@ -148,6 +148,7 @@ the other way round, through Jara's MCP server; see
 go test ./...                 # fake agents; no network or logins
 staticcheck ./...
 python3 scripts/cp_e2e.py     # a control plane, workers and a client in Docker
+python3 scripts/worker_image_checks.py  # the worker image: no root, project toolchains
 ```
 
 Tests never touch your real Jara, Codex or Claude data. Two opt-in tests use

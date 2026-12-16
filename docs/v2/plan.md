@@ -390,10 +390,14 @@ Left:
   updates a busy worker now.
 
 **Done.** The owner chose a clean start over the planned import of v1 data,
-so there is none (an import was built, then reverted). What v1 had and v2
-does not yet:
-- Opt-in Docker checks that v1's image had and the worker image does not yet:
-  startup path attacks, concurrent toolchains under mise.
+so there is none (an import was built, then reverted). Later (2026-12-16),
+`scripts/worker_image_checks.py` brings back v1's opt-in image checks. The
+worker image runs only as `agent`, so v1's startup path attacks (a root
+entrypoint following symlinks an agent planted) have nothing to attack: the
+check plants such symlinks in both volumes and confirms a start leaves
+root-owned files as they were. The toolchain check runs two projects on
+different Node and Go versions at once, in login shells and Codex's sandbox,
+and offline after the container is recreated. Not yet:
 - The installers are tested against stand-in `ssh` and `docker` only, and
   the router's lent-login wiring against the fake agents only.
 
