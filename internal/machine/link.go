@@ -41,6 +41,7 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 		host = ClientHost
 	}
 	sess := newSessions(dir, host, logger)
+	sess.worker = c.Role == "worker"
 	current := &atomic.Pointer[wire.Session]{}
 	sess.cp = newCheckpointer(dir, current, logger)
 	sess.cp.visible = c.Role == "client"

@@ -31,6 +31,8 @@ type localRequest struct {
 	Prefer    bool   `json:"prefer,omitempty"`
 	Epoch     int64  `json:"epoch,omitempty"`   // with a git stream type
 	Version   string `json:"version,omitempty"` // with wire.StreamRelease, whose artifact is Workspace
+	// Access is a shell or forward header, with wire.StreamShell or StreamForward.
+	Access json.RawMessage `json:"access,omitempty"`
 	// Add and Checkpoint go into the ui header (see wire.UIHeader).
 	Add        *wire.AddParams        `json:"add,omitempty"`
 	Checkpoint *wire.CheckpointParams `json:"checkpoint,omitempty"`
@@ -80,6 +82,10 @@ func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[
 	}
 	if r.Action == wire.StreamRelease {
 		serveLocalRelease(conn, session, r)
+		return
+	}
+	if r.Action == wire.StreamShell || r.Action == wire.StreamForward {
+		serveLocalAccess(conn, session, r)
 		return
 	}
 	if session == nil && r.Action == wire.UIWindow && sess != nil {

@@ -41,8 +41,8 @@ below.
 | `git-receive` | machine | `git receive-pack`, limited to the workspace's ref namespace | all |
 | `native` | machine | conversations' native session files: a JSON batch line, then the bodies | all |
 | `release` | machine | a release artifact | all |
-| `shell` | CP | a pty: resize frames plus bytes | all |
-| `forward` | CP | TCP bytes to `host:port` on the machine | all |
+| `shell` | client → CP → worker | a login shell in a pty: frames in, terminal output back | workers serve, clients open |
+| `forward` | client → CP → worker | TCP bytes to a port on the worker's loopback | workers serve, clients open |
 | `ui` | client | a window's request or attachment, as from `jara connect` | clients only |
 
 - `session` headers carry `{workspace, epoch, window}`. The machine refuses a
@@ -50,10 +50,17 @@ below.
   the interface needs no new wire format.
 - `git-receive` accepts only `refs/jara/<workspace>/…` for a workspace whose
   current lease is the machine's, at the epoch in the header.
-- `shell` and `forward` exist so the CP can serve `jara shell WORKER` and
-  `jara forward WORKER PORT` for a window. Each one is recorded in the CP's
-  audit log. `forward` connects only to loopback unless the machine's
-  configuration allows more.
+- `shell` (`{type, worker, rows, cols, term}`) and `forward`
+  (`{type, worker, port}`) serve `jara client shell|forward` on a client and
+  `jara cp shell|forward` for the owner on the CP's host. The opener names
+  the worker; the CP refuses any other target (a client, an unlinked or
+  unknown machine), records `shell.open` or `forward.open` in its audit log,
+  and opens the same stream without `worker` on the worker's link, then
+  splices the two. A client refuses both. Shell frames from the opener are a
+  kind byte (0 data, 1 resize), a 4-byte big-endian length and the payload; a
+  resize carries rows and columns as two big-endian uint16. `forward`
+  connects only to 127.0.0.1, and a closed port is refused before the stream
+  is accepted.
 - `ui` lets a client's interface use the CP: list, open, attach,
   move. A worker opening `ui` is refused with `not_permitted`. The header is
   `{type, action, workspace, open, on, prefer}`: `workspaces` answers one

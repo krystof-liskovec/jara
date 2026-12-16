@@ -44,6 +44,7 @@ var SessionHost, ClientHost Host
 type sessions struct {
 	dir    string
 	host   Host
+	worker bool // serves shells and forwards; a client never does
 	logger *log.Logger
 	mu     sync.Mutex
 	epochs map[string]int64 // the highest epoch seen per workspace
@@ -310,6 +311,10 @@ func (s *sessions) serveStreams(ctx context.Context, link *wire.Session) {
 }
 
 func (s *sessions) serveStream(ctx context.Context, in *wire.Incoming) {
+	if (in.Type == wire.StreamShell || in.Type == wire.StreamForward) && s.worker {
+		s.serveAccess(in)
+		return
+	}
 	if in.Type != wire.StreamSession {
 		in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "%s streams are not served", in.Type))
 		return

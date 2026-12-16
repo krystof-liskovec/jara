@@ -43,6 +43,8 @@ const cpUsage = `jara cp: the control plane
   jara cp releases                              releases, and the workers' updates to them
   jara cp release publish VERSION BINARY [--arch amd64|arm64]   workers update to it one at a time
   jara cp release retry                         resume a rollout a failed update stopped
+  jara cp shell WORKER                          a login shell on a worker, through its link
+  jara cp forward WORKER PORT [LOCAL_PORT]      a worker's loopback port at 127.0.0.1 here
   jara cp audit                                 the latest audit entries
   jara cp sshd-config                           the sshd settings to install
 `
@@ -79,6 +81,10 @@ func Main(args []string) error {
 		return Supervise(ctx, home, log.New(os.Stderr, "", log.LstdFlags))
 	case "upgrade":
 		return upgradeCommand(home, args[1:], os.Stdout)
+	case "shell":
+		return shellCommand(home, args[1:])
+	case "forward":
+		return forwardCommand(home, args[1:])
 	case "_check":
 		return checkCommand(args[1:])
 	case "invite":

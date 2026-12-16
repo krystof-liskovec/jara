@@ -82,6 +82,7 @@ type request struct {
 	Admin     json.RawMessage `json:"admin,omitempty"`
 	Workspace string          `json:"workspace,omitempty"`
 	Open      bool            `json:"open,omitempty"`
+	Access    json.RawMessage `json:"access,omitempty"` // a shell or forward header
 }
 
 // Serve runs the daemon until ctx ends.
@@ -161,6 +162,8 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 		s.serveKeys(ctx, conn)
 	case "admin":
 		s.serveAdmin(ctx, conn, r.Admin)
+	case "access":
+		s.serveLocalAccess(ctx, conn, r.Access)
 	case "window":
 		var open *openOptions
 		if r.Open {

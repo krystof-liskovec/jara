@@ -289,6 +289,13 @@ first link version after 1, which is when an N−1 client first exists).
 Done when a phone can do everything it does in v1 through the CP alone, and
 a security e2e confirms a worker accepts no inbound connection.
 
+Progress (2026-12-16): shells and forwards are done (`jara cp shell|forward`
+for the owner, `jara client shell|forward` on clients; `jara shell` and
+`jara forward` stay v1's until the launcher cut-over), audited and served by
+workers only. The Docker test checks that workers listen on nothing beyond
+loopback and have no sshd, and runs a shell on a worker through the CP. Open:
+the launcher on the CP.
+
 ## Phase 8: Credential broker and central configuration
 
 - Credentials and secrets encrypted at rest; `jara cp auth codex|claude`

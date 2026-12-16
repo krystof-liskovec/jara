@@ -258,6 +258,9 @@ func (s *Server) serveStreams(ctx context.Context, l *link) {
 		case wire.StreamRelease:
 			go s.serveRelease(ctx, l, in)
 			continue
+		case wire.StreamShell, wire.StreamForward:
+			go s.relayAccess(ctx, l, in)
+			continue
 		}
 		if in.Type != wire.StreamUI || l.machine.Role != "client" {
 			in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "%s streams are not served to a %s", in.Type, l.machine.Role))

@@ -206,3 +206,8 @@ func (s *Store) AuditLog(ctx context.Context, limit int) ([]AuditEntry, error) {
 	}
 	return out, rows.Err()
 }
+
+// Record writes one audit entry on its own.
+func (s *Store) Record(ctx context.Context, actor, action, target string, detail any) error {
+	return s.Write(ctx, func(tx *sql.Tx) error { return Audit(tx, s.unix(), actor, action, target, detail) })
+}

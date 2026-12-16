@@ -141,6 +141,31 @@ def exercise(owner, port):
         raise RuntimeError("a machine key ran a shell command")
     print("ok: a machine key cannot run commands")
 
+    # A worker accepts nothing inbound: no TCP socket listening beyond
+    # loopback (Docker's own resolver listens on 127.0.0.11), and no sshd.
+    def reachable(line):
+        fields = line.split()
+        if len(fields) < 4 or fields[3] != "0A":
+            return False
+        address = fields[1].split(":")[0]
+        loopback = address.endswith("7F") if len(address) == 8 else address == "0" * 24 + "01000000"
+        return not loopback
+    for name in ("w1", "w2"):
+        listening = [line for line in docker("exec", f"{PREFIX}-{name}", "cat", "/proc/net/tcp", "/proc/net/tcp6").splitlines()
+                     if reachable(line)]
+        if listening:
+            raise RuntimeError(f"{name} listens on TCP: {listening}")
+        if docker("exec", f"{PREFIX}-{name}", "sh", "-c", "command -v sshd || true"):
+            raise RuntimeError(f"{name} has sshd")
+    print("ok: workers listen on nothing")
+
+    # The owner reaches a worker's shell through the control plane alone.
+    shell = subprocess.run(["docker", "exec", "-i", "-u", "cp", f"{PREFIX}-cp", "jara", "cp", "shell", "w1"],
+                           input="echo shell-$((6*7)) on $(hostname); exit\n", text=True, capture_output=True, timeout=60)
+    if "shell-42 on" not in shell.stdout:
+        raise RuntimeError(f"the shell on w1 printed {shell.stdout!r} {shell.stderr!r}")
+    print("ok: a shell on a worker through the control plane")
+
     # A used code does not work twice.
     code = invite("worker", "w3")
     start_machine("w3", code)
