@@ -100,6 +100,7 @@ func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo c
 			return fmt.Errorf("fetch checkpoint %d: %w", from.Seq, err)
 		}
 		snapshot := checkpoint.Snapshot{Commit: from.Commit, Tree: from.Tree, Head: from.Head, Branch: from.Branch}
+		snapshot.Index = repo.IndexOf(snapshot)
 		stale, err := repo.Stale(snapshot)
 		if err != nil {
 			return err

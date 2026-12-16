@@ -222,7 +222,8 @@ heartbeat or the link closing; see failover in the design.
    equals its copy's length and the bytes match; otherwise it answers
    `repair` for that file, and the machine sends the file whole.
 2. It builds the checkpoint commit locally (a temporary index, never the
-   checkout's own; the parent is HEAD, so unpublished commits come along),
+   checkout's own; the parent is HEAD, so unpublished commits come along,
+   and when the index differs from HEAD a second parent records it),
    and pushes it to `refs/jara/<workspace>/checkpoints/<epoch>-<ms>` over a
    `git-receive` stream. Git runs `jara _git-stream` as an `ext::`
    transport, which reaches the link through the machine's local socket.
@@ -250,7 +251,9 @@ over `git-upload`; if its own checkout holds work the checkpoint lacks
 (edits, or commits it does not contain), it keeps that work under
 `refs/jara/aside/<epoch>-<ms>` and pushes it as an `aside` checkpoint. It
 then checks out the branch at the checkpoint's HEAD and writes the
-checkpoint's tree into the working tree, leaving the changes unstaged. Last,
+checkpoint's tree into the working tree; when the checkpoint commit has a
+second parent, that commit's tree becomes the index, so what was staged is
+staged again and the rest stays unstaged. Last,
 it fetches the native files (`native` stream with `get`) and installs them
 at its own path; a conversation whose current agent session did not arrive
 continues from a briefing on its transcript.

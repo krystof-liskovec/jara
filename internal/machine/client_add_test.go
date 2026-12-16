@@ -77,6 +77,9 @@ func TestAClientAddsItsFoldersAsWorkspaces(t *testing.T) {
 	if subject := gitIn(t, root, "log", "-1", "--format=%s"); subject != "local commit" {
 		t.Fatalf("the worker's HEAD is %q", subject)
 	}
+	if staged := gitIn(t, root, "diff", "--cached", "--name-only"); staged != "staged.txt" {
+		t.Fatalf("staged on the worker: %q", staged)
+	}
 	if remote := gitIn(t, root, "remote", "get-url", "origin"); remote != origin {
 		t.Fatalf("the worker's origin is %q", remote)
 	}

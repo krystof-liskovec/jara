@@ -117,11 +117,15 @@ func TestACheckpointMovesWorkWithoutTouchingTheIndex(t *testing.T) {
 	if h, _ := Git(dst, "rev-parse", "HEAD"); h != s.Head {
 		t.Fatalf("HEAD %s, want %s", h, s.Head)
 	}
-	if staged, _ := Git(dst, "diff", "--cached", "--name-only"); staged != "" {
-		t.Fatalf("restored changes are staged: %s", staged)
+	// What was staged is staged again, and nothing else.
+	if status, _ := Git(dst, "status", "--porcelain"); status != statusBefore {
+		t.Fatalf("restored status:\n%s\nwant:\n%s", status, statusBefore)
 	}
-	if again, _ := Take(dst, "again"); again.Tree != s.Tree {
-		t.Fatal("the restored tree differs")
+	if again, _ := Take(dst, "again"); again.Tree != s.Tree || again.Index != s.Index || s.Index == "" {
+		t.Fatalf("the restored checkout differs: %+v, took %+v", again, s)
+	}
+	if matches, err := (Repo{Root: dst}).Matches(s); err != nil || !matches {
+		t.Fatalf("the restored checkout does not match: %v %v", matches, err)
 	}
 }
 
@@ -194,5 +198,29 @@ func TestAFolderIsKeptWithoutChangingIt(t *testing.T) {
 	}
 	if err = r.Base("main"); err != nil {
 		t.Fatal("Base on a folder with history:", err)
+	}
+}
+
+// A checkpoint with nothing staged records no index, and one that has the
+// index carries it even when only its commit is known.
+func TestTheIndexIsRecordedOnlyWhenItDiffers(t *testing.T) {
+	root := repo(t)
+	write(t, root, "tracked.txt", "edited\n")
+	s, err := Take(root, "checkpoint")
+	if err != nil || s.Index != "" {
+		t.Fatalf("nothing staged: %+v %v", s, err)
+	}
+	if _, err = Git(root, "add", "tracked.txt"); err != nil {
+		t.Fatal(err)
+	}
+	staged, err := Take(root, "checkpoint")
+	if err != nil || staged.Index == "" || staged.Tree != s.Tree {
+		t.Fatalf("staged: %+v %v", staged, err)
+	}
+	if got := (Repo{Root: root}).IndexOf(Snapshot{Commit: staged.Commit, Head: staged.Head}); got != staged.Index {
+		t.Fatalf("index from the commit alone: %q, want %q", got, staged.Index)
+	}
+	if changed, _ := Changed(root, s); !changed {
+		t.Fatal("staging was not seen as a change")
 	}
 }

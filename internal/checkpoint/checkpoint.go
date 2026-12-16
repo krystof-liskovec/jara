@@ -4,7 +4,9 @@
 //
 // A checkpoint commit's tree is the working tree as `git add -A` would stage
 // it: tracked changes, deletions and untracked files that are not ignored.
-// Its parent is HEAD, so pushing it also carries unpublished commits.
+// Its parent is HEAD, so pushing it also carries unpublished commits. When
+// the index differs from HEAD, a second parent records it: a commit of the
+// index's tree on HEAD, so a restore stages what was staged.
 package checkpoint
 
 import (
@@ -23,6 +25,9 @@ type Snapshot struct {
 	Tree   string `json:"tree"`
 	Head   string `json:"head,omitempty"`   // HEAD's commit; empty in an empty repository
 	Branch string `json:"branch,omitempty"` // empty when HEAD is detached
+	// Index is the index's tree when it differs from HEAD's; the commit's
+	// second parent carries it.
+	Index string `json:"index,omitempty"`
 }
 
 // identity keeps commit-tree from needing the user's Git configuration.
@@ -89,31 +94,41 @@ func (r Repo) head() (commit, branch string, err error) {
 	return commit, branch, nil
 }
 
-// tree writes the working tree as a tree object, through a copy of the index
-// so the repository's own index is never changed.
-func (r Repo) tree() (string, error) {
+// tree writes the working tree and the index as tree objects, through a
+// copy of the index so the repository's own index is never changed. The
+// index's tree is empty when it equals HEAD's, or has unmerged entries.
+func (r Repo) tree() (worktree, index string, err error) {
 	gitDir, err := r.git(nil, "rev-parse", "--absolute-git-dir")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	scratch, err := os.MkdirTemp(gitDir, "jara-index-")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer os.RemoveAll(scratch)
-	index := filepath.Join(scratch, "index")
+	indexFile := filepath.Join(scratch, "index")
 	if data, readErr := os.ReadFile(filepath.Join(gitDir, "index")); readErr == nil {
 		// A copy keeps the stat cache, so unchanged files are not rehashed.
-		if err = os.WriteFile(index, data, 0600); err != nil {
-			return "", err
+		if err = os.WriteFile(indexFile, data, 0600); err != nil {
+			return "", "", err
 		}
 	}
-	env := []string{"GIT_INDEX_FILE=" + index}
-	if _, err = r.git(env, "add", "--all", "--", ":/"); err != nil {
-		return "", err
+	env := []string{"GIT_INDEX_FILE=" + indexFile}
+	if staged, writeErr := r.git(env, "write-tree"); writeErr == nil {
+		if head, _ := r.git(nil, "rev-parse", "--verify", "--quiet", "HEAD^{tree}"); staged != head && staged != emptyTree {
+			index = staged
+		}
 	}
-	return r.git(env, "write-tree")
+	if _, err = r.git(env, "add", "--all", "--", ":/"); err != nil {
+		return "", "", err
+	}
+	worktree, err = r.git(env, "write-tree")
+	return worktree, index, err
 }
+
+// emptyTree is Git's tree with nothing in it.
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 // Take records the working tree.
 func (r Repo) Take(message string) (Snapshot, error) {
@@ -122,12 +137,23 @@ func (r Repo) Take(message string) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	s := Snapshot{Head: commit, Branch: branch}
-	if s.Tree, err = r.tree(); err != nil {
+	if s.Tree, s.Index, err = r.tree(); err != nil {
 		return Snapshot{}, err
 	}
 	args := []string{"commit-tree", s.Tree, "-m", message}
 	if commit != "" {
 		args = append(args, "-p", commit)
+	}
+	if s.Index != "" {
+		indexArgs := []string{"commit-tree", s.Index, "-m", "index"}
+		if commit != "" {
+			indexArgs = append(indexArgs, "-p", commit)
+		}
+		indexCommit, err := r.git(identity, indexArgs...)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		args = append(args, "-p", indexCommit) // the only parent in an empty repository
 	}
 	if s.Commit, err = r.git(identity, args...); err != nil {
 		return Snapshot{}, err
@@ -144,8 +170,8 @@ func (r Repo) Changed(last Snapshot) (bool, error) {
 	if commit != last.Head || branch != last.Branch {
 		return true, nil
 	}
-	t, err := r.tree()
-	return t != last.Tree, err
+	t, index, err := r.tree()
+	return t != last.Tree || index != last.Index, err
 }
 
 // Matches says whether the checkout is s already: its branch at s.Head
@@ -155,8 +181,27 @@ func (r Repo) Matches(s Snapshot) (bool, error) {
 	if err != nil || commit != s.Head || branch != s.Branch {
 		return false, err
 	}
-	t, err := r.tree()
-	return t == s.Tree, err
+	t, index, err := r.tree()
+	return t == s.Tree && index == r.IndexOf(s), err
+}
+
+// IndexOf is the index tree s recorded: s.Index, or for a snapshot known
+// only by its commit, the tree of the commit's index parent.
+func (r Repo) IndexOf(s Snapshot) string {
+	if s.Index != "" || s.Commit == "" {
+		return s.Index
+	}
+	parents, err := r.git(nil, "rev-list", "--parents", "-n", "1", s.Commit)
+	fields := strings.Fields(parents) // the commit, then its parents
+	at := 2                           // after HEAD
+	if s.Head == "" {
+		at = 1
+	}
+	if err != nil || len(fields) <= at {
+		return ""
+	}
+	tree, _ := r.git(nil, "rev-parse", fields[at]+"^{tree}")
+	return tree
 }
 
 // Stale says whether the checkout holds work that s would lose: changes in
@@ -178,13 +223,14 @@ func (r Repo) Stale(s Snapshot) (bool, error) {
 	if status == "" {
 		return false, nil
 	}
-	t, err := r.tree()
+	t, _, err := r.tree()
 	return t != s.Tree, err
 }
 
-// Restore makes root's checkout match s: its branch at s.Head, and the
-// working tree as s recorded it, with changes left unstaged. root must be a
-// checkout Jara owns, with s.Commit fetched; set aside stale work first.
+// Restore makes root's checkout match s: its branch at s.Head, the working
+// tree as s recorded it, and the index as it was: staged changes staged,
+// the rest unstaged. root must be a checkout Jara owns, with s.Commit
+// fetched; set aside stale work first.
 func (r Repo) Restore(s Snapshot) error {
 	if s.Head == "" {
 		return errors.New("restoring a checkpoint of an empty repository is not supported")
@@ -205,12 +251,15 @@ func (r Repo) Restore(s Snapshot) error {
 	if s.Tree == "" {
 		return nil
 	}
-	// Files the checkpoint adds come back untracked; the index stays at HEAD.
-	if _, err := r.git(nil, "restore", "--source="+s.Commit, "--worktree", "--", ":/"); err != nil {
-		if strings.Contains(err.Error(), "did not match any file") {
-			return nil // an empty tree
-		}
+	// The working tree first, leaving the index at HEAD; then the index.
+	if _, err := r.git(nil, "restore", "--source="+s.Commit, "--worktree", "--", ":/"); err != nil &&
+		!strings.Contains(err.Error(), "did not match any file") { // an empty tree
 		return err
+	}
+	if index := r.IndexOf(s); index != "" {
+		if _, err := r.git(nil, "read-tree", index); err != nil {
+			return err
+		}
 	}
 	return nil
 }
