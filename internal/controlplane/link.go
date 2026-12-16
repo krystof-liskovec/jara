@@ -21,6 +21,9 @@ type link struct {
 	reason   atomic.Value // why the control plane ended it
 	draining atomic.Bool  // shutting down: nothing more is placed on it
 	since    time.Time    // when the link came up
+	// updateFailure is why the machine's last update was rolled back, as
+	// its hello said.
+	updateFailure string
 }
 
 func (l *link) end(reason string) {
@@ -119,6 +122,7 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 		s.log.Printf("%s: refused: %v", l.machine.Name, err)
 		return wire.Welcome{}, err
 	}
+	l.updateFailure = h.UpdateFailure
 	if h.Machine.Role != l.machine.Role {
 		return wire.Welcome{}, wire.Errorf(wire.ReasonNotPermitted, "this machine joined as a %s, not a %s", l.machine.Role, h.Machine.Role)
 	}

@@ -373,6 +373,10 @@ Left:
   agents, and drives each task through the agent router on lent logins
   ([agent-delegation.md](../agent-delegation.md)). A worker without Docker
   installs as a system service with `jara worker service install`.
+- Updates: the control plane pins the agent CLI versions workers run; a
+  new version checks itself before it links and the worker says why it
+  went back; several workers may update at once; `jara cp release force`
+  updates a busy worker now.
 
 **Done.** The owner chose a clean start over the planned import of v1 data,
 so there is none (an import was built, then reverted). What v1 had and v2

@@ -63,10 +63,13 @@ type MachineStatus struct {
 
 // Settings the owner may change.
 var settings = map[string]string{
-	"address":   "addresses machines reach this control plane at, comma-separated host:port",
-	"ssh-user":  "the SSH user machines log in as (default: the user running jara cp serve)",
-	"git-name":  "the name sessions' commits carry (default: each machine's own Git setting)",
-	"git-email": "the email sessions' commits carry (default: each machine's own Git setting)",
+	"address":         "addresses machines reach this control plane at, comma-separated host:port",
+	"ssh-user":        "the SSH user machines log in as (default: the user running jara cp serve)",
+	"git-name":        "the name sessions' commits carry (default: each machine's own Git setting)",
+	"git-email":       "the email sessions' commits carry (default: each machine's own Git setting)",
+	"codex-version":   "the Codex CLI version workers install, e.g. 0.180.0 (default: the worker image's)",
+	"claude-version":  "the Claude Code version workers install, e.g. 2.1.350 (default: the worker image's)",
+	"update-parallel": "how many workers update at once (default 1)",
 }
 
 const (
@@ -131,6 +134,9 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		if _, ok := settings[r.Key]; !ok {
 			return fmt.Errorf("unknown setting %q", r.Key)
 		}
+		if err := checkSetting(r.Key, r.Value); err != nil {
+			return err
+		}
 		if r.Key == "address" {
 			for _, address := range splitList(r.Value) {
 				if _, _, err := wire.SplitAddress(address); err != nil {
@@ -172,7 +178,7 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		return s.conversationAdmin(ctx, r, a)
 	case "version", "store-copy", "upgrade":
 		return s.upgradeAdmin(ctx, r, a)
-	case "releases", "release-publish", "release-retry":
+	case "releases", "release-publish", "release-retry", "release-force":
 		return s.releaseAdmin(ctx, r, a)
 	case "mcp-set", "mcp-remove", "mcp-list":
 		return s.mcpAdmin(ctx, r, a)

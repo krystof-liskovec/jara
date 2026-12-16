@@ -111,7 +111,11 @@ func setup(t *testing.T) (cpHome, machineDir string) {
 	backoffFirst, backoffMax = 50*time.Millisecond, 200*time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- controlplane.Serve(ctx, cpHome, log.New(io.Discard, "", 0)) }()
+	var cpLog io.Writer = io.Discard
+	if os.Getenv("JARA_TEST_CP_LOG") == "1" { // to debug a test
+		cpLog = os.Stderr
+	}
+	go func() { done <- controlplane.Serve(ctx, cpHome, log.New(cpLog, "cp: ", 0)) }()
 	t.Cleanup(func() {
 		cancel()
 		<-done

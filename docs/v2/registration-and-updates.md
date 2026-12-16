@@ -169,7 +169,25 @@ jara cp release retry            # resume a rollout a failed update stopped
   the manifest is enough to trust an artifact.
 - A machine reports its Jara and agent versions in `hello`, so the CP always
   knows who is outdated.
-- Not yet: pinned Codex and Claude Code versions as part of a release.
+
+## Agent CLI versions
+
+The owner pins the agent CLIs workers run, independently of releases:
+
+```sh
+jara cp config set codex-version 0.180.0     # an exact version; empty: the image's
+jara cp config set claude-version 2.1.350
+```
+
+A worker whose Codex or Claude Code differs from a pin is updated like for
+a release (below): it installs the pinned version with npm into
+`agents/<agent>-<version>/` in its machine folder, with a launcher that runs
+it on the image's Node, and its sessions run that from then on
+(`JARA_CODEX_BIN`, `JARA_CLAUDE_BIN`). A version npm does not have fails the
+update before anything changes. A worker without npm cannot follow pins.
+`jara cp releases` shows the pins; a release and the pins roll out together.
+A client's agents stay its owner's: `jara` tells, once a day, about one
+older than its pin.
 
 ## Updating the control plane
 
@@ -206,21 +224,30 @@ needs a new image, like a worker's (below).
 When the CP has a release newer than a worker, it updates it with no
 action from the owner:
 
-1. **Pick one worker** at a time, preferring the one with the fewest leases.
+1. **Pick a worker**, one at a time unless `jara cp config set
+   update-parallel N` allows more, preferring those with the fewest leases.
    Workers stay in the swarm while they wait.
 2. **Drain**: nothing new is placed on it. Busy sessions (a turn running, or
    queued, scheduled or `/crunch` work waiting) finish first; idle ones are
    stopped and their leases released, so their next open places them on
    another worker. Draining gives up after an hour and tries again later.
-3. **Install**: `worker.update`. The worker downloads the artifact, checks
-   its size, its SHA-256 and that it reports the version, installs it under
-   `versions/<version>/` in its machine directory, and exits for its
-   supervisor to start the new version.
-4. **Verify**: the worker must link again with the new version within five
-   minutes.
-5. **Done**, or **failed**: a version that stops before it ever linked is
-   rolled back by the supervisor to the previous one; the CP marks the update
-   `failed` and stops the rollout until `jara cp release retry`.
+   `jara cp release force WORKER` does not wait: busy sessions stop and
+   continue on other workers, as after a failover.
+3. **Install**: `worker.update`. The worker installs the pinned agents, then
+   downloads the artifact, checks its size, its SHA-256 and that it reports
+   the version, installs it under `versions/<version>/` in its machine
+   directory, and exits for its supervisor to start the new version.
+4. **Check**: before it links, the new version checks itself: every agent
+   the worker had, and every pinned one, starts, and a request goes through
+   the agent router to Codex and back (`initialize`, no login needed).
+   Agents an update installed are checked the same way; when they fail, the
+   worker goes back to the ones before.
+5. **Verify**: the worker must link again with the new version and the
+   pinned agents within five minutes.
+6. **Done**, or **failed**: a version that fails its check or stops before
+   it ever linked is rolled back by the supervisor to the previous one, which
+   tells the CP why in its hello. The CP marks the update `failed` with that
+   reason and stops the rollout until `jara cp release retry`.
 
 `jara worker run` is the supervisor: it runs the installed version, or itself
 when none is installed (`versions/current`, `previous`, `confirmed`), restarts
@@ -234,8 +261,6 @@ Not yet:
 - **Image changes** (base image, OS packages): a host-side updater, a systemd
   timer next to Docker like v1's `jara-codex-update`, that rebuilds the
   worker image with v1's candidate build, smoke test, replace and roll back.
-- A self-check beyond linking (agent CLIs start, a fake-agent round trip),
-  `update.parallel`, and `--force` for workers whose turns never end.
 
 ## Clients
 
@@ -252,5 +277,5 @@ Not yet:
   release. A machine older than that gets `upgrade_required` and retries
   slowly. Not yet: letting such a machine still fetch the release and upload
   its offline work; it comes with the first link version after 1.
-- Agent CLI versions on a client are the user's; the CP only warns when
-  they are older than the release's pins.
+- Agent CLI versions on a client are the user's; `jara` only says when
+  they are older than the control plane's pins.

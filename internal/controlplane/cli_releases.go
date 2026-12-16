@@ -18,9 +18,14 @@ func releasesCommand(home string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if a.Value != "" {
+		fmt.Printf("Workers run %s (jara cp config set codex-version|claude-version).\n\n", a.Value)
+	}
 	if len(a.Releases) == 0 {
 		fmt.Println("No releases published: jara cp release publish VERSION BINARY")
-		return nil
+		if len(a.Updates) == 0 {
+			return nil
+		}
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
 	fmt.Fprintln(w, "VERSION\tPUBLISHED\tPLATFORMS")
@@ -61,7 +66,7 @@ func or(a, b string) string {
 }
 
 func releaseCommand(home string, args []string) error {
-	usage := fmt.Errorf("use jara cp release publish VERSION BINARY [--arch amd64|arm64], or jara cp release retry")
+	usage := fmt.Errorf("use jara cp release publish VERSION BINARY [--arch amd64|arm64], jara cp release retry, or jara cp release force WORKER")
 	if len(args) == 0 {
 		return usage
 	}
@@ -92,11 +97,14 @@ func releaseCommand(home string, args []string) error {
 		}
 		fmt.Printf("Published %s. Workers update to it one at a time; follow it with jara cp releases.\n", positional[0])
 		return nil
-	case "retry":
-		if len(args) != 1 {
+	case "retry", "force":
+		request := AdminRequest{Command: "release-" + args[0]}
+		if args[0] == "force" && len(args) == 2 {
+			request.Target = args[1]
+		} else if len(args) != 1 || args[0] == "force" {
 			return usage
 		}
-		a, err := Admin(home, AdminRequest{Command: "release-retry"})
+		a, err := Admin(home, request)
 		if err != nil {
 			return err
 		}

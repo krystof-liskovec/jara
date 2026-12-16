@@ -42,6 +42,17 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	}
 	sess := newSessions(dir, host, logger)
 	sess.worker = c.Role == "worker"
+	if sess.worker {
+		useSelectedAgents(dir)
+		checkTrialAgents(dir)
+		if onTrial(dir) {
+			if err = selfCheck(dir); err != nil {
+				// Exiting before the link makes the supervisor go back.
+				recordUpdateFailure(dir, fmt.Sprintf("version %s failed its self-check: %v", readVersion(dir, "current"), err))
+				return fmt.Errorf("self-check: %w", err)
+			}
+		}
+	}
 	// The session daemons this machine starts borrow logins through it.
 	_ = os.Setenv(wire.CredentialSocketEnv, socketPath(dir))
 	if err = addGitHelper(dir); err != nil {
@@ -153,7 +164,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	})
 	helloCtx, helloDone := context.WithTimeout(ctx, 30*time.Second)
 	var welcome wire.Welcome
-	err = control.Call(helloCtx, wire.MethodHello, hello(c), &welcome)
+	err = control.Call(helloCtx, wire.MethodHello, hello(c, dir), &welcome)
 	helloDone()
 	if err != nil {
 		if wire.ReasonOf(err) != "" {
@@ -163,8 +174,10 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	}
 	logger.Printf("linked to the control plane at %s as %s (%s, link %d)", address, c.Name, c.Role, welcome.LinkVersion)
 	confirmVersion(dir)
+	clearUpdateFailure(dir) // the control plane has it
 	if c.Role == "client" {
 		saveRelease(dir, welcome.Release.Artifact)
+		saveAgentPins(dir, welcome.Release.Agents)
 	}
 	sess.reconcile(ctx, welcome.Leases, sess.resumeOffline(ctx, control))
 	sess.forgetReported()
@@ -224,39 +237,14 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	}
 }
 
-func hello(c Config) wire.Hello {
+func hello(c Config, dir string) wire.Hello {
 	return wire.Hello{
-		LinkVersions: [2]int{wire.MinLinkVersion, wire.LinkVersion},
-		Machine:      wire.MachineInfo{Name: c.Name, Role: c.Role, OS: runtime.GOOS, Arch: runtime.GOARCH},
-		JaraVersion:  buildinfo.Version(),
-		Agents:       agentVersions(),
+		UpdateFailure: takeUpdateFailure(dir),
+		LinkVersions:  [2]int{wire.MinLinkVersion, wire.LinkVersion},
+		Machine:       wire.MachineInfo{Name: c.Name, Role: c.Role, OS: runtime.GOOS, Arch: runtime.GOARCH},
+		JaraVersion:   buildinfo.Version(),
+		Agents:        agentVersions(),
 	}
-}
-
-// agentVersions reports the agent CLIs on PATH and their versions.
-func agentVersions() map[string]string {
-	out := map[string]string{}
-	for _, name := range []string{"codex", "claude"} {
-		path, err := exec.LookPath(name)
-		if err != nil {
-			continue
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		text, err := exec.CommandContext(ctx, path, "--version").Output()
-		cancel()
-		version := "unknown"
-		if fields := strings.Fields(string(text)); err == nil && len(fields) > 0 {
-			version = fields[len(fields)-1]
-			for _, f := range fields {
-				if strings.Count(f, ".") >= 2 {
-					version = f
-					break
-				}
-			}
-		}
-		out[name] = version
-	}
-	return out
 }
 
 func lastLine(text string) string {

@@ -6,6 +6,7 @@ package agentfake
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -22,6 +23,10 @@ import (
 func ServeIfRequested() {
 	if os.Getenv("JARA_FAKE_AGENT") != "1" {
 		return
+	}
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println("fake-agent " + cmp.Or(os.Getenv("JARA_FAKE_AGENT_VERSION"), "0.0.0"))
+		os.Exit(0)
 	}
 	if slices.Contains(os.Args, "--no-session-persistence") {
 		question, _ := io.ReadAll(os.Stdin)

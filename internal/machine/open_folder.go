@@ -58,6 +58,7 @@ func OpenFolderCommand(args []string) error {
 			fmt.Fprintln(os.Stderr, "Run jara again to use it.")
 			return nil
 		}
+		noteOldAgents(dir, os.Stderr, time.Now())
 	}
 	added, err := folderWorkspace(dir, cwd, *yes, os.Stdin, os.Stderr)
 	if err != nil {

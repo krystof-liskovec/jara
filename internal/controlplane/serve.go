@@ -72,8 +72,8 @@ type Server struct {
 	// homing holds the workspaces returning home now, and when a failed
 	// return may be tried again.
 	homing map[string]time.Time
-	// rollout is the worker being updated now, if any.
-	rollout *rollout
+	// rollouts are the workers being updated now, by machine ID.
+	rollouts map[string]*rollout
 	// shutdown ends Serve; upgrading makes it return ErrUpgrade.
 	shutdown  context.CancelFunc
 	upgrading atomic.Bool
@@ -116,7 +116,7 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 		return err
 	}
 	s := &Server{store: store, home: home, log: logger, links: map[string]*link{}, sessions: map[string]wire.SessionState{},
-		beat: HeartbeatInterval, offline: OfflineAfter, homing: map[string]time.Time{}, shutdown: stop}
+		beat: HeartbeatInterval, offline: OfflineAfter, homing: map[string]time.Time{}, rollouts: map[string]*rollout{}, shutdown: stop}
 	_ = os.Remove(socket)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {

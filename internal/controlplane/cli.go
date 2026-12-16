@@ -46,6 +46,7 @@ const cpUsage = `jara cp: the control plane
   jara cp releases                              releases, and the workers' updates to them
   jara cp release publish VERSION BINARY [--arch amd64|arm64]   workers update to it one at a time
   jara cp release retry                         resume a rollout a failed update stopped
+  jara cp release force WORKER                  update a worker now; its busy sessions move
   jara cp shell WORKER                          a login shell on a worker, through its link
   jara cp forward WORKER PORT [LOCAL_PORT]      a worker's loopback port at 127.0.0.1 here
   jara cp usage [--json]                        the usage limits of the logins it holds

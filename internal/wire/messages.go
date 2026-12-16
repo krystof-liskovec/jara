@@ -37,6 +37,9 @@ type Hello struct {
 	Agents       map[string]string `json:"agents,omitempty"`
 	Capabilities map[string]any    `json:"capabilities,omitempty"`
 	Journal      Journal           `json:"journal"`
+	// UpdateFailure says why the last update did not hold: its version was
+	// rolled back.
+	UpdateFailure string `json:"update_failure,omitempty"`
 }
 
 // Release names the newest release (the control plane's own version when
@@ -45,6 +48,9 @@ type Release struct {
 	Version        string        `json:"version"`
 	MinLinkVersion int           `json:"min_link_version"`
 	Artifact       *UpdateParams `json:"artifact,omitempty"`
+	// Agents are the agent CLI versions the control plane pins: workers
+	// install them, clients are told when theirs are older.
+	Agents map[string]string `json:"agents,omitempty"`
 }
 
 // Lease is a lease the control plane believes a machine holds.

@@ -113,6 +113,10 @@ func TestARollingUpdateWaitsForTurnsAndStopsOnAFailure(t *testing.T) {
 			t.Fatalf("the rollout went on after a failure: %+v", u)
 		}
 	}
+	// The worker that went back said why.
+	if u := updates(t, cpHome)[failed]; !strings.Contains(u.Reason, "came back on 9.9.9: version 9.9.10 stopped before it linked") {
+		t.Fatalf("the failure's reason: %q", u.Reason)
+	}
 }
 
 func machineIDs(t *testing.T, cpHome string) map[string]string {

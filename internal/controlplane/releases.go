@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,6 +30,13 @@ func (s *Server) releaseAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 		a.Releases = releases
 		if err == nil {
 			a.Updates, err = s.store.Updates(ctx)
+		}
+		if pins, pinErr := s.agentPins(ctx); pinErr == nil {
+			var parts []string
+			for _, agent := range slices.Sorted(mapKeys(pins)) {
+				parts = append(parts, agent+" "+pins[agent])
+			}
+			a.Value = strings.Join(parts, ", ")
 		}
 		return err
 	case "release-publish":
@@ -63,12 +71,16 @@ func (s *Server) releaseAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 		s.announce(ctx, artifact)
 		return nil
 	case "release-retry":
-		releases, err := s.store.Releases(ctx)
-		if err != nil || len(releases) == 0 {
-			return errors.Join(err, errors.New("no releases published"))
+		p, err := s.updatePlan(ctx)
+		if err != nil || p.label == "" {
+			return errors.Join(err, errors.New("no release published and no agent versions pinned"))
 		}
-		n, err := s.store.RetryUpdates(ctx, releases[0].Version)
-		a.Value = fmt.Sprintf("Retrying %s on %d worker(s) whose update failed.", releases[0].Version, n)
+		n, err := s.store.RetryUpdates(ctx, p.label)
+		a.Value = fmt.Sprintf("Retrying %s on %d worker(s) whose update failed.", p.label, n)
+		return err
+	case "release-force":
+		var err error
+		a.Value, err = s.forceUpdate(ctx, r.Target)
 		return err
 	}
 	return fmt.Errorf("unknown command %q", r.Command)
@@ -77,6 +89,9 @@ func (s *Server) releaseAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 // releaseFor names the newest release, and its artifact for a platform.
 func (s *Server) releaseFor(ctx context.Context, os, arch string) wire.Release {
 	out := wire.Release{Version: buildinfo.Version(), MinLinkVersion: wire.MinLinkVersion}
+	if pins, err := s.agentPins(ctx); err == nil && len(pins) > 0 {
+		out.Agents = pins
+	}
 	releases, err := s.store.Releases(ctx)
 	if err != nil || len(releases) == 0 {
 		return out

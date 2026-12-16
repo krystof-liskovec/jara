@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -83,6 +84,9 @@ func Supervise(ctx context.Context, dir string, logger *log.Logger) error {
 		if trial && readVersion(dir, "confirmed") != version {
 			previous := readVersion(dir, "previous")
 			logger.Printf("version %s stopped before it linked (%v); going back to %s", version, err, orSelf(previous))
+			if takeUpdateFailure(dir) == "" {
+				recordUpdateFailure(dir, fmt.Sprintf("version %s stopped before it linked (%v)", version, err))
+			}
 			if err = writeVersion(dir, "current", previous); err != nil {
 				return err
 			}
