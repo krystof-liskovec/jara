@@ -57,38 +57,38 @@ seconds. JSON columns hold documents the CP validates on write.
 | Table | Columns |
 |---|---|
 | `meta` | `key*`, `value` (`schema_version`, `cp_id`, `created_at`) |
-| `audit` | `id*`, `at`, `actor` (worker id, `owner`, `cp`), `action`, `target`, `detail` JSON |
+| `audit` | `id*`, `at`, `actor` (machine id, `owner`, `cp`), `action`, `target`, `detail` JSON |
 
 The audit log records joins, revocations, lease changes, failovers, shells,
 forwards, credential leases, updates and forks.
 
-### Workers and keys
+### Machines and keys
 
 | Table | Columns |
 |---|---|
-| `workers` | `id*`, `name` unique, `role` (`headless`/`full`), `labels` JSON, `key_fingerprint` unique, `public_key`, `joined_at`, `revoked_at`, `state` (`online`/`offline`/`draining`/`updating`), `last_seen`, `link_version`, `jara_version`, `agents` JSON, `capabilities` JSON, `os`, `arch` |
+| `machines` | `id*`, `name` unique, `role` (`worker`/`client`), `labels` JSON, `key_fingerprint` unique, `public_key`, `joined_at`, `revoked_at`, `state` (`online`/`offline`/`draining`/`updating`), `last_seen`, `link_version`, `jara_version`, `agents` JSON, `capabilities` JSON, `os`, `arch` |
 | `invites` | `id*` (fingerprint of the derived key), `role`, `name`, `labels` JSON, `created_at`, `expires_at` |
 | `client_keys` | `fingerprint*`, `public_key`, `name`, `kind` (`owner`/`connect-only`), `added_at` |
 
 An invite row is deleted before the join it authorizes is processed, so a
 code works once. `AuthorizedKeysCommand` (`jara _authorized-keys`) reads
-`workers` (not revoked), `client_keys` and live `invites`.
+`machines` (not revoked), `client_keys` and live `invites`.
 
 ### Workspaces, leases and checkpoints
 
 | Table | Columns |
 |---|---|
-| `workspaces` | `id*`, `name`, `kind` (`git`/`copy`), `origin` URL, `branch`, `home_worker`, `labels` JSON (placement requirements), `created_at`, `deleted_at` |
-| `workspace_paths` | `workspace*`, `worker*`, `path`, `cached_seq` |
-| `leases` | `workspace*`, `worker`, `epoch`, `state` (`preparing`/`running`/`draining`/`released`/`lost`), `granted_at`, `renewed_at`, `checkpoint_seq`, `reason` |
-| `checkpoints` | `workspace*`, `seq*`, `epoch`, `worker`, `kind`, `ref`, `commit`, `branch`, `head`, `created_at` |
+| `workspaces` | `id*`, `name`, `kind` (`git`/`copy`), `origin` URL, `branch`, `home_client`, `labels` JSON (placement requirements), `created_at`, `deleted_at` |
+| `workspace_paths` | `workspace*`, `machine*`, `path`, `cached_seq` |
+| `leases` | `workspace*`, `machine`, `epoch`, `state` (`preparing`/`running`/`draining`/`released`/`lost`), `granted_at`, `renewed_at`, `checkpoint_seq`, `reason` |
+| `checkpoints` | `workspace*`, `seq*`, `epoch`, `machine`, `kind`, `ref`, `commit`, `branch`, `head`, `created_at` |
 | `native_files` | `conversation*`, `provider*`, `length`, `sha256`, `chunks` JSON (ordered blob ids), `epoch`, `updated_at` |
 
 - `leases.epoch` only increases. A `released` lease keeps its epoch, so the
   next claim continues the count.
-- `workspace_paths` maps each worker's checkout path; the CP rewrites paths in
+- `workspace_paths` maps each machine's checkout path; the CP rewrites paths in
   native files with it, as v1 does, and `cached_seq` tells placement which
-  workers already have the repository.
+  machines already have the repository.
 - A native file is a chain of blobs: delta upload appends one, and compaction
   occasionally merges the chain into one blob.
 
@@ -103,12 +103,12 @@ code works once. `AuthorizedKeysCommand` (`jara _authorized-keys`) reads
 Event line format (one per line in a segment):
 
 ```json
-{"seq":1830,"at":1797400012,"epoch":41,"worker":"w-7f3a","kind":"item.completed","data":{…}}
+{"seq":1830,"at":1797400012,"epoch":41,"machine":"m-7f3a","kind":"item.completed","data":{…}}
 ```
 
 A segment closes at 8 MiB or after an hour idle, is compressed with zstd, and
-gets its hash recorded. `thread/list` and `thread/read` for clients are served
-from `conversations` and the segments, without any worker.
+gets its hash recorded. `thread/list` and `thread/read` for windows are served
+from `conversations` and the segments, without any machine.
 
 ### Configuration and credentials
 
@@ -117,7 +117,7 @@ from `conversations` and the segments, without any worker.
 | `mcp_servers` | `name*`, `scope*` (`global` or a workspace id), `spec` JSON (command, args, env, url, headers), `secret_refs` JSON, `enabled` |
 | `secrets` | `id*`, `name`, `ciphertext`, `nonce`, `created_at`, `updated_at` |
 | `credentials` | `id*`, `provider` (`codex`/`claude`), `kind` (`oauth`/`token`/`api-key`), `secret`, `expires_at`, `refreshed_at`, `version` |
-| `credential_leases` | `id*`, `credential`, `worker`, `workspace`, `epoch`, `issued_at`, `expires_at`, `revoked_at` |
+| `credential_leases` | `id*`, `credential`, `machine`, `workspace`, `epoch`, `issued_at`, `expires_at`, `revoked_at` |
 | `git_identity` | `scope*` (`global` or a workspace id), `name`, `email` |
 | `git_hosts` | `host*`, `secret`, `username` |
 
@@ -129,16 +129,48 @@ Only `jara cp serve` reads the key.
 | Table | Columns |
 |---|---|
 | `releases` | `version*`, `published_at`, `link_version`, `manifest` JSON (artifacts with platform, sha256, size), `agents` JSON (pinned Codex and Claude Code versions) |
-| `worker_updates` | `worker*`, `target*`, `state` (`waiting`/`draining`/`installing`/`verifying`/`done`/`failed`/`rolled_back`), `started_at`, `finished_at`, `attempts`, `error` |
+| `machine_updates` | `machine*`, `target*`, `state` (`waiting`/`draining`/`installing`/`verifying`/`done`/`failed`/`rolled_back`), `started_at`, `finished_at`, `attempts`, `error` |
 
 ## Retention
 
-- Event segments, checkpoints and native files are kept while the workspace
-  exists. `jara workspace delete` removes them after confirmation, as in v1.
-- Checkpoint refs older than 30 days are thinned to one per day, keeping the
-  latest 50 and every `final` checkpoint. Git garbage collection runs weekly.
-- Audit rows older than a year are removed.
-- Unreferenced blobs are swept after a day of grace.
+Checked against the agent CLIs and providers on 2026-12-16. The CP keeps its
+own copy of everything it needs, because neither CLI promises to keep its
+files (details in the design's provider retention section):
+
+| Source | What it keeps | Consequence for the CP |
+|---|---|---|
+| Claude Code | deletes session transcripts, tool results and file history older than `cleanupPeriodDays` at startup (default 30 days, minimum 1) | native Claude files are never thinned on the CP; machines install them with the current time |
+| Codex | rollouts under `~/.codex/sessions/`, no documented automatic cleanup; requests use `store: false` | the rollout is the conversation; it is never thinned on the CP |
+| OpenAI and Anthropic servers | stored responses and API data for their own periods | irrelevant to resuming: both CLIs send the full context every turn |
+
+Defaults:
+
+- **Conversations, event segments and native session files** are kept as long
+  as their workspace exists, without thinning. `jara workspace delete`
+  removes them after confirmation, as in v1. A conversation can be archived
+  (hidden), not partly deleted.
+- **Native files are compacted, not dropped**: the delta chain is merged into
+  one blob once it exceeds 64 chunks; Codex rollouts are large, so blobs are
+  stored zstd-compressed.
+- **Checkpoint refs** older than 30 days are thinned to one per day, keeping
+  the latest 50, every `final` checkpoint, and every checkpoint a
+  conversation's last event points to, so any kept conversation still has
+  matching files. Git garbage collection runs weekly.
+- **Audit rows** older than a year are removed.
+- **Unreferenced blobs** are swept after a day of grace.
+- On workers, copies are caches: a worker may delete a workspace's
+  checkout and native files once its lease is gone for 7 days; the CP
+  restores them on the next placement. A client's own files are the user's
+  and are never deleted by Jara.
+
+Sources:
+[Claude Code `.claude` directory and cleanup](https://code.claude.com/docs/en/claude-directory),
+[`cleanupPeriodDays` 0 validation change](https://claudeissues.com/issue/41800-docs-settings-reference-says-cleanupperioddays-0-disables-persistence-instead-of),
+[Codex rollout lifecycle (community)](https://codex.danielvaughan.com/2026/06/08/codex-cli-session-lifecycle-archive-resume-fork-rollout-persistence-management/),
+[Codex session log growth](https://upd.dev/openai/codex/issues/24948),
+[Codex requires `store: false`](https://community.openai.com/t/store-true-doesnt-work-with-codex-it-return-400-bad-request-store-must-be-false/1382556),
+[resume fails after an account switch](https://community.openai.com/t/codex-app-cannot-resume-session-after-api-key-switch-encrypted-content-organization-id-mismatch/1374803),
+[OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
 
 ## Migrations and backups
 

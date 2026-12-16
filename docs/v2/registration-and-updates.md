@@ -1,7 +1,7 @@
 # Registration and updates
 
-How workers join a control plane (CP), and how the CP keeps the swarm on its
-version. Design context: [agreed design](../design.md); messages:
+How machines (workers and clients) join a control plane (CP), and how the CP
+keeps them on its version. Design context: [agreed design](../design.md); messages:
 [link protocol](link-protocol.md).
 
 ## Installing the control plane
@@ -14,18 +14,18 @@ jara cp install --host cp.lan --direct
 - It reuses v1's guided deployment (SSH to the host, bundled source, native
   `docker build`/`docker run`) and direct install (binary plus systemd unit).
   The CP image contains no agent CLIs. It also contains the Jara binaries for
-  every platform workers use, which become the first release.
-- Install records the owner's public key as an `owner` client key, prints the
+  linux amd64 and arm64, which become the first release.
+- Install records the owner's public key as an `owner` key, prints the
   CP's host key fingerprint for verification, and prints the **first invite
-  code**, usually for this workstation as a full worker.
+  code**, usually for this workstation as a client.
 
 ## Invite codes
 
 v1's join flow is kept, with the CP as the only party.
 
 ```sh
-jara cp invite --headless --name build-1 --labels arm64   # on the CP or from a full worker
-jara cp invite --full --name laptop --ttl 15m
+jara cp invite --worker --name build-1 --labels arm64   # on the CP or from a client
+jara cp invite --client --name laptop --ttl 15m
 ```
 
 The code is `jara2.` followed by base64url JSON:
@@ -35,7 +35,7 @@ The code is `jara2.` followed by base64url JSON:
 | `s` | 32-byte secret |
 | `a` | addresses the CP is reachable at (`host:port`, in order) |
 | `k` | the CP's SSH host keys |
-| `r` | role: `headless` or `full` |
+| `r` | role: `worker` or `client` |
 | `n`, `l` | suggested name and labels (the CP's record decides) |
 | `e` | expiry |
 
@@ -43,70 +43,70 @@ The code is `jara2.` followed by base64url JSON:
   `network_key.go` does in v1). The CP stores an `invites` row and authorizes
   that key, until expiry, only for `jara _join`. Default lifetime 15 minutes,
   at most one hour.
-- A full worker issuing an invite asks the CP over its `client` stream. A
-  headless worker cannot issue invites.
-- The code is a credential: anyone holding it can register a worker until it
+- A client issuing an invite asks the CP over its `ui` stream. A
+  worker cannot issue invites.
+- The code is a credential: anyone holding it can register a machine until it
   is used or expires. `jara cp invites` lists live ones, `jara cp invite
   --cancel ID` removes one.
 
 ## Joining
 
 ```sh
-jara worker join jara2.eyJ…                 # full worker, or bare-metal headless
-docker run … -e JARA_JOIN_CODE=jara2.eyJ… jara-worker   # headless container
+jara join jara2.eyJ…                        # a client, or a bare-metal worker
+docker run … -e JARA_JOIN_CODE=jara2.eyJ… jara-worker   # a worker container
 ```
 
-1. The worker generates its own key (`~/.local/share/jara/worker_ed25519`, or
-   in the container's state volume), derives the invite key from the secret,
-   and connects to the first address that answers, with the host keys pinned.
-2. `jara _join` receives the worker's name, role, public key, OS and
-   architecture. The CP deletes the invite row **before anything else**, then
-   creates the `workers` row (numbering a duplicate name: `laptop-2`), records
-   an audit entry, and answers with the worker id and the CP's addresses.
-3. The worker writes its configuration (CP addresses, host keys, worker id,
+1. The machine generates its own key (`~/.local/share/jara/machine_ed25519`,
+   or in the container's state volume), derives the invite key from the
+   secret, and connects to the first address that answers, with the host keys
+   pinned.
+2. `jara _join` receives the machine's name, public key and architecture. The
+   CP deletes the invite row **before anything else**, then creates the
+   `machines` row with the code's role (numbering a duplicate name:
+   `laptop-2`), records an audit entry, and answers with the machine id and
+   the CP's addresses.
+3. The machine writes its configuration (CP addresses, host keys, machine id,
    role) and starts its link. It checks that the link comes up before
    reporting success.
-4. A full worker then offers to sign in to the CP as a client (its link
-   already serves `client` streams) and to import v1 data
-   (`jara cp import`). A headless container joins once: its state volume
+4. A client then offers to import v1 data (`jara cp import`). A worker container joins once: its state volume
    keeps the identity, and a later start ignores `JARA_JOIN_CODE`.
 
-Running the worker:
+Keeping the link:
 
-- Bare metal: `jara worker install` adds a systemd unit (a user unit with
-  lingering for full workers, a system unit with a dedicated `agent` user for
-  headless servers) running `jara worker run`.
-- Docker: the worker image's entrypoint runs `jara worker run --role
-  headless` under the supervisor described below.
+- A client: v1's background daemon (`jara daemon install`, a systemd user unit
+  with lingering) keeps the link and runs the client's sessions.
+- A bare-metal worker: `jara worker install` adds a system unit with a
+  dedicated `agent` user, running `jara worker run`.
+- A worker container: the entrypoint runs `jara worker run` under the
+  supervisor described below.
 
-## Managing workers
+## Managing machines
 
 ```sh
-jara cp workers                  # name, role, state, versions, sessions, last seen
-jara cp workers drain build-1    # move its sessions away and stop placing new ones
-jara cp workers undrain build-1
-jara cp workers revoke laptop    # stop and forget; sessions it held fail over
-jara cp workers label build-1 +gpu -arm64
+jara cp machines                   # name, role, state, versions, sessions, last seen
+jara cp machines drain build-1     # workers: move sessions away, stop placing new ones
+jara cp machines undrain build-1
+jara cp machines revoke laptop     # stop and forget; busy sessions fail over to workers
+jara cp machines label build-1 +gpu -arm64
 ```
 
 Revoking removes the key from `AuthorizedKeysCommand` output at once, closes
-the link, sends `revoked` if possible, and treats the worker as offline for
-failover. A revoked worker must join again with a new code.
+the link, sends `revoked` if possible, and treats the machine as offline for
+failover. A revoked machine must join again with a new code.
 
-Phone keys stay as in v1: `jara cp key add --connect-only FILE` adds a client
+Phone keys stay as in v1: `jara cp key add --connect-only FILE` adds a phone
 key forced to `jara connect`.
 
 ## Releases
 
-A release is the set of Jara binaries (linux amd64 and arm64 for every role,
-darwin amd64 and arm64 for full workers) plus pinned Codex and Claude Code
-versions. The CP stores it under `releases/<version>/` with a manifest of
+A release is the Jara binary for linux amd64 and arm64 (one binary serves
+every role) plus pinned Codex and Claude Code versions. The CP stores it under `releases/<version>/` with a manifest of
 SHA-256 sums.
 
-- Workers fetch artifacts over their link (`release` stream). The link
+- Machines fetch artifacts over their link (`release` stream). The link
   authenticates the CP through its pinned host key, so a matching SHA-256 from
   the manifest is enough to trust an artifact.
-- A worker reports its Jara and agent versions in `hello` and in heartbeats,
+- A machine reports its Jara and agent versions in `hello` and in heartbeats,
   so the CP always knows who is outdated.
 
 ## Updating the control plane
@@ -118,13 +118,13 @@ jara cp upgrade                  # from the owner's machine, over the saved host
 - The new CP image or binary is built and smoke-tested as in v1's host
   updater (candidate image, health check, roll back on failure). It backs up
   the store and runs migrations.
-- While the CP restarts, workers keep running their sessions, journal events,
+- While the CP restarts, machines keep running their sessions, journal events,
   and reconnect with backoff. Nothing is placed or failed over meanwhile.
-- After it is back, the new release is published to workers.
+- After it is back, the new release is published to every machine.
 
-## Rolling update of headless workers
+## Rolling update of workers
 
-When the CP has a release newer than a headless worker, it updates it with no
+When the CP has a release newer than a worker, it updates it with no
 action from the owner:
 
 1. **Pick one worker** at a time (configurable: `jara cp config set
@@ -161,14 +161,14 @@ How a worker installs:
   back. Without it, the CP shows the worker as needing an image update and
   keeps it on the last release its image supports.
 
-## Full workers
+## Clients
 
-- The CP announces new releases with `release.available`. A full worker's
+- The CP announces new releases with `release.available`. A client's
   `jara` offers the update when it starts (v1's update offer), installs it,
-  and restarts its worker service once no session on it is busy (as v1's
+  and restarts its daemon once no session on it is busy (as v1's
   `jara daemon reload` does).
-- The CP accepts link version N and N−1. A full worker older than that gets
+- The CP accepts link version N and N−1. A client older than that gets
   `upgrade_required`: it can fetch the release and upload its offline journal,
   but receives no new sessions until it updates.
-- Agent CLI versions on a full worker are the user's; the CP only warns when
+- Agent CLI versions on a client are the user's; the CP only warns when
   they are older than the release's pins.
