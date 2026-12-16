@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/agentrouter"
+	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -21,14 +22,33 @@ import (
 // machine.SessionHost.
 type WorkerHost struct{}
 
-// Prepare clones the workspace on first use and checks out its branch.
+// Prepare clones the workspace on first use and checks out its branch. A
+// workspace with a checkpoint starts from an empty repository instead: the
+// machine fetches everything from the workspace's mirror, so it needs no
+// access to the origin, and a copied folder has none.
 func (WorkerHost) Prepare(_ context.Context, p wire.PrepareParams) (wire.PrepareResult, error) {
-	if p.Kind != "git" {
-		return wire.PrepareResult{}, fmt.Errorf("this machine prepares only Git workspaces for now")
+	if p.Kind != "git" && p.Kind != "copy" {
+		return wire.PrepareResult{}, fmt.Errorf("unknown workspace kind %q", p.Kind)
 	}
-	origin, err := workerOrigin(p.Origin)
-	if err != nil {
-		return wire.PrepareResult{}, err
+	origin := ""
+	if p.Origin != "" {
+		var err error
+		if origin, err = workerOrigin(p.Origin); err != nil {
+			return wire.PrepareResult{}, err
+		}
+	}
+	if p.Checkpoint != nil {
+		if existing, err := workspaceInfo(p.Workspace); err == nil && existing.Ready && existing.URL == origin {
+			return wire.PrepareResult{Path: existing.Path, AppliedSeq: p.CheckpointSeq}, nil // the checkpoint is restored next
+		}
+		w, err := initMirrorWorkspace(p.Workspace, p.Name, origin)
+		if err != nil {
+			return wire.PrepareResult{}, err
+		}
+		return wire.PrepareResult{Path: w.Path, AppliedSeq: p.CheckpointSeq}, nil
+	}
+	if origin == "" {
+		return wire.PrepareResult{}, fmt.Errorf("%s has neither an origin nor a checkpoint to start from", p.Name)
 	}
 	w, err := cloneOriginWorkspace(p.Workspace, p.Name, origin)
 	if err != nil {
@@ -160,4 +180,40 @@ func pipeWindow(window io.ReadWriteCloser, conn net.Conn) error {
 		return nil
 	}
 	return err
+}
+
+// initMirrorWorkspace makes an empty repository for a workspace whose
+// content comes from its mirror, with origin as its remote when it has one.
+func initMirrorWorkspace(id, name, origin string) (Workspace, error) {
+	if !nameRE.MatchString(id) {
+		return Workspace{}, fmt.Errorf("invalid workspace ID")
+	}
+	unlock, err := lockWorkspace(id)
+	if err != nil {
+		return Workspace{}, err
+	}
+	defer unlock()
+	destination, err := workspacePath(id)
+	if err != nil {
+		return Workspace{}, err
+	}
+	if _, err = os.Lstat(destination); err == nil {
+		return Workspace{}, fmt.Errorf("destination already exists and does not match this workspace: %s", destination)
+	}
+	if err = runGit("", "init", "-q", destination); err != nil {
+		_ = os.RemoveAll(destination)
+		return Workspace{}, err
+	}
+	if origin != "" {
+		if err = runGit(destination, "remote", "add", "origin", origin); err != nil {
+			_ = os.RemoveAll(destination)
+			return Workspace{}, err
+		}
+	}
+	workspace := Workspace{ID: id, Name: name, Path: destination, URL: origin, Created: time.Now().UTC().Format(time.RFC3339), Ready: true}
+	if err = fsutil.WriteJSON(destination+".json", workspace); err != nil {
+		_ = os.RemoveAll(destination)
+		return Workspace{}, err
+	}
+	return workspace, nil
 }

@@ -262,7 +262,10 @@ untracked files, independently of Git history. Exclusions use Git ignore rules
 where available plus `.jaraignore`; ignored-file inclusion must be explicit.
 
 In v2 every workspace has a bare Git mirror on the CP. A copied folder gets a
-Jara-owned Git directory outside the folder, so it checkpoints the same way.
+Jara-owned Git directory outside the folder (in the client's machine
+directory), so it checkpoints the same way. `jara client add` uploads a
+folder's current state as the workspace's first checkpoint; a worker then
+starts from the mirror alone, so it needs no access to the origin.
 Checkpoints are commits under `refs/jara/<workspace>/`; uncommitted work is a
 synthetic commit, built from a temporary index, that never touches the user's
 index or branches. Moving a workspace between machines never merges, rebases or

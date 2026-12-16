@@ -280,6 +280,8 @@ func (s *Server) serveUI(ctx context.Context, l *link, in *wire.Incoming, h wire
 			_ = wire.WriteJSONLine(in, list)
 		}
 		in.Close()
+	case wire.UIAdd, wire.UICommit, wire.UIRelease:
+		s.serveClientAdd(ctx, l, in, h)
 	case wire.UIWindow:
 		if in.Accept() != nil {
 			in.Close()

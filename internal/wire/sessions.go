@@ -124,6 +124,13 @@ type AppendResult struct {
 const (
 	UIWindow     = "window"     // a window on a workspace's session
 	UIWorkspaces = "workspaces" // the workspaces, as JSON, then the stream closes
+	// Adding a workspace from a client: UIAdd creates it and lends the client
+	// its lease (answer: AddResult), the client pushes its first checkpoint,
+	// and UICommit records it and ends the lease; UIRelease ends the lease
+	// after a failed upload. Each answers one JSON line and closes.
+	UIAdd     = "add"
+	UICommit  = "commit"
+	UIRelease = "release"
 )
 
 // UIHeader opens a ui stream: a client's interface using the control plane.
@@ -132,6 +139,27 @@ type UIHeader struct {
 	Action    string `json:"action"`
 	Workspace string `json:"workspace,omitempty"`
 	Open      bool   `json:"open,omitempty"` // start the workspace when it is not running
+	// Add describes the workspace to add (UIAdd).
+	Add *AddParams `json:"add,omitempty"`
+	// Checkpoint is the first checkpoint, already pushed (UICommit); with
+	// UIRelease only Workspace and Epoch are used.
+	Checkpoint *CheckpointParams `json:"checkpoint,omitempty"`
+}
+
+// AddParams is a workspace a client adds.
+type AddParams struct {
+	Name   string   `json:"name"`
+	Kind   string   `json:"kind"` // "git" or "copy"
+	Origin string   `json:"origin,omitempty"`
+	Branch string   `json:"branch,omitempty"`
+	Labels []string `json:"labels,omitempty"`
+}
+
+// AddResult is the added workspace and the lease the client holds on it.
+type AddResult struct {
+	Workspace string `json:"workspace"`
+	Name      string `json:"name"`
+	Epoch     int64  `json:"epoch"`
 }
 
 // WorkspaceInfo is a workspace as a client's interface lists it.

@@ -130,6 +130,8 @@ func WorkerCommand(args []string) error {
 const clientUsage = `jara client: this workstation as a client of a control plane
 
   jara join CODE [--name N] [--replace]   join with a code from jara cp invite --client
+  jara client add [PATH] [--name N] [--labels a,b]
+                                          make a folder a workspace, as it is now
   jara client workspaces                  the control plane's workspaces
   jara client open [WORKSPACE]            a chat window on a workspace, started on a worker
   jara client status                      what this machine joined
@@ -147,6 +149,8 @@ func ClientCommand(args []string) error {
 	switch args[0] {
 	case "status":
 		return WorkerCommand([]string{"status"})
+	case "add":
+		return addCommand(dir, args[1:])
 	case "workspaces":
 		list, err := Workspaces(dir)
 		if err != nil {
@@ -189,4 +193,32 @@ func ClientCommand(args []string) error {
 		return RunWindow(conn, func() (net.Conn, error) { return Window(dir, workspace, false) })
 	}
 	return fmt.Errorf("unknown command jara client %s; see jara client help", args[0])
+}
+
+func addCommand(dir string, args []string) error {
+	f := flag.NewFlagSet("jara client add", flag.ContinueOnError)
+	name := f.String("name", "", "the workspace's name (default: the folder's)")
+	labels := f.String("labels", "", "labels a worker needs to run it, comma-separated")
+	path := "."
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		path, args = args[0], args[1:]
+	}
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if f.NArg() > 0 {
+		return fmt.Errorf("use jara client add [PATH] [--name N] [--labels a,b]")
+	}
+	o := AddOptions{Path: path, Name: *name}
+	for _, label := range strings.Split(*labels, ",") {
+		if label = strings.TrimSpace(label); label != "" {
+			o.Labels = append(o.Labels, label)
+		}
+	}
+	added, err := Add(dir, o)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Added %s from %s. Open it on a worker with: jara client open %s\n", added.Name, added.Path, added.Name)
+	return nil
 }

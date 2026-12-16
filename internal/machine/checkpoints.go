@@ -127,7 +127,7 @@ func (c *checkpointer) setAside(ctx context.Context, workspace string, epoch int
 	}
 	c.logger.Printf("workspace %s: work here that checkpoint %d lacks is kept at refs/jara/aside/%s", workspace, seq, name)
 	ref := wire.CheckpointRefs(workspace) + "aside/" + name
-	if err = pushCheckpoint(root, workspace, epoch, s.Commit, ref); err == nil {
+	if err = pushCheckpoint(checkpoint.Repo{Root: root}, workspace, epoch, s.Commit, ref); err == nil {
 		_, err = c.commit(ctx, workspace, epoch, "aside", ref, s)
 	}
 	if err != nil {
@@ -177,7 +177,7 @@ func (c *checkpointer) take(ctx context.Context, workspace string, epoch int64, 
 		return err
 	}
 	ref := fmt.Sprintf("%scheckpoints/%d-%d", wire.CheckpointRefs(workspace), epoch, time.Now().UnixMilli())
-	if err = pushCheckpoint(sp.Root, workspace, epoch, s.Commit, ref); err != nil {
+	if err = pushCheckpoint(checkpoint.Repo{Root: sp.Root}, workspace, epoch, s.Commit, ref); err != nil {
 		return err
 	}
 	if _, err = c.commit(ctx, workspace, epoch, kind, ref, s); err != nil {

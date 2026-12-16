@@ -1,11 +1,13 @@
 package machine
 
 import (
+	"bufio"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"krystof.liskovec/jara/internal/controlplane"
 )
@@ -71,6 +73,11 @@ func TestAWorkspaceContinuesOnAnotherWorker(t *testing.T) {
 	if staged := gitIn(t, root2, "diff", "--cached", "--name-only"); staged != "" {
 		t.Fatalf("staged on build-2: %s", staged)
 	}
+	// /resume on build-2 lists the conversation that moved there.
+	conversation := admin(t, cpHome, controlplane.AdminRequest{Command: "conversations", Target: "demo"}).Conversations[0].ID
+	if list := threadList(t, cpHome, "demo"); !strings.Contains(list, `"id":"`+conversation+`"`) {
+		t.Fatalf("thread/list on build-2 lacks %s: %s", conversation, list)
+	}
 	// The user's repository is never written to.
 	if refs := gitIn(t, strings.TrimPrefix(origin, "file://"), "for-each-ref", "--format=%(refname)"); refs != "refs/heads/main" {
 		t.Fatalf("origin refs: %s", refs)
@@ -97,4 +104,31 @@ func TestAWorkspaceContinuesOnAnotherWorker(t *testing.T) {
 		t.Fatalf("mirror refs:\n%s", refs)
 	}
 	admin(t, cpHome, controlplane.AdminRequest{Command: "stop", Target: "demo"})
+}
+
+// threadList asks the workspace's session for its conversations, as the
+// interface's /resume does, and returns the raw answer.
+func threadList(t *testing.T, cpHome, workspace string) string {
+	t.Helper()
+	conn, err := controlplane.Window(cpHome, workspace, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
+	lines := bufio.NewScanner(conn)
+	lines.Buffer(make([]byte, 64<<10), 8<<20)
+	if !lines.Scan() || !strings.Contains(lines.Text(), "jara/ready") {
+		t.Fatalf("no greeting: %v", lines.Err())
+	}
+	if _, err = conn.Write([]byte(`{"id":"l","method":"thread/list","params":{}}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
+	for lines.Scan() {
+		if strings.HasPrefix(lines.Text(), `{"id":"l"`) {
+			return lines.Text()
+		}
+	}
+	t.Fatalf("no answer to thread/list: %v", lines.Err())
+	return ""
 }

@@ -78,9 +78,12 @@ func GitStream(args []string) error {
 	return err
 }
 
+// executable is the jara binary git runs as the transport; tests set it.
+var executable = os.Executable
+
 // mirrorURL is the ext:: URL of a workspace's mirror for the lease at epoch.
 func mirrorURL(workspace string, epoch int64) (string, error) {
-	exe, err := os.Executable()
+	exe, err := executable()
 	if err != nil {
 		return "", err
 	}
@@ -88,13 +91,13 @@ func mirrorURL(workspace string, epoch int64) (string, error) {
 	return fmt.Sprintf("ext::%s _git-stream %%S %s %d", escape.Replace(exe), workspace, epoch), nil
 }
 
-// pushCheckpoint pushes commit to ref in the workspace's mirror.
-func pushCheckpoint(root, workspace string, epoch int64, commit, ref string) error {
+// pushCheckpoint pushes commit from repo to ref in the workspace's mirror.
+func pushCheckpoint(repo checkpoint.Repo, workspace string, epoch int64, commit, ref string) error {
 	url, err := mirrorURL(workspace, epoch)
 	if err != nil {
 		return err
 	}
-	_, err = checkpoint.Git(root, "-c", "protocol.ext.allow=always", "push", "--quiet", "--no-verify", url, commit+":"+ref)
+	_, err = repo.Git("-c", "protocol.ext.allow=always", "push", "--quiet", "--no-verify", url, commit+":"+ref)
 	return err
 }
 

@@ -62,6 +62,14 @@ below.
   stream. The client's interface reaches the link through the Jara daemon's
   local socket (`machine.sock` in the machine directory). A failure reaches
   the window as a `jara/error` line, which the interface shows.
+- `jara client add [PATH]` uses three more actions. `add {add: {name, kind,
+  origin, branch, labels}}` creates the workspace (its home client is the
+  one adding it) and grants that client its lease, answering
+  `{workspace, name, epoch}`. The client pushes the folder's state as the
+  first checkpoint over `git-receive`, then `commit {checkpoint}` records it
+  and releases the lease; `release` releases it after a failed upload.
+  Adding the same name again from the same client continues an add that
+  never got a checkpoint.
 - Each window is its own `session` stream; the session daemon already sends
   every window the same notifications, so the CP does not fan out itself.
 

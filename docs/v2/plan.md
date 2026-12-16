@@ -154,10 +154,17 @@ transport, the `native` stream with path rewriting and repair,
 `checkpoint.commit`, restore and set-aside in `workspace.prepare`, and the
 turn, periodic, files and final triggers. A session starts in the
 workspace's latest conversation. Native files go over one `native` stream
-instead of `blob-put` and a list in `checkpoint.commit`. Still open:
-copied folders, workspace creation from a client, the CP serving
-`thread/list` and `thread/read` to the launcher (moved here from phase 3),
-and the release trigger (with drains in phase 5).
+instead of `blob-put` and a list in `checkpoint.commit`.
+
+Later the same day: `jara client add [PATH]` makes a Git checkout or a
+plain folder a workspace, uploading its current state (unpublished
+commits, staged and unstaged edits; a plain folder through a Jara-owned
+Git directory) as the first checkpoint without changing it, and workers
+start such a workspace from the mirror alone. The CP need not serve
+`thread/list` and `thread/read`: `workspace.prepare` installs every
+conversation's record, so `/resume` on the worker already lists them
+(tested). Left for phase 5: the release trigger, with drains, and
+conversations a client ran under v1 moving with `jara client add`.
 
 - Bare mirrors, `git-upload`/`git-receive` streams restricted to a workspace,
   checkpoint commits from a temporary index (`internal/checkpoint`).

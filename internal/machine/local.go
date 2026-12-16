@@ -28,6 +28,9 @@ type localRequest struct {
 	Workspace string `json:"workspace,omitempty"`
 	Open      bool   `json:"open,omitempty"`
 	Epoch     int64  `json:"epoch,omitempty"` // with a git stream type
+	// Add and Checkpoint go into the ui header (see wire.UIHeader).
+	Add        *wire.AddParams        `json:"add,omitempty"`
+	Checkpoint *wire.CheckpointParams `json:"checkpoint,omitempty"`
 }
 
 // serveLocal lets this client's interfaces reach the control plane through
@@ -76,7 +79,8 @@ func serveLocalConn(conn net.Conn, current *atomic.Pointer[wire.Session]) {
 		fail(fmt.Errorf("this client is not linked to the control plane now"))
 		return
 	}
-	stream, err := session.Open(wire.UIHeader{Type: wire.StreamUI, Action: r.Action, Workspace: r.Workspace, Open: r.Open})
+	stream, err := session.Open(wire.UIHeader{Type: wire.StreamUI, Action: r.Action, Workspace: r.Workspace, Open: r.Open,
+		Add: r.Add, Checkpoint: r.Checkpoint})
 	if err != nil {
 		fail(err)
 		return
@@ -108,17 +112,18 @@ func Window(dir, workspace string, open bool) (net.Conn, error) {
 	return dialLocal(dir, localRequest{Action: wire.UIWindow, Workspace: workspace, Open: open})
 }
 
-// Workspaces lists the control plane's workspaces through this client's link.
-func Workspaces(dir string) ([]wire.WorkspaceInfo, error) {
-	conn, err := dialLocal(dir, localRequest{Action: wire.UIWorkspaces})
+// uiCall asks the control plane through this client's link and reads its
+// one-line answer into v.
+func uiCall(dir string, r localRequest, v any) error {
+	conn, err := dialLocal(dir, r)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer conn.Close()
-	_ = conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+	_ = conn.SetReadDeadline(time.Now().Add(time.Minute))
 	line, err := wire.ReadLine(conn)
 	if err != nil {
-		return nil, fmt.Errorf("the control plane did not answer: %w", err)
+		return fmt.Errorf("the control plane did not answer: %w", err)
 	}
 	var failure struct {
 		Method string `json:"method"`
@@ -127,11 +132,17 @@ func Workspaces(dir string) ([]wire.WorkspaceInfo, error) {
 		} `json:"params"`
 	}
 	if json.Unmarshal(line, &failure) == nil && failure.Method == "jara/error" {
-		return nil, errors.New(failure.Params.Message)
+		return errors.New(failure.Params.Message)
 	}
+	if err = json.Unmarshal(line, v); err != nil {
+		return fmt.Errorf("invalid answer from the control plane")
+	}
+	return nil
+}
+
+// Workspaces lists the control plane's workspaces through this client's link.
+func Workspaces(dir string) ([]wire.WorkspaceInfo, error) {
 	var list []wire.WorkspaceInfo
-	if err = json.Unmarshal(line, &list); err != nil {
-		return nil, fmt.Errorf("invalid answer from the control plane")
-	}
-	return list, nil
+	err := uiCall(dir, localRequest{Action: wire.UIWorkspaces}, &list)
+	return list, err
 }

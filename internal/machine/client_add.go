@@ -1,0 +1,120 @@
+package machine
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"krystof.liskovec/jara/internal/checkpoint"
+	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/wire"
+)
+
+// Added is a folder this client added as a workspace: where it is, and the
+// Git directory Jara keeps for it when the folder is not a repository.
+type Added struct {
+	Workspace string `json:"workspace"`
+	Name      string `json:"name"`
+	Path      string `json:"path"`
+	GitDir    string `json:"git_dir,omitempty"`
+}
+
+func addedPath(dir string) string { return filepath.Join(dir, "workspaces.json") }
+
+// AddOptions describe a folder to add as a workspace.
+type AddOptions struct {
+	Path   string
+	Name   string // default: the folder's name
+	Labels []string
+}
+
+var nameCleanRE = regexp.MustCompile(`[^a-z0-9-]+`)
+
+// folderName makes a workspace name from a folder's name.
+func folderName(path string) string {
+	name := strings.Trim(nameCleanRE.ReplaceAllString(strings.ToLower(filepath.Base(path)), "-"), "-")
+	if name == "" {
+		name = "workspace"
+	}
+	return name
+}
+
+// Add makes a folder on this client a workspace on the control plane, with
+// its current state as the first checkpoint: a Git checkout's branch,
+// unpublished commits and uncommitted edits, or a plain folder's files.
+// Neither the folder nor its repository is changed.
+func Add(dir string, o AddOptions) (Added, error) {
+	path, err := filepath.Abs(o.Path)
+	if err != nil {
+		return Added{}, err
+	}
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		return Added{}, fmt.Errorf("%s is not a folder", path)
+	}
+	add := wire.AddParams{Kind: "copy", Labels: o.Labels}
+	if top, err := checkpoint.Git(path, "rev-parse", "--show-toplevel"); err == nil {
+		path, add.Kind = top, "git"
+		if head, err := checkpoint.Git(path, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil || head == "" {
+			return Added{}, errors.New("the repository has no commit yet; commit something first")
+		}
+		add.Origin, _ = checkpoint.Git(path, "remote", "get-url", "origin")
+		add.Branch, _ = checkpoint.Git(path, "symbolic-ref", "--quiet", "--short", "HEAD")
+	}
+	add.Name = o.Name
+	if add.Name == "" {
+		add.Name = folderName(path)
+	}
+
+	var granted wire.AddResult
+	if err = uiCall(dir, localRequest{Action: wire.UIAdd, Add: &add}, &granted); err != nil {
+		return Added{}, err
+	}
+	added := Added{Workspace: granted.Workspace, Name: granted.Name, Path: path}
+	repo := checkpoint.Repo{Root: path}
+	if add.Kind == "copy" {
+		added.GitDir = filepath.Join(dir, "gitdirs", granted.Workspace+".git")
+		repo.GitDir = added.GitDir
+	}
+	if err = upload(dir, repo, granted); err != nil {
+		var ignored struct{}
+		release := &wire.CheckpointParams{Workspace: granted.Workspace, Epoch: granted.Epoch}
+		_ = uiCall(dir, localRequest{Action: wire.UIRelease, Checkpoint: release}, &ignored)
+		return Added{}, fmt.Errorf("upload %s: %w (adding it again continues)", path, err)
+	}
+	list := map[string]Added{}
+	if data, readErr := os.ReadFile(addedPath(dir)); readErr == nil {
+		_ = json.Unmarshal(data, &list)
+	}
+	list[added.Workspace] = added
+	return added, fsutil.WriteJSON(addedPath(dir), list)
+}
+
+// upload pushes the folder's state as the workspace's first checkpoint and
+// commits it, which ends this client's lease.
+func upload(dir string, repo checkpoint.Repo, granted wire.AddResult) error {
+	if repo.GitDir != "" {
+		if err := repo.Init(); err != nil {
+			return err
+		}
+		if err := repo.Base("main"); err != nil {
+			return err
+		}
+	}
+	s, err := repo.Take("Jara: added from this client")
+	if err != nil {
+		return err
+	}
+	ref := fmt.Sprintf("%scheckpoints/%d-%d", wire.CheckpointRefs(granted.Workspace), granted.Epoch, time.Now().UnixMilli())
+	if err = pushCheckpoint(repo, granted.Workspace, granted.Epoch, s.Commit, ref); err != nil {
+		return err
+	}
+	var result wire.CheckpointResult
+	return uiCall(dir, localRequest{Action: wire.UICommit, Checkpoint: &wire.CheckpointParams{
+		Workspace: granted.Workspace, Epoch: granted.Epoch,
+		Checkpoint: wire.Checkpoint{Kind: "final", Ref: ref, Commit: s.Commit, Tree: s.Tree, Branch: s.Branch, Head: s.Head}}}, &result)
+}
