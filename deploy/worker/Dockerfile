@@ -1,8 +1,13 @@
-# A v2 worker. For now it only joins and keeps the link; the agent CLIs and
-# toolchains of deploy/Dockerfile join it when workers run sessions (phase 2).
-# Build from the repository root:
+# A v2 worker: the Jara binary, the agent CLIs and the toolchain helpers of
+# Jara 1's image, without sshd (a worker accepts no connections; it keeps its
+# link to the control plane). Build from the repository root:
 #   docker build -f deploy/worker/Dockerfile -t jara-worker .
+# Run it with deploy/seccomp/codex.json (Codex's sandbox needs it) and a
+# stop timeout of 30 seconds, as jara worker install does.
 ARG GO_BUILD_VERSION=1.27.3
+ARG NODE_VERSION=22.22.0
+ARG MISE_VERSION=2026.10.24
+FROM ghcr.io/jdx/mise:${MISE_VERSION} AS mise
 FROM golang:${GO_BUILD_VERSION}-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -14,16 +19,41 @@ ARG JARA_RELEASE=
 RUN CGO_ENABLED=0 go build -tags jara_server -trimpath \
       -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=${JARA_RELEASE}" -o /out/jara ./cmd/jara
 
-FROM debian:bookworm-slim
+FROM node:${NODE_VERSION}-bookworm-slim
+# Exact versions pin the agents; "latest" takes the newest at build time.
+ARG CODEX_VERSION=latest
+ARG CLAUDE_CODE_VERSION=latest
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssh-client tini ca-certificates git \
+ && apt-get install -y --no-install-recommends openssh-client git bubblewrap bash ca-certificates curl tar xz-utils \
+      libatomic1 tzdata python3 python3-pip python3-venv tini \
  && rm -rf /var/lib/apt/lists/* \
- && useradd --create-home --uid 1000 --shell /bin/bash agent \
+ && npm install --global "@openai/codex@${CODEX_VERSION}" "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
+ && mkdir -p /opt/jara \
+ && ln -s "$(readlink -f /usr/local/bin/claude)" /opt/jara/claude-cli \
+ && rm /usr/local/bin/claude /usr/local/bin/codex \
+ && npm cache clean --force \
+ && useradd --uid 1001 --create-home --shell /bin/bash agent \
  && mkdir -p /var/lib/jara && chown agent:agent /var/lib/jara && chmod 0700 /var/lib/jara
 COPY --from=build /out/jara /usr/local/bin/jara
+COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
+COPY deploy/codex-launcher.sh /usr/local/bin/codex
+COPY deploy/claude-launcher.sh /usr/local/bin/claude
+COPY deploy/mise.toml /etc/mise/config.toml
+COPY deploy/profile.sh /etc/profile.d/jara-tools.sh
 COPY deploy/worker/entrypoint.sh /usr/local/bin/jara-worker-entrypoint
-# The machine's identity lives here; a container joins once.
-ENV JARA_DATA=/var/lib/jara
-VOLUME ["/var/lib/jara"]
+RUN chmod 755 /usr/local/bin/codex /usr/local/bin/claude \
+ && mkdir -p /usr/local/share/mise/shims \
+ && for tool in node npm npx corepack go gofmt; do ln -s /usr/local/bin/mise "/usr/local/share/mise/shims/$tool"; done
+ENV LANG=C.UTF-8 \
+    LC_CTYPE=C.UTF-8 \
+    PATH="/home/agent/.local/share/mise/shims:/usr/local/share/mise/shims:${PATH}" \
+    GOTOOLCHAIN=local \
+    GOCACHE=/tmp/jara-cache/go-build \
+    GOMODCACHE=/tmp/jara-cache/go-mod \
+    NPM_CONFIG_CACHE=/tmp/jara-cache/npm \
+    JARA_DATA=/var/lib/jara
+# The machine's identity and its workspaces live here; a container joins
+# once. The agents' own files (sessions, caches) live in the home volume.
+VOLUME ["/var/lib/jara", "/home/agent"]
 USER agent
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/jara-worker-entrypoint"]

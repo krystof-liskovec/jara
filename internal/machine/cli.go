@@ -23,6 +23,8 @@ const workerUsage = `jara worker: this machine as a worker of a control plane
   jara worker run                         keep the link to the control plane, and run
                                           the release it updates to
   jara worker status                      what this machine joined
+  jara worker install [USER@]HOST --code CODE [--name N] [--container NAME] [--replace]
+                                          build and start a worker in Docker there, over SSH
 `
 
 // JoinCommand runs `jara join CODE` for a v2 invite code.

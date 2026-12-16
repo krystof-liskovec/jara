@@ -19,15 +19,20 @@ On a host without Docker, run `jara cp serve` as a service user and install
 what `jara cp sshd-config` prints. Set the address machines reach the CP at
 with `jara cp config set address HOST:PORT`.
 
-Planned, `jara cp install --host cp.lan [--direct]` does this over SSH:
+`jara cp install [USER@]HOST [--port 2222] [--address HOST:PORT] [--key FILE]
+[--replace]` does this over SSH from a workstation: it sends the source bundle
+the CLI carries, builds the image on the host, starts it with the owner's
+public key (`~/.ssh/id_*.pub` by default), prints the host key's fingerprint
+and the first invite code, for this workstation as a client.
 
-- It reuses v1's guided deployment (SSH to the host, bundled source, native
-  `docker build`/`docker run`) and direct install (binary plus systemd unit).
-  The CP image contains only the Codex CLI, as the token keeper. It also contains the Jara binaries for
-  linux amd64 and arm64, which become the first release.
-- Install records the owner's public key as an `owner` key, prints the
-  CP's host key fingerprint for verification, and prints the **first invite
-  code**, usually for this workstation as a client.
+`jara worker install [USER@]HOST --code CODE [--name N] [--container NAME]
+[--codex-version V] [--claude-version V] [--replace]` builds the worker image
+(`deploy/worker/Dockerfile`: Jara, Codex, Claude Code, mise and bubblewrap,
+without sshd) and starts it with Codex's seccomp profile, a 30-second stop
+timeout and volumes for the machine's state and the agent's home; it joins
+with the code on its first start. Several workers can share a host under
+different `--container` names. Installing without Docker (a binary and a
+systemd unit) is not done; `jara worker run` under any service manager works.
 
 ## Invite codes
 

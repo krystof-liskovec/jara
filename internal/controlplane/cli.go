@@ -23,6 +23,7 @@ import (
 
 const cpUsage = `jara cp: the control plane
 
+  jara cp install [USER@]HOST [--port 2222] [--replace]   build and start it in Docker there, over SSH
   jara cp run                                   run the control plane daemon under its supervisor
   jara cp serve                                 run the control plane daemon alone (no upgrades)
   jara cp upgrade VERSION BINARY                check the release on a copy of the store, then switch to it

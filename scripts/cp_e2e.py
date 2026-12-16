@@ -124,8 +124,8 @@ def exercise(owner, port):
     # The owner's key logs in normally and reaches the CLI.
     ssh = ["ssh", "-F", "none", "-i", str(owner), "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=no",
            "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR", "-p", port, "cp@127.0.0.1"]
-    run(*ssh, "jara cp machines", timeout=30)
-    print("ok: the owner's key logs in")
+    # sshd starts after the control plane does.
+    wait_for("the owner's key logs in", lambda: subprocess.run([*ssh, "jara cp machines"], capture_output=True, timeout=30).returncode == 0)
 
     start_machine("w1", invite("worker", "w1"))
     start_machine("w2", invite("worker", "w2"))

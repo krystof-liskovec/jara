@@ -37,12 +37,18 @@ func run(args []string) error {
 	if len(args) > 0 {
 		switch args[0] {
 		case "cp", "_link", "_authorized-keys":
+			if len(args) > 1 && args[0] == "cp" && args[1] == "install" {
+				return jara.InstallControlPlane(args[2:])
+			}
 			return controlplane.Main(args)
 		case "_join": // v1's `jara _join ID` takes no flags
 			if len(args) > 1 && strings.HasPrefix(args[1], "--") {
 				return controlplane.Main(args)
 			}
 		case "worker":
+			if len(args) > 1 && args[1] == "install" {
+				return jara.InstallWorker(args[2:])
+			}
 			return machine.WorkerCommand(args[1:])
 		case "_version": // what an update checks a downloaded binary with
 			fmt.Println(buildinfo.Version())

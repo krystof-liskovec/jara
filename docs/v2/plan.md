@@ -384,6 +384,10 @@ adapted from v1's deployment code, then removal, Linux only, docs and e2e.
   a workspace yet is added, with its v1 conversations, once the owner agrees
   (`--yes`); never the home folder. A machine that never joined keeps v1's
   behaviour until v1 is removed.
+- Installers: `jara cp install` and `jara worker install` over SSH, from the
+  source bundle v1's deployment already carries. The worker image now holds
+  the agent CLIs (it had none: only the fake agent had ever run on it);
+  versions default to the newest and can be pinned per install.
 - The machine tests ran in the user's real data folder (no `testenv.Isolate`
   in their `TestMain`); they are isolated now.
 
