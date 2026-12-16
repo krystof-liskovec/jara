@@ -80,12 +80,16 @@ func (s *Server) codexToken(ctx context.Context, force bool) (CodexToken, error)
 	if err != nil {
 		return token, err
 	}
+	if force && time.Since(s.refreshed) < time.Minute {
+		force = false // another machine's refusal refreshed it just now
+	}
 	if !force && token.ExpiresAt > time.Now().Add(refreshBefore).Unix() {
 		return token, nil
 	}
 	if err = refreshKeeper(ctx, s.home); err != nil {
 		return token, fmt.Errorf("refresh the Codex login: %w", err)
 	}
+	s.refreshed = time.Now()
 	return readKeeperToken(s.home)
 }
 

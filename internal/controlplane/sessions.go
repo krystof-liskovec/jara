@@ -125,6 +125,12 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 		return s.forkEvents(ctx, l, params)
 	case method == wire.MethodLeaseResume && !note:
 		return s.resumeLease(ctx, l, params)
+	case method == wire.MethodCredentialLease && !note:
+		var p wire.CredentialParams
+		if json.Unmarshal(params, &p) != nil {
+			return nil, &wire.Error{Code: wire.CodeInvalidParams, Message: "invalid parameters"}
+		}
+		return s.lendCredential(ctx, l, p)
 	case method == wire.MethodWorkPut && !note:
 		return s.putWork(ctx, l, params)
 	case method == wire.MethodCheckpointCommit && !note:

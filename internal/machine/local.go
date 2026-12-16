@@ -33,6 +33,8 @@ type localRequest struct {
 	Version   string `json:"version,omitempty"` // with wire.StreamRelease, whose artifact is Workspace
 	// Access is a shell or forward header, with wire.StreamShell or StreamForward.
 	Access json.RawMessage `json:"access,omitempty"`
+	// Credential is what a session's agent router asks a worker for.
+	Credential *wire.CredentialParams `json:"credential,omitempty"`
 	// Add and Checkpoint go into the ui header (see wire.UIHeader).
 	Add        *wire.AddParams        `json:"add,omitempty"`
 	Checkpoint *wire.CheckpointParams `json:"checkpoint,omitempty"`
@@ -82,6 +84,10 @@ func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[
 	}
 	if r.Action == wire.StreamRelease {
 		serveLocalRelease(conn, session, r)
+		return
+	}
+	if r.Action == wire.MethodCredentialLease && r.Credential != nil && sess != nil {
+		sess.lendCredential(ctx, conn, *r.Credential)
 		return
 	}
 	if r.Action == wire.StreamShell || r.Action == wire.StreamForward {

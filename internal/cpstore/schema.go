@@ -169,6 +169,16 @@ var migrations = []string{
 		reason TEXT NOT NULL DEFAULT '',
 		updated_at INTEGER NOT NULL
 	);`,
+	// 9: MCP servers defined on the CP: global (scope '') or a workspace's.
+	// A server's settings may hold secrets, so they are encrypted.
+	`CREATE TABLE mcp_servers (
+		scope TEXT NOT NULL,
+		name TEXT NOT NULL,
+		ciphertext BLOB NOT NULL,
+		nonce BLOB NOT NULL,
+		updated_at INTEGER NOT NULL,
+		PRIMARY KEY (scope, name)
+	);`,
 }
 
 // SchemaVersion is the schema this build writes.

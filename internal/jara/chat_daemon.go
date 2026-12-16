@@ -45,6 +45,7 @@ type chatDaemonState struct {
 
 type chatDaemonPaths struct {
 	socket, state, schedules, crunch, pid, start, log string
+	cp                                                string // the CP's settings for the session
 }
 
 func chatDaemonPathSet(id string) (chatDaemonPaths, error) {
@@ -63,7 +64,7 @@ func chatDaemonPathSet(id string) (chatDaemonPaths, error) {
 		return chatDaemonPaths{}, fmt.Errorf("chat session directory is unsafe")
 	}
 	base := filepath.Join(dir, id)
-	paths := chatDaemonPaths{socket: base + ".sock", state: base + ".json", schedules: base + ".schedules.json", crunch: base + ".crunch.json", pid: base + ".pid", start: base + ".start", log: base + ".log"}
+	paths := chatDaemonPaths{socket: base + ".sock", state: base + ".json", schedules: base + ".schedules.json", crunch: base + ".crunch.json", pid: base + ".pid", start: base + ".start", log: base + ".log", cp: base + ".cp.json"}
 	if len(paths.socket) >= 100 {
 		return chatDaemonPaths{}, fmt.Errorf("Jara data path is too long for a local chat socket")
 	}

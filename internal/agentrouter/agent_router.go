@@ -126,6 +126,7 @@ func readRPC(input io.Reader, source string, events chan<- routerEvent) {
 
 func (r *agentRouter) startCodex(command []string) error {
 	cmd := exec.Command(command[0], command[1:]...)
+	cmd.Env = agentEnv(os.Environ())
 	cmd.Stderr = os.Stderr
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -219,6 +220,8 @@ func (r *agentRouter) handle(event routerEvent) error {
 		}
 		event.session.handleLine(event.line)
 		return nil
+	case "codex-credential":
+		return r.codexIn.Encode(event.message)
 	case "codex-wake":
 		r.wakeCodexParent(event.thread)
 		return nil
@@ -255,7 +258,7 @@ func (r *agentRouter) fromCodex(m rpcMessage) error {
 		r.send(m)
 		return nil
 	}
-	if r.captureBtw(m) || r.holdForAccountSwitch(&m) {
+	if r.captureBtw(m) || r.refreshCodexLent(m) || r.holdForAccountSwitch(&m) {
 		return nil
 	}
 	m.Params = r.rewriteCodexThread(m.Params)
@@ -336,7 +339,10 @@ func (r *agentRouter) fromUI(m rpcMessage) error {
 	}
 	if len(m.ID) == 0 {
 		if m.Method == "initialized" {
-			return r.codexIn.Encode(m)
+			if err := r.codexIn.Encode(m); err != nil {
+				return err
+			}
+			return r.loginCodexLent()
 		}
 		return nil
 	}

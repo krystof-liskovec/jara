@@ -162,7 +162,7 @@ heartbeat or the link closing; see failover in the design.
 | `lease.claim {workspace, path?}` | client → CP | the user opened a workspace here; result `{epoch}` or `busy {machine, busy}` |
 | `lease.release {workspace, epoch, checkpoint_seq, drain, busy}` | machine → CP | after a final checkpoint; `drain` when the machine shuts down (the CP places nothing more on it), `busy` when a turn was running, which the CP continues on a worker at once |
 | `workspace.prepare {workspace, epoch, name, kind, origin, branch, checkpoint_seq, path, checkpoint}` | CP → machine | clone, fetch and restore `checkpoint` (the latest), install the native files; result `{path, applied_seq}` |
-| `session.start {workspace, epoch, conversations, mcp, credentials, env, note?}` | CP → machine | start the session daemon |
+| `session.start {workspace, epoch, conversations, conversation?, note?, session}` | CP → machine | start the session daemon; `session` is the CP's settings for it: `{mcp_servers, git_name, git_email}`, the global MCP servers then the workspace's, which win on a name |
 | `session.stop {workspace, epoch, mode}` | CP → machine | `mode`: `release` (idle), `drain` (finish turn, then release), `now` (checkpoint and stop) |
 | `session.checkpoint {workspace, epoch}` | CP → machine | checkpoint now; result `{seq}` |
 | `session.state` (notification) | machine → CP | busy, idle, waiting for approval, ended |
@@ -282,10 +282,19 @@ like one in a turn.
 
 ### Credentials and releases
 
+A machine's sessions ask for logins over its local socket
+(`JARA_CREDENTIAL_SOCKET`, kept out of the agents' own environment), and the
+machine asks the CP over its link. Nothing lent is written to disk: the agent
+router signs Codex in with `account/login/start {type: chatgptAuthTokens}` and
+answers its `account/chatgptAuthTokens/refresh` with a `refresh` lease, and
+hands Claude Code its token on a pipe (`CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`;
+an API key goes in the environment). Before each Claude turn the router asks
+again, and a changed token restarts Claude Code on the same session. When the
+CP cannot lend (an offline client), the agents use the machine's own logins.
+
 | Method | Direction | Purpose |
 |---|---|---|
-| `credential.lease {provider, workspace, epoch}` | machine → CP | result `{material, expires_at, version}` |
-| `credential.renew {lease}` | machine → CP | before `expires_at`; also when the CLI reports an auth failure |
+| `credential.lease {provider, refresh?}` | machine → CP | only from a machine holding a lease; result `{access_token, account_id, expires_at}` (Codex) or `{token, expires_at}` (Claude Code). `refresh` when Codex reported the token refused: the keeper refreshes, once a minute at most whoever asks. Recorded in the audit log |
 | `release.available {version, name, sha256, size}` (notification) | CP → client | a newer release for the client's platform; the client offers it to its owner |
 | `worker.update {version, name, sha256, size}` | CP → worker | fetch the artifact on a `release` stream (header `{type, version, name}`), check its size and SHA-256 and that it reports `version`, answer, then exit for the supervisor to start it |
 

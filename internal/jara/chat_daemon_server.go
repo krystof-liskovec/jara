@@ -18,6 +18,9 @@ func runChatDaemon(q Request) error {
 	if err != nil {
 		return err
 	}
+	if err = applySessionConfig(paths); err != nil {
+		return err
+	}
 	if err = waitForChatDaemonPID(paths); err != nil {
 		return err
 	}

@@ -118,12 +118,15 @@ from `conversations` and the segments, without any machine.
 
 | Table | Columns |
 |---|---|
-| `mcp_servers` | `name*`, `scope*` (`global` or a workspace id), `spec` JSON (command, args, env, url, headers), `secret_refs` JSON, `enabled` |
-| `secrets` | `id*`, `name`, `ciphertext`, `nonce`, `created_at`, `updated_at` |
-| `credentials` | `id*`, `provider` (`codex`/`claude`), `kind` (`oauth`/`token`/`api-key`), `secret`, `expires_at`, `refreshed_at`, `version` |
-| `credential_leases` | `id*`, `credential`, `machine`, `workspace`, `epoch`, `issued_at`, `expires_at`, `revoked_at` |
-| `git_identity` | `scope*` (`global` or a workspace id), `name`, `email` |
-| `git_hosts` | `host*`, `secret`, `username` |
+| `mcp_servers` | `scope*` (`''` for every session, or a workspace id), `name*`, `ciphertext`, `nonce` (the server's JSON: command, args, env, url, headers), `updated_at` |
+| `credentials` | `provider*` (`codex`/`claude`), `kind`, `account`, `ciphertext`, `nonce`, `expires_at`, `updated_at` |
+| `meta` keys `git-name`, `git-email` | the Git identity every session's commits carry |
+
+Lent logins are recorded in the audit log (`credential.lease`, actor the
+machine), not in a table of their own: a lent token cannot be recalled, so
+there is nothing to revoke, only the record `jara cp machines revoke` warns
+from. Git host credentials are not stored yet.
+
 
 Secrets are AES-256-GCM with `secret.key`, with a fresh nonce on every write.
 Only `jara cp serve` reads the key.

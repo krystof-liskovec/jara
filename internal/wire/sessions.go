@@ -60,6 +60,8 @@ type StartParams struct {
 	// Conversations maps the workspace's conversations to the last seq the
 	// CP stored, so a conversation continued here keeps counting.
 	Conversations map[string]int64 `json:"conversations,omitempty"`
+	// Session is the CP's central settings for the session.
+	Session *SessionConfig `json:"session,omitempty"`
 }
 
 // StopParams stops a workspace's session.

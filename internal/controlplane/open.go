@@ -163,8 +163,13 @@ func (s *Server) open(ctx context.Context, name string, o openOptions) (Workspac
 	if err != nil {
 		return fail("read the conversations", err)
 	}
+	session, err := s.sessionConfig(ctx, w.ID)
+	if err != nil {
+		return fail("read the session settings", err)
+	}
 	callCtx, cancel = context.WithTimeout(ctx, startTimeout)
-	err = control.Call(callCtx, wire.MethodSessionStart, wire.StartParams{Workspace: w.ID, Epoch: lease.Epoch, Conversations: seqs, Conversation: latest, Note: o.Note}, nil)
+	err = control.Call(callCtx, wire.MethodSessionStart, wire.StartParams{Workspace: w.ID, Epoch: lease.Epoch, Conversations: seqs,
+		Conversation: latest, Note: o.Note, Session: session}, nil)
 	cancel()
 	if err != nil {
 		return fail("start the session", err)

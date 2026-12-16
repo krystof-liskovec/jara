@@ -17,18 +17,19 @@ import (
 
 // AdminRequest is an owner's command, sent by `jara cp …` on this host.
 type AdminRequest struct {
-	Command string   `json:"command"`
-	Target  string   `json:"target,omitempty"`
-	Role    string   `json:"role,omitempty"`
-	Name    string   `json:"name,omitempty"`
-	Labels  []string `json:"labels,omitempty"`
-	TTL     int64    `json:"ttl,omitempty"` // seconds
-	Key     string   `json:"key,omitempty"`
-	Value   string   `json:"value,omitempty"`
-	Origin  string   `json:"origin,omitempty"`
-	Branch  string   `json:"branch,omitempty"`
-	On      string   `json:"on,omitempty"` // a machine
-	Prompt  string   `json:"prompt,omitempty"`
+	Command string          `json:"command"`
+	Target  string          `json:"target,omitempty"`
+	Role    string          `json:"role,omitempty"`
+	Name    string          `json:"name,omitempty"`
+	Labels  []string        `json:"labels,omitempty"`
+	TTL     int64           `json:"ttl,omitempty"` // seconds
+	Key     string          `json:"key,omitempty"`
+	Value   string          `json:"value,omitempty"`
+	Origin  string          `json:"origin,omitempty"`
+	Branch  string          `json:"branch,omitempty"`
+	On      string          `json:"on,omitempty"` // a machine
+	Prompt  string          `json:"prompt,omitempty"`
+	MCP     *wire.MCPServer `json:"mcp,omitempty"`
 }
 
 // AdminAnswer carries a command's result or error.
@@ -37,6 +38,8 @@ type AdminAnswer struct {
 	Code          string                  `json:"code,omitempty"`
 	Invite        *cpstore.Invite         `json:"invite,omitempty"`
 	Invites       []cpstore.Invite        `json:"invites,omitempty"`
+	Lent          []cpstore.Lent          `json:"lent,omitempty"`
+	MCP           []cpstore.MCPEntry      `json:"mcp,omitempty"`
 	Machines      []MachineStatus         `json:"machines,omitempty"`
 	Keys          []cpstore.ClientKey     `json:"keys,omitempty"`
 	Audit         []cpstore.AuditEntry    `json:"audit,omitempty"`
@@ -58,8 +61,10 @@ type MachineStatus struct {
 
 // Settings the owner may change.
 var settings = map[string]string{
-	"address":  "addresses machines reach this control plane at, comma-separated host:port",
-	"ssh-user": "the SSH user machines log in as (default: the user running jara cp serve)",
+	"address":   "addresses machines reach this control plane at, comma-separated host:port",
+	"ssh-user":  "the SSH user machines log in as (default: the user running jara cp serve)",
+	"git-name":  "the name sessions' commits carry (default: each machine's own Git setting)",
+	"git-email": "the email sessions' commits carry (default: each machine's own Git setting)",
 }
 
 const (
@@ -105,7 +110,8 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 			return err
 		}
 		s.drop(m.ID, "revoked by the owner")
-		return nil
+		a.Lent, err = s.store.LentTo(ctx, m.ID)
+		return err
 	case "label":
 		m, err := s.store.Machine(ctx, r.Target)
 		if err != nil {
@@ -162,6 +168,8 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		return s.upgradeAdmin(ctx, r, a)
 	case "releases", "release-publish", "release-retry":
 		return s.releaseAdmin(ctx, r, a)
+	case "mcp-set", "mcp-remove", "mcp-list":
+		return s.mcpAdmin(ctx, r, a)
 	}
 	return fmt.Errorf("unknown command %q", r.Command)
 }

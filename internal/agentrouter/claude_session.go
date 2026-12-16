@@ -139,8 +139,13 @@ func (s *claudeSession) startProcess() error {
 	isolateClaudeProcess(cmd)
 	// Forward subagents' messages so they can be viewed. An environment
 	// variable, unlike the matching flag, is ignored by older Claude Code.
-	cmd.Env = append(claudeEnv(os.Environ()), "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT=1")
+	cmd.Env = append(claudeEnv(agentEnv(os.Environ())), "CLAUDE_CODE_FORWARD_SUBAGENT_TEXT=1")
 	s.credentials = claudeCredentialStamp()
+	lentStamp, lentStarted, lent := lendClaude(cmd, cmd.Env)
+	if lent {
+		s.credentials = lentStamp
+		defer lentStarted()
+	}
 	if account, ok := currentAccount(protocol.AgentClaude); ok {
 		s.account = account.ID
 	}
@@ -206,7 +211,7 @@ func (s *claudeSession) control(subtype string, fields map[string]any) {
 // restarts the process on the same session.
 func (s *claudeSession) ensureProcess() error {
 	model, effort := protocol.ClaudeCLIModel(s.thread.Model), s.thread.Effort
-	if s.cmd != nil && (effort != s.effort || model == "" && s.model != "" || s.credentials != claudeCredentialStamp()) {
+	if s.cmd != nil && (effort != s.effort || model == "" && s.model != "" || s.credentials != s.currentCredentials()) {
 		s.stop()
 	}
 	if s.cmd == nil {

@@ -7,12 +7,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
 	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/protocol"
+	"krystof.liskovec/jara/internal/wire"
 )
 
 // Each host keeps the share of the client's shared MCP list that runs there
@@ -22,62 +22,22 @@ import (
 // values there are visible to other processes on the same host.
 
 // mcpServer is one server: a command for stdio, or a URL for streamable HTTP.
-type mcpServer struct {
-	Command string            `json:"command,omitempty"`
-	Args    []string          `json:"args,omitempty"`
-	Env     map[string]string `json:"env,omitempty"`
-	URL     string            `json:"url,omitempty"`
-	Headers map[string]string `json:"headers,omitempty"`
-}
+type mcpServer = wire.MCPServer
 
 type mcpServers map[string]mcpServer
-
-const mcpServerLimit = 64
-
-var mcpNameRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 func mcpConfigPath() string { return filepath.Join(fsutil.DataRoot(), "mcp-servers.json") }
 
 // mcpClaudeConfigPath is the file Claude Code receives with --mcp-config.
-func mcpClaudeConfigPath() string { return filepath.Join(fsutil.DataRoot(), "mcp-claude.json") }
-
-func validateMCPServers(servers mcpServers) error {
-	if len(servers) > mcpServerLimit {
-		return fmt.Errorf("at most %d MCP servers are allowed", mcpServerLimit)
+// A session the control plane started gets its own, beside its settings.
+func mcpClaudeConfigPath() string {
+	if path := os.Getenv(cpSessionEnv); path != "" {
+		return strings.TrimSuffix(path, ".json") + ".mcp-claude.json"
 	}
-	for name, server := range servers {
-		switch {
-		case !mcpNameRE.MatchString(name):
-			return fmt.Errorf("MCP server name %q may use only letters, digits, - and _", name)
-		case name == "jara":
-			return fmt.Errorf("the name jara belongs to Jara's delegation server")
-		case (server.Command == "") == (server.URL == ""):
-			return fmt.Errorf("MCP server %s needs either a command or a URL", name)
-		case server.URL != "" && (len(server.Args) > 0 || len(server.Env) > 0):
-			return fmt.Errorf("MCP server %s has a URL, so it takes headers instead of arguments or env", name)
-		case server.Command != "" && len(server.Headers) > 0:
-			return fmt.Errorf("MCP server %s runs a command, so it takes env instead of headers", name)
-		case server.URL != "" && !strings.HasPrefix(server.URL, "http://") && !strings.HasPrefix(server.URL, "https://"):
-			return fmt.Errorf("MCP server %s URL must start with http:// or https://", name)
-		}
-		for _, value := range append(append([]string{server.Command, server.URL}, server.Args...), mapValues(server.Env, server.Headers)...) {
-			if strings.ContainsRune(value, 0) {
-				return fmt.Errorf("MCP server %s settings cannot contain NUL bytes", name)
-			}
-		}
-	}
-	return nil
+	return filepath.Join(fsutil.DataRoot(), "mcp-claude.json")
 }
 
-func mapValues(maps ...map[string]string) []string {
-	var values []string
-	for _, m := range maps {
-		for key, value := range m {
-			values = append(values, key, value)
-		}
-	}
-	return values
-}
+func validateMCPServers(servers mcpServers) error { return wire.ValidateMCPServers(servers) }
 
 func loadMCPServers() (mcpServers, error) {
 	servers := mcpServers{}
@@ -114,6 +74,9 @@ func saveMCPServers(servers mcpServers) error {
 // mcpLaunchArgs returns the arguments that give an agent Jara's MCP servers.
 func mcpLaunchArgs(runtime string) ([]string, error) {
 	servers, err := loadMCPServers()
+	if err == nil {
+		servers, err = sessionMCPServers(servers)
+	}
 	if err != nil || len(servers) == 0 {
 		return nil, err
 	}

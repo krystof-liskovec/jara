@@ -130,3 +130,28 @@ func (s *Store) Credentials(ctx context.Context) ([]Credential, error) {
 	}
 	return out, rows.Err()
 }
+
+// Lent is a provider login a machine was lent, and when it last was.
+type Lent struct {
+	Provider string `json:"provider"`
+	At       int64  `json:"at"`
+}
+
+// LentTo lists the logins machine was lent, from the audit log.
+func (s *Store) LentTo(ctx context.Context, machine string) ([]Lent, error) {
+	rows, err := s.read.QueryContext(ctx, `SELECT json_extract(detail, '$.provider'), MAX(at) FROM audit
+		WHERE actor = ? AND action = 'credential.lease' GROUP BY 1 ORDER BY 1`, machine)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Lent
+	for rows.Next() {
+		var l Lent
+		if err = rows.Scan(&l.Provider, &l.At); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}

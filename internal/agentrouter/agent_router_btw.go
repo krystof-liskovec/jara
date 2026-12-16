@@ -181,7 +181,10 @@ func runClaudeBtw(cwd string, args []string, question string) (string, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, protocol.ClaudeExecutable(), args...)
 	cmd.Dir = cwd
-	cmd.Env = claudeEnv(os.Environ())
+	cmd.Env = claudeEnv(agentEnv(os.Environ()))
+	if _, started, lent := lendClaude(cmd, cmd.Env); lent {
+		defer started()
+	}
 	cmd.Stdin = strings.NewReader(question)
 	stderr := &tailBuffer{}
 	cmd.Stderr = stderr

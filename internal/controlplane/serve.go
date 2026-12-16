@@ -60,6 +60,9 @@ type Server struct {
 	sessions map[string]wire.SessionState
 	// keeperMu serializes the Codex token keeper's refreshes.
 	keeperMu sync.Mutex
+	// refreshed is when the keeper last refreshed: machines that all find
+	// the same token refused get the one refresh.
+	refreshed time.Time
 	// beat and offline are HeartbeatInterval and OfflineAfter as Serve
 	// started; tests change those.
 	beat, offline time.Duration

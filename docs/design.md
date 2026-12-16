@@ -242,7 +242,9 @@ there or it returns home.
     (Claude) in the provider's account settings.
 - MCP servers are defined on the CP, globally or per workspace, and rendered
   for each session with v1's Codex and Claude renderers. Secrets are sent only
-  to the machine running the session.
+  to the machine running the session. There they sit in the session's own
+  files (0600) and, for Codex, on its command line, as in v1: readable by the
+  machine's user, unlike lent logins, which never touch the disk.
 - Git identity and Git host credentials work the same way.
 
 ## Registration and updates

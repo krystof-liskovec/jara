@@ -323,6 +323,29 @@ Done when no machine holds a long-lived provider credential, a token rotation
 on the CP reaches running sessions without errors, and an MCP server added on
 the CP is available in the next session on every machine.
 
+**Progress.** Done:
+- The broker. Machines with a lease borrow logins over `credential.lease`
+  (workers and clients alike; an offline client falls back to its own). The
+  agent router signs Codex in on the keeper's access token and answers its
+  refresh request through the CP; Claude Code reads the token from a pipe and
+  restarts on the same session when the token on the CP changed. Tested with
+  the fake agents through a real CP and worker, including a refresh that
+  makes the keeper (a fake Codex) refresh, and that no lent token lands on
+  the worker's disk.
+- `revoke` names the logins the machine was lent, with what to do if it was
+  lost.
+- MCP servers (`jara cp mcp`, global or per workspace, encrypted) and the Git
+  identity (`jara cp config set git-name|git-email`) ride on `session.start`;
+  the session daemon renders them with v1's renderers next to the host's own
+  servers, the CP's winning on a name. Tested: a server added on the CP is in
+  the next session on another worker.
+
+Left:
+- Git host credentials (a Git credential helper borrowing over the same
+  socket).
+- Live check against the real CLIs (the spikes ran each piece by hand; the
+  router's wiring has only met the fake agents).
+
 ## Phase 9: Import, cut-over and removal
 
 - `jara cp import --from-remote NAME` and `--from-device`: workspaces

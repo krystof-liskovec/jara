@@ -6,6 +6,7 @@ package agentfake
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -46,6 +47,7 @@ func Log(kind, text string) {
 
 func fakeClaude() {
 	Log("claude-args", strings.Join(os.Args[1:], " "))
+	logClaudeLogin()
 	out := json.NewEncoder(os.Stdout)
 	emit := func(v any) { _ = out.Encode(v) }
 	text := func(s string) {
@@ -168,6 +170,7 @@ func LastLine(s string) string {
 }
 
 func fakeCodex() {
+	Log("codex-start", strings.Join(os.Args[1:], " ")+"|git="+os.Getenv("GIT_AUTHOR_NAME")+" <"+os.Getenv("GIT_AUTHOR_EMAIL")+">")
 	out := json.NewEncoder(os.Stdout)
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64*1024), 8<<20)
@@ -188,6 +191,14 @@ func fakeCodex() {
 		switch m.Method {
 		case "initialize":
 			reply(map[string]any{})
+		case "account/read": // as the CP's token keeper
+			if refresh, _ := params["refreshToken"].(bool); refresh {
+				Log("codex-keeper-refresh", writeKeeperLogin("keeper-refreshed"))
+			}
+			reply(map[string]any{"account": map[string]any{"type": "chatgpt"}})
+		case "account/login/start":
+			Log("codex-login", fmt.Sprint(params["type"], "|", params["accessToken"], "|", params["chatgptAccountId"]))
+			reply(map[string]any{"type": params["type"]})
 		case "model/list":
 			reply(map[string]any{"data": []any{map[string]any{"id": "gpt-x", "model": "gpt-x", "displayName": "GPT X"}}, "nextCursor": nil})
 		case "thread/start":
@@ -248,6 +259,9 @@ func fakeCodex() {
 				answer += fmt.Sprintf(" (turn %d)", appendRollout(id, map[string]any{"type": "turn", "text": text}, false))
 			}
 			reply(map[string]any{"turn": map[string]any{"id": "ct"}})
+			if strings.Contains(text, "[expired]") { // the provider refused the token
+				refreshCodexToken(out, scanner)
+			}
 			if strings.Contains(text, "[slow]") { // a long turn, for runner hand-over tests
 				_ = out.Encode(map[string]any{"method": "turn/started", "params": map[string]any{"threadId": thread, "turn": map[string]any{"id": "ct"}}})
 				time.Sleep(20 * time.Second)
@@ -305,4 +319,55 @@ func appendRollout(id string, line map[string]any, create bool) int {
 	f.Close()
 	all, _ := os.ReadFile(path)
 	return strings.Count(string(all), `"type":"turn"`)
+}
+
+// logClaudeLogin logs the login Claude Code was given: a token on a file
+// descriptor, or one in the environment.
+func logClaudeLogin() {
+	if fd := os.Getenv("CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR"); fd != "" {
+		var n int
+		_, _ = fmt.Sscan(fd, &n)
+		token, _ := io.ReadAll(os.NewFile(uintptr(n), "token"))
+		Log("claude-login", "fd|"+string(token))
+	} else if token := os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"); token != "" {
+		Log("claude-login", "env|"+token)
+	}
+	if socket := os.Getenv("JARA_CREDENTIAL_SOCKET"); socket != "" {
+		Log("claude-socket", socket)
+	}
+}
+
+// refreshCodexToken asks the client for a new access token, as Codex does
+// when the provider refuses the one it has, and logs the answer.
+func refreshCodexToken(out *json.Encoder, scanner *bufio.Scanner) {
+	_ = out.Encode(map[string]any{"id": "fake-refresh", "method": "account/chatgptAuthTokens/refresh", "params": map[string]any{"reason": "unauthorized"}})
+	for scanner.Scan() {
+		var m struct {
+			ID     json.RawMessage `json:"id"`
+			Result map[string]any  `json:"result"`
+			Error  any             `json:"error"`
+		}
+		if json.Unmarshal(scanner.Bytes(), &m) != nil || string(m.ID) != `"fake-refresh"` {
+			continue
+		}
+		Log("codex-refreshed", fmt.Sprint(m.Result["accessToken"], "|", m.Error != nil))
+		return
+	}
+}
+
+// writeKeeperLogin writes a ChatGPT login to CODEX_HOME/auth.json whose
+// access token is a JWT named name, valid for 10 days, and returns it.
+func writeKeeperLogin(name string) string {
+	token := FakeJWT(name, time.Now().Add(240*time.Hour).Unix())
+	data, _ := json.Marshal(map[string]any{"tokens": map[string]any{"access_token": token, "account_id": "acct-keeper"}})
+	_ = os.MkdirAll(codexHome(), 0700)
+	_ = os.WriteFile(filepath.Join(codexHome(), "auth.json"), data, 0600)
+	return token
+}
+
+// FakeJWT is an unsigned JWT with subject name expiring at exp.
+func FakeJWT(name string, exp int64) string {
+	enc := base64.RawURLEncoding.EncodeToString
+	payload, _ := json.Marshal(map[string]any{"sub": name, "exp": exp})
+	return enc([]byte(`{"alg":"none"}`)) + "." + enc(payload) + ".sig"
 }

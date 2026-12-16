@@ -15,6 +15,7 @@ import (
 	"golang.org/x/term"
 
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/wire"
 )
 
 const authUsage = `jara cp auth: the provider logins the control plane holds
@@ -173,4 +174,57 @@ func (s *Server) credentialAdmin(ctx context.Context, r AdminRequest, a *AdminAn
 		return nil
 	}
 	return fmt.Errorf("unknown command %q", r.Command)
+}
+
+// lendCredential lends a worker holding a lease the login a session needs.
+func (s *Server) lendCredential(ctx context.Context, l *link, p wire.CredentialParams) (wire.Credential, error) {
+	leases, err := s.store.ActiveLeases(ctx, l.machine.ID)
+	if err != nil {
+		return wire.Credential{}, wire.Errorf(wire.ReasonUnavailable, "read the leases: %v", err)
+	}
+	if len(leases) == 0 {
+		return wire.Credential{}, wire.Errorf(wire.ReasonNotPermitted, "%s runs no session", l.machine.Name)
+	}
+	var out wire.Credential
+	switch p.Provider {
+	case wire.ProviderCodex:
+		token, err := s.codexToken(ctx, p.Refresh)
+		if err != nil {
+			return out, wire.Errorf(wire.ReasonUnavailable, "%v", err)
+		}
+		out = wire.Credential{AccessToken: token.AccessToken, AccountID: token.AccountID, ExpiresAt: token.ExpiresAt}
+	case wire.ProviderClaude:
+		c, err := s.store.Credential(ctx, "claude")
+		if errors.Is(err, cpstore.ErrNotFound) {
+			return out, wire.Errorf(wire.ReasonUnavailable, "the control plane has no Claude Code token: jara cp auth claude")
+		}
+		if err != nil {
+			return out, wire.Errorf(wire.ReasonUnavailable, "%v", err)
+		}
+		out = wire.Credential{Token: string(c.Secret), ExpiresAt: c.ExpiresAt}
+	default:
+		return out, &wire.Error{Code: wire.CodeInvalidParams, Message: "unknown provider"}
+	}
+	detail := map[string]any{"provider": p.Provider}
+	if p.Refresh {
+		detail["refresh"] = true
+	}
+	_ = s.store.Record(ctx, l.machine.ID, "credential.lease", l.machine.ID, detail)
+	return out, nil
+}
+
+// warnLent tells the owner which lent logins a revoked machine may still
+// hold: a lent token cannot be recalled.
+func warnLent(name string, lent []cpstore.Lent) {
+	for _, l := range lent {
+		when := time.Unix(l.At, 0).Format("2006-01-02 15:04")
+		switch l.Provider {
+		case wire.ProviderCodex:
+			fmt.Printf("Warning: %s was lent a Codex access token (last %s); it stays valid for up to 10 days.\n"+
+				"  If the machine is lost, sign the control plane's ChatGPT login out in your OpenAI account and run jara cp auth codex again.\n", name, when)
+		case wire.ProviderClaude:
+			fmt.Printf("Warning: %s was lent the Claude Code token (last %s); it stays valid until it expires.\n"+
+				"  If the machine is lost, revoke the token in your Claude account settings and run jara cp auth claude with a new one.\n", name, when)
+		}
+	}
 }

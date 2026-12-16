@@ -31,9 +31,10 @@ const cpUsage = `jara cp: the control plane
   jara cp machines                              workers and clients
   jara cp machines revoke NAME                  stop and forget a machine
   jara cp machines label NAME +a -b             change a machine's labels
-  jara cp config get|set KEY [VALUE]            address, ssh-user
+  jara cp config get|set KEY [VALUE]            address, ssh-user, git-name, git-email
   jara cp keys [add FILE [--name N] [--connect-only] | remove FINGERPRINT]
   jara cp auth status|codex|claude              the provider logins the control plane holds
+  jara cp mcp [add|remove NAME …]               MCP servers sessions get
   jara cp workspaces [add NAME ORIGIN [--branch B] [--labels a,b] | delete NAME]
   jara cp open WORKSPACE [--on WORKER] [--prompt TEXT]   run it on a worker
   jara cp stop WORKSPACE                        stop its session, release its lease
@@ -99,6 +100,8 @@ func Main(args []string) error {
 		return clientKeysCommand(home, args[1:])
 	case "auth":
 		return authCommand(home, args[1:])
+	case "mcp":
+		return mcpCommand(home, args[1:])
 	case "workspaces":
 		return workspacesCommand(home, args[1:])
 	case "open":
@@ -195,10 +198,12 @@ func invitesCommand(home string, args []string) error {
 func machinesCommand(home string, args []string) error {
 	switch {
 	case len(args) == 2 && args[0] == "revoke":
-		if _, err := Admin(home, AdminRequest{Command: "revoke", Target: args[1]}); err != nil {
+		a, err := Admin(home, AdminRequest{Command: "revoke", Target: args[1]})
+		if err != nil {
 			return err
 		}
 		fmt.Printf("Revoked %s; it must join again with a new code.\n", args[1])
+		warnLent(args[1], a.Lent)
 		return nil
 	case len(args) >= 3 && args[0] == "label":
 		return labelCommand(home, args[1], args[2:])

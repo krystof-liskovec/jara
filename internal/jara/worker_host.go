@@ -81,6 +81,9 @@ func (WorkerHost) Start(_ context.Context, p wire.StartParams) error {
 	if err := os.Setenv(agentrouter.PortableThreadsEnv, "1"); err != nil {
 		return err
 	}
+	if err := writeSessionConfig(p.Workspace, p.Session); err != nil {
+		return err
+	}
 	q := Request{UserInterface: "jara", ID: p.Workspace, Conversation: p.Conversation, Continue: p.Note, Headless: true}
 	if p.Agent != "" {
 		q.Runtime, q.AgentExplicit = p.Agent, true
