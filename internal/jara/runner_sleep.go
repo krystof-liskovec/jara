@@ -98,3 +98,6 @@ func scanLogindSignals(scanner *bufio.Scanner, events chan<- bool) {
 	}
 	close(events)
 }
+
+// WatchSleep is watchSleep for a control plane client (machine.WatchSleep).
+func WatchSleep(stop <-chan struct{}, before func(shutdown bool)) { watchSleep(stop, before) }

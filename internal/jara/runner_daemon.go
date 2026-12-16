@@ -12,6 +12,7 @@ import (
 
 	"krystof.liskovec/jara/internal/agentrouter"
 	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/protocol"
 )
 
 // offlineBudget bounds the final checkpoint of a session stopped while it
@@ -113,6 +114,15 @@ func runLocalRunnerDaemon(q Request) error {
 		saved, _, _ := readSavedChatDaemonState(q.ID, paths)
 		return saved
 	}
+	if !attached && q.Epoch > 0 {
+		// A v2 client's folder under a control plane lease: the control
+		// plane continues interrupted work elsewhere and stops the session.
+		hooks := chatDaemonRunnerHooks{keepIdle: true}
+		if q.Headless {
+			hooks.bootstrap = q.Conversation
+		}
+		return serveChatDaemon(listener, server, input, output, paths, schedules, crunch, &state, hooks)
+	}
 	if !attached {
 		// Nothing else can continue a local-only folder's work: record what
 		// was running for the Jara daemon, or the next window, to continue.
@@ -177,7 +187,7 @@ func runLocalRunnerDaemon(q Request) error {
 // localRunnerAgentServer starts Jara's agent router over the local Codex
 // app-server, with the local Claude Code CLI when installed.
 func localRunnerAgentServer(q Request, cwd string) (*exec.Cmd, error) {
-	codex, err := exec.LookPath("codex")
+	codex, err := exec.LookPath(protocol.CodexExecutable())
 	if err != nil {
 		return nil, fmt.Errorf("Jara needs the Codex CLI on PATH (Claude Code runs through it too); install it: %w", err)
 	}

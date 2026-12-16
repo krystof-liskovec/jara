@@ -56,10 +56,16 @@ below.
   configuration allows more.
 - `ui` lets a client's interface use the CP: list, open, attach,
   move. A worker opening `ui` is refused with `not_permitted`. The header is
-  `{type, action, workspace, open}`: `workspaces` answers one JSON line with
-  the list and closes; `window` becomes a window on the workspace's session
-  (started first when `open` is set), carried by the CP to a `session`
-  stream. The client's interface reaches the link through the Jara daemon's
+  `{type, action, workspace, open, on, prefer}`: `workspaces` answers one
+  JSON line with the list and closes; `window` becomes a window on the
+  workspace's session (started first when `open` is set), carried by the CP
+  to a `session` stream. `on` says where to start it: a worker's name, which
+  also clears the workspace's home, or `.` for the client asking, which runs
+  it in its own folder and becomes its home. With `prefer`, `on` applies
+  only when the workspace is not running; otherwise the window attaches
+  where it runs. Without `prefer`, a workspace running elsewhere is refused
+  with `busy` (stop it first). `jara client open` sends `.` with `prefer`
+  when the client has a folder for the workspace. The client's interface reaches the link through the Jara daemon's
   local socket (`machine.sock` in the machine directory). A failure reaches
   the window as a `jara/error` line, which the interface shows.
 - `jara client add [PATH]` uses three more actions. `add {add: {name, kind,

@@ -82,7 +82,7 @@ outside the store, in their own volume (`/var/lib/jara-ssh` in the image).
 
 | Table | Columns |
 |---|---|
-| `workspaces` | `id*`, `name`, `kind` (`git`/`copy`), `origin` URL, `branch`, `home_client`, `labels` JSON (placement requirements), `created_at`, `deleted_at` |
+| `workspaces` | `id*`, `name`, `kind` (`git`/`copy`), `origin` URL, `branch`, `home_client`, `away_from` (the home client it left, by failover or a window opened elsewhere; it returns there), `labels` JSON (placement requirements), `created_at`, `deleted_at` |
 | `workspace_paths` | `workspace*`, `machine*`, `path`, `cached_seq` |
 | `leases` | `workspace*`, `machine`, `epoch`, `state` (`preparing`/`running`/`draining`/`released`/`lost`), `granted_at`, `renewed_at`, `checkpoint_seq`, `reason` |
 | `checkpoints` | `workspace*`, `seq*`, `epoch`, `machine`, `kind`, `ref`, `commit_id`, `tree`, `branch`, `head`, `created_at` |

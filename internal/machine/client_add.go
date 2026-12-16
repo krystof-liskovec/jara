@@ -86,12 +86,28 @@ func Add(dir string, o AddOptions) (Added, error) {
 		_ = uiCall(dir, localRequest{Action: wire.UIRelease, Checkpoint: release}, &ignored)
 		return Added{}, fmt.Errorf("upload %s: %w (adding it again continues)", path, err)
 	}
-	list := map[string]Added{}
-	if data, readErr := os.ReadFile(addedPath(dir)); readErr == nil {
-		_ = json.Unmarshal(data, &list)
-	}
+	list := folders(dir)
 	list[added.Workspace] = added
 	return added, fsutil.WriteJSON(addedPath(dir), list)
+}
+
+// folders lists this client's folders by workspace.
+func folders(dir string) map[string]Added {
+	list := map[string]Added{}
+	if data, err := os.ReadFile(addedPath(dir)); err == nil {
+		_ = json.Unmarshal(data, &list)
+	}
+	return list
+}
+
+// Folder is this client's folder for workspace, given by ID or name.
+func Folder(dir, workspace string) (Added, bool) {
+	for _, f := range folders(dir) {
+		if f.Workspace == workspace || f.Name == workspace {
+			return f, true
+		}
+	}
+	return Added{}, false
 }
 
 // upload pushes the folder's state as the workspace's first checkpoint and

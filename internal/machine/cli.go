@@ -133,7 +133,10 @@ const clientUsage = `jara client: this workstation as a client of a control plan
   jara client add [PATH] [--name N] [--labels a,b]
                                           make a folder a workspace, as it is now
   jara client workspaces                  the control plane's workspaces
-  jara client open [WORKSPACE]            a chat window on a workspace, started on a worker
+  jara client open [WORKSPACE] [--on WORKER|here]
+                                          a chat window on a workspace; one not running
+                                          starts in this client's folder for it, if
+                                          any, or on a worker. --on moves it there.
   jara client status                      what this machine joined
 
 The Jara daemon keeps the link (jara daemon install).
@@ -149,6 +152,17 @@ func ClientCommand(args []string) error {
 	switch args[0] {
 	case "status":
 		return WorkerCommand([]string{"status"})
+	case "run": // the link in the foreground, for machines without the Jara daemon
+		c, err := Load(dir)
+		if err != nil {
+			return err
+		}
+		if c.Role != "client" {
+			return fmt.Errorf("this machine joined as a %s; use jara worker run", c.Role)
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return Run(ctx, dir, log.New(os.Stderr, "", log.LstdFlags))
 	case "add":
 		return addCommand(dir, args[1:])
 	case "workspaces":
@@ -168,13 +182,20 @@ func ClientCommand(args []string) error {
 		}
 		return nil
 	case "open":
-		if len(args) > 2 {
-			return fmt.Errorf("use jara client open [WORKSPACE]")
-		}
+		f := flag.NewFlagSet("jara client open", flag.ContinueOnError)
+		on := f.String("on", "", "start or move it to this worker, or here")
 		workspace := ""
-		if len(args) == 2 {
-			workspace = args[1]
-		} else {
+		rest := args[1:]
+		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+			workspace, rest = rest[0], rest[1:]
+		}
+		if err := f.Parse(rest); err != nil {
+			return err
+		}
+		if f.NArg() > 0 {
+			return fmt.Errorf("use jara client open [WORKSPACE] [--on WORKER|here]")
+		}
+		if workspace == "" {
 			list, err := Workspaces(dir)
 			if err != nil {
 				return err
@@ -186,7 +207,7 @@ func ClientCommand(args []string) error {
 		if RunWindow == nil {
 			return fmt.Errorf("this build of Jara has no chat interface")
 		}
-		conn, err := Window(dir, workspace, true)
+		conn, err := OpenWindow(dir, workspace, *on)
 		if err != nil {
 			return err
 		}

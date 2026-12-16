@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -35,6 +36,11 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	code := m.Run()
+	// A fake agent (this binary as Codex) whose daemon ended as a test
+	// cleaned up can outlive it.
+	if self, err := os.Executable(); err == nil {
+		_ = exec.Command("pkill", "-KILL", "-f", "^"+regexp.QuoteMeta(self)+" app-server").Run()
+	}
 	os.RemoveAll(dir)
 	os.Exit(code)
 }

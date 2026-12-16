@@ -105,7 +105,7 @@ ExecStart=%s daemon run
 Restart=on-failure
 RestartSec=5
 KillMode=mixed
-TimeoutStopSec=40
+TimeoutStopSec=60
 
 [Install]
 WantedBy=default.target

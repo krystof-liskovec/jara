@@ -148,6 +148,17 @@ func (r Repo) Changed(last Snapshot) (bool, error) {
 	return t != last.Tree, err
 }
 
+// Matches says whether the checkout is s already: its branch at s.Head
+// and its working tree as s recorded it.
+func (r Repo) Matches(s Snapshot) (bool, error) {
+	commit, branch, err := r.head()
+	if err != nil || commit != s.Head || branch != s.Branch {
+		return false, err
+	}
+	t, err := r.tree()
+	return t == s.Tree, err
+}
+
 // Stale says whether the checkout holds work that s would lose: changes in
 // the working tree, or commits that s does not contain.
 func (r Repo) Stale(s Snapshot) (bool, error) {

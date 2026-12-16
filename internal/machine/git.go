@@ -102,11 +102,11 @@ func pushCheckpoint(repo checkpoint.Repo, workspace string, epoch int64, commit,
 }
 
 // fetchCheckpoint fetches ref from the workspace's mirror.
-func fetchCheckpoint(root, workspace string, epoch int64, ref string) error {
+func fetchCheckpoint(repo checkpoint.Repo, workspace string, epoch int64, ref string) error {
 	url, err := mirrorURL(workspace, epoch)
 	if err != nil {
 		return err
 	}
-	_, err = checkpoint.Git(root, "-c", "protocol.ext.allow=always", "fetch", "--quiet", "--no-tags", url, ref)
+	_, err = repo.Git("-c", "protocol.ext.allow=always", "fetch", "--quiet", "--no-tags", url, ref)
 	return err
 }

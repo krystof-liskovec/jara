@@ -36,9 +36,17 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	if err != nil {
 		return err
 	}
-	sess := newSessions(dir, SessionHost, logger)
+	host := SessionHost
+	if c.Role == "client" {
+		host = ClientHost
+	}
+	sess := newSessions(dir, host, logger)
 	current := &atomic.Pointer[wire.Session]{}
 	sess.cp = newCheckpointer(dir, current, logger)
+	sess.cp.visible = c.Role == "client"
+	if c.Role == "client" && WatchSleep != nil {
+		go WatchSleep(ctx.Done(), func(bool) { sess.beforeSleep() })
+	}
 	go serveLocal(ctx, dir, current, logger)
 	delay := backoffFirst
 	for attempt := 0; ; attempt++ {
@@ -157,6 +165,12 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 		case <-parent.Done():
 			sess.drain(control)
 			return true, nil
+		case done := <-sess.sleeping:
+			// Going to sleep: drain, then end this link; the next one, after
+			// the machine wakes, is not draining, so work returns home.
+			sess.drain(control)
+			close(done)
+			return true, errors.New("the machine is going to sleep")
 		case <-revoked:
 			return true, wire.Errorf(wire.ReasonRevoked, "revoked")
 		case <-control.Done():

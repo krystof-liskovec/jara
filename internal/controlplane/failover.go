@@ -49,7 +49,7 @@ func (s *Server) failover(ctx context.Context, m cpstore.Machine, note string) {
 			continue
 		}
 		s.log.Printf("%s: %s was busy; moving it to a worker", m.Name, w.Name)
-		status, err := s.open(ctx, w.ID, "", note)
+		status, err := s.open(ctx, w.ID, openOptions{Note: note})
 		if err != nil {
 			s.log.Printf("%s: fail over %s: %v", m.Name, w.Name, err)
 			continue

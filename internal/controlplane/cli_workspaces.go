@@ -40,7 +40,11 @@ func (s *Server) workspaceAdmin(ctx context.Context, r AdminRequest, a *AdminAns
 		}
 		return nil
 	case "open":
-		status, err := s.open(ctx, r.Target, r.On, "")
+		o := openOptions{On: r.On}
+		if client := s.clientNamed(ctx, r.On); client != nil {
+			o = openOptions{Client: client} // in the client's own folder
+		}
+		status, err := s.open(ctx, r.Target, o)
 		if err != nil {
 			return err
 		}

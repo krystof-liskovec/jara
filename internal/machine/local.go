@@ -27,6 +27,8 @@ type localRequest struct {
 	Action    string `json:"action"` // wire.UIWindow, wire.UIWorkspaces, or a git stream type
 	Workspace string `json:"workspace,omitempty"`
 	Open      bool   `json:"open,omitempty"`
+	On        string `json:"on,omitempty"`
+	Prefer    bool   `json:"prefer,omitempty"`
 	Epoch     int64  `json:"epoch,omitempty"` // with a git stream type
 	// Add and Checkpoint go into the ui header (see wire.UIHeader).
 	Add        *wire.AddParams        `json:"add,omitempty"`
@@ -79,7 +81,7 @@ func serveLocalConn(conn net.Conn, current *atomic.Pointer[wire.Session]) {
 		fail(fmt.Errorf("this client is not linked to the control plane now"))
 		return
 	}
-	stream, err := session.Open(wire.UIHeader{Type: wire.StreamUI, Action: r.Action, Workspace: r.Workspace, Open: r.Open,
+	stream, err := session.Open(wire.UIHeader{Type: wire.StreamUI, Action: r.Action, Workspace: r.Workspace, Open: r.Open, On: r.On, Prefer: r.Prefer,
 		Add: r.Add, Checkpoint: r.Checkpoint})
 	if err != nil {
 		fail(err)
@@ -110,6 +112,23 @@ func dialLocal(dir string, r localRequest) (net.Conn, error) {
 // Window opens a window on workspace through this client's link.
 func Window(dir, workspace string, open bool) (net.Conn, error) {
 	return dialLocal(dir, localRequest{Action: wire.UIWindow, Workspace: workspace, Open: open})
+}
+
+// OpenWindow is Window on a workspace started where on says: a worker's
+// name, "here" for this client's folder, or "" for this client when it has
+// the workspace's folder and the workspace is not running elsewhere, and
+// a worker otherwise.
+func OpenWindow(dir, workspace, on string) (net.Conn, error) {
+	r := localRequest{Action: wire.UIWindow, Workspace: workspace, Open: true, On: on}
+	switch on {
+	case "here":
+		r.On = wire.OnHere
+	case "":
+		if _, ok := Folder(dir, workspace); ok {
+			r.On, r.Prefer = wire.OnHere, true
+		}
+	}
+	return dialLocal(dir, r)
 }
 
 // uiCall asks the control plane through this client's link and reads its

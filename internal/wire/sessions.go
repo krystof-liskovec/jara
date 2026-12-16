@@ -143,12 +143,20 @@ type UIHeader struct {
 	Action    string `json:"action"`
 	Workspace string `json:"workspace,omitempty"`
 	Open      bool   `json:"open,omitempty"` // start the workspace when it is not running
+	// On says where to start it: a worker's name, or OnHere for the client
+	// asking, which runs it in its own folder. With Prefer it applies only
+	// when the workspace is not running; otherwise it must run there.
+	On     string `json:"on,omitempty"`
+	Prefer bool   `json:"prefer,omitempty"`
 	// Add describes the workspace to add (UIAdd).
 	Add *AddParams `json:"add,omitempty"`
 	// Checkpoint is the first checkpoint, already pushed (UICommit); with
 	// UIRelease only Workspace and Epoch are used.
 	Checkpoint *CheckpointParams `json:"checkpoint,omitempty"`
 }
+
+// OnHere in UIHeader.On is the client asking.
+const OnHere = "."
 
 // AddParams is a workspace a client adds.
 type AddParams struct {

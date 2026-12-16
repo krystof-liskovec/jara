@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -34,12 +35,14 @@ type checkpointer struct {
 	control atomic.Pointer[wire.Conn]
 	mu      sync.Mutex
 	spaces  map[string]*space
+	visible bool // set work aside on a branch the user sees (a client)
 }
 
 // space is one held workspace.
 type space struct {
 	mu     sync.Mutex          // one checkpoint at a time
 	Root   string              `json:"root"`
+	GitDir string              `json:"git_dir,omitempty"` // a copied folder's, outside it
 	Epoch  int64               `json:"epoch"`
 	Last   checkpoint.Snapshot `json:"last"`
 	lastAt time.Time
@@ -48,6 +51,8 @@ type space struct {
 }
 
 func spacesPath(dir string) string { return filepath.Join(dir, "spaces.json") }
+
+func (sp *space) repo() checkpoint.Repo { return checkpoint.Repo{Root: sp.Root, GitDir: sp.GitDir} }
 
 func newCheckpointer(dir string, link *atomic.Pointer[wire.Session], logger *log.Logger) *checkpointer {
 	c := &checkpointer{dir: dir, logger: logger, link: link, spaces: map[string]*space{}}
@@ -83,24 +88,28 @@ func (c *checkpointer) nativePath(workspace string) string {
 // prepare continues workspace at root from the checkpoint the control plane
 // gave, setting aside work here that it would lose, and installs the
 // conversations' native sessions.
-func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, root string) error {
-	sp := &space{Root: root, Epoch: p.Epoch, lastAt: time.Now(), mark: journal.Size(journal.Root(), p.Workspace)}
+func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo checkpoint.Repo) error {
+	root := repo.Root
+	sp := &space{Root: root, GitDir: repo.GitDir, Epoch: p.Epoch, lastAt: time.Now(), mark: journal.Size(journal.Root(), p.Workspace)}
 	if from := p.Checkpoint; from != nil {
-		if err := fetchCheckpoint(root, p.Workspace, p.Epoch, from.Ref); err != nil {
+		if err := fetchCheckpoint(repo, p.Workspace, p.Epoch, from.Ref); err != nil {
 			return fmt.Errorf("fetch checkpoint %d: %w", from.Seq, err)
 		}
 		snapshot := checkpoint.Snapshot{Commit: from.Commit, Tree: from.Tree, Head: from.Head, Branch: from.Branch}
-		stale, err := checkpoint.Stale(root, snapshot)
+		stale, err := repo.Stale(snapshot)
 		if err != nil {
 			return err
 		}
 		if stale {
-			if err = c.setAside(ctx, p.Workspace, p.Epoch, root, from.Seq); err != nil {
+			if err = c.setAside(ctx, p.Workspace, p.Epoch, repo, from.Seq); err != nil {
 				return err
 			}
 		}
-		if err = checkpoint.Restore(root, snapshot); err != nil {
-			return fmt.Errorf("restore checkpoint %d: %w", from.Seq, err)
+		// A folder already there (a client's, unchanged) is left as it is.
+		if same, _ := repo.Matches(snapshot); !same {
+			if err = repo.Restore(snapshot); err != nil {
+				return fmt.Errorf("restore checkpoint %d: %w", from.Seq, err)
+			}
 		}
 		sp.Last = snapshot
 	}
@@ -115,19 +124,24 @@ func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, root s
 }
 
 // setAside keeps work the checkpoint does not contain: under a local ref,
-// and in the mirror as an aside checkpoint.
-func (c *checkpointer) setAside(ctx context.Context, workspace string, epoch int64, root string, seq int64) error {
-	s, err := checkpoint.Take(root, fmt.Sprintf("Jara: work set aside before continuing from checkpoint %d", seq))
+// and in the mirror as an aside checkpoint. On a client, whose folders are
+// the user's own, the local ref is a branch, jara/aside-…, that they see.
+func (c *checkpointer) setAside(ctx context.Context, workspace string, epoch int64, repo checkpoint.Repo, seq int64) error {
+	s, err := repo.Take(fmt.Sprintf("Jara: work set aside before continuing from checkpoint %d", seq))
 	if err != nil {
 		return fmt.Errorf("set aside the work here: %w", err)
 	}
 	name := fmt.Sprintf("%d-%d", epoch, time.Now().UnixMilli())
-	if _, err = checkpoint.Git(root, "update-ref", "refs/jara/aside/"+name, s.Commit); err != nil {
+	local := "refs/jara/aside/" + name
+	if c.visible {
+		local = "refs/heads/jara/aside-" + time.Now().Format("20060102-150405")
+	}
+	if _, err = repo.Git("update-ref", local, s.Commit); err != nil {
 		return fmt.Errorf("set aside the work here: %w", err)
 	}
-	c.logger.Printf("workspace %s: work here that checkpoint %d lacks is kept at refs/jara/aside/%s", workspace, seq, name)
+	c.logger.Printf("workspace %s: work here that checkpoint %d lacks is kept at %s", workspace, seq, strings.TrimPrefix(local, "refs/heads/"))
 	ref := wire.CheckpointRefs(workspace) + "aside/" + name
-	if err = pushCheckpoint(checkpoint.Repo{Root: root}, workspace, epoch, s.Commit, ref); err == nil {
+	if err = pushCheckpoint(repo, workspace, epoch, s.Commit, ref); err == nil {
 		_, err = c.commit(ctx, workspace, epoch, "aside", ref, s)
 	}
 	if err != nil {
@@ -168,16 +182,16 @@ func (c *checkpointer) take(ctx context.Context, workspace string, epoch int64, 
 		return fmt.Errorf("send the conversations: %w", err)
 	}
 	if last.Commit != "" {
-		if changed, err := checkpoint.Changed(sp.Root, last); err != nil || !changed {
+		if changed, err := sp.repo().Changed(last); err != nil || !changed {
 			return err
 		}
 	}
-	s, err := checkpoint.Take(sp.Root, fmt.Sprintf("Jara checkpoint (%s)", kind))
+	s, err := sp.repo().Take(fmt.Sprintf("Jara checkpoint (%s)", kind))
 	if err != nil {
 		return err
 	}
 	ref := fmt.Sprintf("%scheckpoints/%d-%d", wire.CheckpointRefs(workspace), epoch, time.Now().UnixMilli())
-	if err = pushCheckpoint(checkpoint.Repo{Root: sp.Root}, workspace, epoch, s.Commit, ref); err != nil {
+	if err = pushCheckpoint(sp.repo(), workspace, epoch, s.Commit, ref); err != nil {
 		return err
 	}
 	if _, err = c.commit(ctx, workspace, epoch, kind, ref, s); err != nil {

@@ -74,6 +74,12 @@ workers. Docker's default stop timeout is 10 seconds, so give the container
 bare-metal unit needs `KillMode=mixed` so the link's `ssh` outlives the
 signal.
 
+A client keeps its link in the Jara daemon (`jara daemon install`), or in
+`jara client run` in the foreground. Stopping the daemon drains the
+control plane's sessions first, then v1's, which together can take up to
+about 45 seconds; `jara daemon install` writes `TimeoutStopSec=60`, so run
+it again to update a unit installed before.
+
 1. The machine generates its own key (`~/.local/share/jara/machine_ed25519`,
    or in the container's state volume), derives the invite key from the
    secret, and connects to the first address that answers, with the host keys

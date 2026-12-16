@@ -192,8 +192,25 @@ sessions, takes final checkpoints and releases its leases with `drain`
 and `busy`, and the CP moves busy ones at once and places nothing more on
 it. Tests: a worker killed mid-turn is replaced and the turn finishes
 natively on the next one; a worker stopped mid-turn hands it over in
-about two seconds. Open: home clients and return home, `work_items`, and
-the client's offline mode, all of which need clients to run v2 sessions.
+about two seconds.
+
+Clients run sessions too (2026-12-16): a client runs a workspace in the
+folder `jara client add` recorded, with v1's local runner daemon under the
+CP's lease (`jara client open`, or `jara cp open --on CLIENT`), and the
+client becomes its home. Folders are left as they are when they already
+match the checkpoint; work in them that the checkpoint lacks is set aside
+on a `jara/aside-…` branch. A client drains on SIGTERM (the Jara daemon
+drains its link before v1's sessions stop) and before logind sleep or
+shutdown, then relinks after waking. A workspace that leaves its home
+client for a worker (failover, drain, or a window opened elsewhere) is
+recorded as away and returns home once the client is linked and the
+session is idle at a turn boundary, or stopped. A worker the user names
+clears home. Tests: a laptop killed mid-turn has the turn finished on a
+worker; when it is back, the workspace returns to its folder with the
+worker's file, the laptop's own work on an aside branch, and the same
+conversation continuing natively. Open: `work_items`, the client's
+offline mode (sessions started without the CP, upload and forks), and
+moving v1 conversations with `jara client add`.
 
 - Offline detection, failover of busy leases to workers with the
   continuation note, drains from logind locks and SIGTERM.

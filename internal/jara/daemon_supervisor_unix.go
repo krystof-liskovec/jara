@@ -26,6 +26,11 @@ import (
 // work over when it stops; the service manager's own timeout is longer.
 const daemonStopTimeout = 25 * time.Second
 
+// clientDrainTimeout bounds draining a control plane client's sessions when
+// the daemon stops, before v1's sessions stop (daemonStopTimeout); the unit's
+// TimeoutStopSec covers both.
+const clientDrainTimeout = 18 * time.Second
+
 // daemonSpawnable lists the session commands the daemon starts.
 var daemonSpawnable = map[string]bool{"_runner-daemon": true}
 
@@ -80,7 +85,11 @@ func runDaemonSupervisor() error {
 	// A client of a v2 control plane keeps its link here.
 	linkCtx, endLink := context.WithCancel(context.Background())
 	defer endLink()
-	go machine.RunIfJoined(linkCtx, "client", log.New(os.Stderr, "", log.LstdFlags))
+	linkDone := make(chan struct{})
+	go func() {
+		defer close(linkDone)
+		machine.RunIfJoined(linkCtx, "client", log.New(os.Stderr, "", log.LstdFlags))
+	}()
 	go func() {
 		for {
 			conn, acceptErr := listener.Accept()
@@ -94,6 +103,13 @@ func runDaemonSupervisor() error {
 	close(stop)
 	listener.Close()
 	fmt.Fprintf(os.Stderr, "Jara daemon stopping (%v); handing running sessions over.\n", received)
+	// The control plane's sessions drain first, while the link is up, so
+	// their running turns continue on a worker at once.
+	endLink()
+	select {
+	case <-linkDone:
+	case <-time.After(clientDrainTimeout):
+	}
 	s.stopAll(daemonStopTimeout)
 	return nil
 }

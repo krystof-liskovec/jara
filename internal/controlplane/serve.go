@@ -63,6 +63,9 @@ type Server struct {
 	// started; tests change those.
 	beat, offline time.Duration
 	mirrorMu      sync.Mutex
+	// homing holds the workspaces returning home now, and when a failed
+	// return may be tried again.
+	homing map[string]time.Time
 }
 
 // request is the first line every local connection sends.
@@ -98,7 +101,7 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 		return err
 	}
 	s := &Server{store: store, home: home, log: logger, links: map[string]*link{}, sessions: map[string]wire.SessionState{},
-		beat: HeartbeatInterval, offline: OfflineAfter}
+		beat: HeartbeatInterval, offline: OfflineAfter, homing: map[string]time.Time{}}
 	_ = os.Remove(socket)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
@@ -112,6 +115,7 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 		<-ctx.Done()
 		listener.Close()
 	}()
+	go s.homeLoop(ctx)
 	logger.Printf("control plane serving in %s", home)
 	for {
 		conn, err := listener.Accept()
@@ -145,7 +149,11 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 	case "admin":
 		s.serveAdmin(ctx, conn, r.Admin)
 	case "window":
-		s.serveWindow(ctx, conn, r.Workspace, r.Open)
+		var open *openOptions
+		if r.Open {
+			open = &openOptions{}
+		}
+		s.serveWindow(ctx, conn, r.Workspace, open)
 	default:
 		conn.Close()
 	}

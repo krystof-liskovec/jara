@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -191,15 +192,15 @@ func runPrompt(ctx context.Context, conn net.Conn, prompt string) (string, error
 var RunWindow func(conn net.Conn, reconnect func() (net.Conn, error)) error
 
 // serveWindow carries conn as a window on workspace's session, starting
-// the workspace first when open is set. A failure reaches the window as
-// jara/error, which the interface shows.
-func (s *Server) serveWindow(ctx context.Context, conn net.Conn, workspace string, open bool) {
+// the workspace first as open says, unless it is nil. A failure reaches
+// the window as jara/error, which the interface shows.
+func (s *Server) serveWindow(ctx context.Context, conn net.Conn, workspace string, open *openOptions) {
 	defer conn.Close()
 	fail := func(err error) {
 		_ = wire.WriteJSONLine(conn, map[string]any{"method": "jara/error", "params": map[string]string{"message": err.Error()}})
 	}
-	if open {
-		if _, err := s.open(ctx, workspace, "", ""); err != nil {
+	if open != nil {
+		if _, err := s.open(ctx, workspace, *open); err != nil {
 			fail(err)
 			return
 		}
@@ -288,7 +289,19 @@ func (s *Server) serveUI(ctx context.Context, l *link, in *wire.Incoming, h wire
 			return
 		}
 		s.log.Printf("%s: window on %s", l.machine.Name, h.Workspace)
-		s.serveWindow(ctx, in, h.Workspace, h.Open)
+		var open *openOptions
+		if h.Open {
+			open = &openOptions{On: h.On, Prefer: h.Prefer}
+			if h.On == wire.OnHere {
+				if l.machine.Role != cpstore.RoleClient {
+					_ = wire.WriteJSONLine(in, map[string]any{"method": "jara/error", "params": map[string]string{"message": "only a client runs workspaces in its own folders"}})
+					in.Close()
+					return
+				}
+				open.On, open.Client = "", l
+			}
+		}
+		s.serveWindow(ctx, in, h.Workspace, open)
 	default:
 		in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "unknown ui action %q", h.Action))
 	}

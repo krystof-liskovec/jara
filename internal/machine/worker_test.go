@@ -32,10 +32,11 @@ func originRepo(t *testing.T) string {
 	return "file://" + dir
 }
 
-// worker is a `jara worker run` process with the fake agent as Codex.
+// worker is a `jara worker run` process, or `jara client run`, with the
+// fake agent as Codex.
 type worker struct {
 	t                      *testing.T
-	cpHome, name           string
+	cpHome, name, role     string
 	dir, data, home, codex string
 	cmd                    *exec.Cmd
 	log                    *syncBuffer
@@ -45,8 +46,14 @@ type worker struct {
 // startWorker joins a worker and runs it, with env added to its own.
 func startWorker(t *testing.T, cpHome, name string, env ...string) *worker {
 	t.Helper()
-	w := &worker{t: t, cpHome: cpHome, name: name, dir: t.TempDir(), data: t.TempDir(), home: t.TempDir(), log: &syncBuffer{}, env: env}
-	if _, err := Join(context.Background(), w.dir, inviteCode(t, cpHome, "worker", name), "", false); err != nil {
+	return startMachine(t, cpHome, "worker", name, env...)
+}
+
+// startMachine joins a machine with role and runs it.
+func startMachine(t *testing.T, cpHome, role, name string, env ...string) *worker {
+	t.Helper()
+	w := &worker{t: t, cpHome: cpHome, name: name, role: role, dir: t.TempDir(), data: t.TempDir(), home: t.TempDir(), log: &syncBuffer{}, env: env}
+	if _, err := Join(context.Background(), w.dir, inviteCode(t, cpHome, role, name), "", false); err != nil {
 		t.Fatal(err)
 	}
 	bin := filepath.Dir(must(exec.LookPath("ssh")))
@@ -67,7 +74,7 @@ func startWorker(t *testing.T, cpHome, name string, env ...string) *worker {
 
 func (w *worker) run() {
 	w.t.Helper()
-	w.cmd = exec.Command(jaraBinary, "worker", "run")
+	w.cmd = exec.Command(jaraBinary, w.role, "run")
 	w.cmd.Env = append(os.Environ(), "JARA_MACHINE_HOME="+w.dir, "JARA_DATA="+w.data, "HOME="+w.home,
 		"CODEX_HOME="+filepath.Join(w.home, "codex"), "JARA_CODEX_BIN="+w.codex, "JARA_CODEX_ARGS=[]",
 		"JARA_FAKE_AGENT=1", "JARA_FAKE_LOG="+filepath.Join(w.home, "fake.log"))
@@ -114,10 +121,7 @@ func killSessionDaemons(data string) {
 		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".pid") {
 			if text, readErr := os.ReadFile(path); readErr == nil {
 				if pid, convErr := strconv.Atoi(strings.TrimSpace(string(text))); convErr == nil && pid > 1 {
-					if pgid, pgErr := syscall.Getpgid(pid); pgErr == nil && pgid == pid {
-						_ = syscall.Kill(-pid, syscall.SIGKILL) // with its agent
-					}
-					_ = syscall.Kill(pid, syscall.SIGKILL)
+					killTree(pid)
 				}
 			}
 		}
@@ -225,4 +229,19 @@ func TestAWorkerThatWasAwayStopsAMovedSession(t *testing.T) {
 		t.Fatalf("build-1 log:\n%s", one.log.String())
 	}
 	admin(t, cpHome, controlplane.AdminRequest{Command: "stop", Target: "demo"})
+}
+
+// killTree kills pid and its children, each with its process group: the
+// session daemon runs its agent in a group of its own.
+func killTree(pid int) {
+	children, _ := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "task", strconv.Itoa(pid), "children"))
+	for _, field := range strings.Fields(string(children)) {
+		if child, err := strconv.Atoi(field); err == nil && child > 1 {
+			killTree(child)
+		}
+	}
+	if pgid, err := syscall.Getpgid(pid); err == nil && pgid == pid {
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+	}
+	_ = syscall.Kill(pid, syscall.SIGKILL)
 }

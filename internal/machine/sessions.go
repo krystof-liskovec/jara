@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"krystof.liskovec/jara/internal/checkpoint"
 	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/journal"
 	"krystof.liskovec/jara/internal/wire"
@@ -32,8 +33,10 @@ type Host interface {
 	Attach(ctx context.Context, workspace string, window io.ReadWriteCloser) error
 }
 
-// SessionHost is this build's Host; nil means the machine runs no sessions.
-var SessionHost Host
+// SessionHost is this build's Host for workers, and ClientHost for
+// clients, which run the workspaces in the user's own folders; nil means
+// the machine runs no sessions.
+var SessionHost, ClientHost Host
 
 // sessions is the machine's side of leases: the epoch it holds for each
 // workspace, kept on disk so a stale epoch is refused after a restart too.
@@ -49,6 +52,9 @@ type sessions struct {
 	started map[string]bool
 	last    map[string]string
 	cp      *checkpointer // nil when checking a link
+	// sleeping asks the link to drain before the machine sleeps; it closes
+	// the channel sent once done.
+	sleeping chan chan struct{}
 }
 
 type leaseFile struct {
@@ -60,7 +66,7 @@ func leasesPath(dir string) string { return filepath.Join(dir, "leases.json") }
 
 func newSessions(dir string, host Host, logger *log.Logger) *sessions {
 	s := &sessions{dir: dir, host: host, logger: logger, epochs: map[string]int64{}, held: map[string]bool{},
-		started: map[string]bool{}, last: map[string]string{}}
+		started: map[string]bool{}, last: map[string]string{}, sleeping: make(chan chan struct{})}
 	var saved leaseFile
 	if data, err := os.ReadFile(leasesPath(dir)); err == nil && json.Unmarshal(data, &saved) == nil {
 		for w, e := range saved.Epochs {
@@ -181,7 +187,11 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 		if err != nil || s.cp == nil {
 			return prepared, err
 		}
-		if err = s.cp.prepare(ctx, p, prepared.Path); err != nil {
+		repo := checkpoint.Repo{Root: prepared.Path}
+		if f, ok := Folder(s.dir, p.Workspace); ok && f.Path == prepared.Path {
+			repo.GitDir = f.GitDir // a client's copied folder
+		}
+		if err = s.cp.prepare(ctx, p, repo); err != nil {
 			return nil, err
 		}
 		return prepared, nil
@@ -337,4 +347,22 @@ func (s *sessions) drain(control *wire.Conn) {
 		}()
 	}
 	wg.Wait()
+}
+
+// WatchSleep calls before when the machine is about to sleep or shut down,
+// holding the system back until it returns; cmd/jara sets it to logind's.
+var WatchSleep func(stop <-chan struct{}, before func(shutdown bool))
+
+// beforeSleep drains the sessions through the link, if one is up.
+func (s *sessions) beforeSleep() {
+	done := make(chan struct{})
+	select {
+	case s.sleeping <- done:
+	case <-time.After(time.Second):
+		return // not linked: the control plane fails over when it notices
+	}
+	select {
+	case <-done:
+	case <-time.After(drainTimeout + 5*time.Second):
+	}
 }

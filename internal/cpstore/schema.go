@@ -146,6 +146,8 @@ var migrations = []string{
 		PRIMARY KEY (conversation, agent, backend_id)
 	);
 	CREATE INDEX native_files_workspace ON native_files (workspace);`,
+	// 6: a workspace that left its home client returns there.
+	`ALTER TABLE workspaces ADD COLUMN away_from TEXT NOT NULL DEFAULT '';`,
 }
 
 // SchemaVersion is the schema this build writes.

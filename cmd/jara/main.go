@@ -14,6 +14,8 @@ import (
 
 func main() {
 	machine.SessionHost = jara.WorkerHost{}
+	machine.ClientHost = jara.ClientHost{}
+	machine.WatchSleep = jara.WatchSleep
 	controlplane.RunWindow = jara.RunWindow
 	machine.RunWindow = jara.RunWindow
 	if err := run(os.Args[1:]); err != nil {
