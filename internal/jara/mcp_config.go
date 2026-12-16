@@ -28,8 +28,13 @@ type mcpServers map[string]mcpServer
 func mcpConfigPath() string { return filepath.Join(fsutil.DataRoot(), "mcp-servers.json") }
 
 // mcpClaudeConfigPath is the file Claude Code receives with --mcp-config.
-// A session the control plane started gets its own, beside its settings.
+// A session the control plane started gets its own, beside its settings,
+// and a delegated task its own in the task's folder: Jara's server is
+// configured with the task it runs in.
 func mcpClaudeConfigPath() string {
+	if id := os.Getenv("JARA_TASK_ID"); taskIDRE.MatchString(id) {
+		return filepath.Join(tasksRoot(), id, "mcp-claude.json")
+	}
 	if path := os.Getenv(cpSessionEnv); path != "" {
 		return strings.TrimSuffix(path, ".json") + ".mcp-claude.json"
 	}
@@ -62,8 +67,17 @@ func mcpLaunchArgs(runtime string) ([]string, error) {
 	if err == nil {
 		servers, err = sessionMCPServers(servers)
 	}
-	if err != nil || len(servers) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	builtin := false
+	if _, defined := servers[jaraMCPName]; !defined {
+		if server, ok := jaraMCPServer(); ok {
+			servers[jaraMCPName], builtin = server, true
+		}
+	}
+	if len(servers) == 0 {
+		return nil, nil
 	}
 	if runtime == protocol.AgentClaude {
 		if err = writeClaudeMCPConfig(servers); err != nil {
@@ -72,7 +86,11 @@ func mcpLaunchArgs(runtime string) ([]string, error) {
 		// The = form: --mcp-config takes several values otherwise.
 		return []string{"--mcp-config=" + mcpClaudeConfigPath()}, nil
 	}
-	return codexMCPOverrides(servers), nil
+	args := codexMCPOverrides(servers)
+	if builtin { // a delegated task may run for an hour
+		args = append(args, "-c", "mcp_servers."+jaraMCPName+".tool_timeout_sec=3600")
+	}
+	return args, nil
 }
 
 // codexMCPOverrides renders the servers as Codex -c overrides; values are

@@ -29,6 +29,12 @@ func runChatDaemon(q Request) error {
 	if err = applySessionConfig(paths); err != nil {
 		return err
 	}
+	name := q.Workspace
+	if name == "" {
+		name = filepath.Base(q.Root)
+	}
+	_ = os.Setenv(workspaceEnv, name) // the agents' delegated tasks belong to it
+	defer stopWorkspaceTasks(name)    // and end with the session on this machine
 	if err = waitForChatDaemonPID(paths); err != nil {
 		return err
 	}
@@ -79,10 +85,6 @@ func runChatDaemon(q Request) error {
 		if _, err = schedules.add(q.Conversation, q.Continue, time.Now().Add(time.Second)); err != nil {
 			return fail(err)
 		}
-	}
-	name := q.Workspace
-	if name == "" {
-		name = filepath.Base(q.Root)
 	}
 	state := chatDaemonState{WorkspaceID: q.ID, Workspace: name, CWD: q.Root, Conversation: q.Conversation, PID: os.Getpid(), CreatedAt: time.Now().UnixNano()}
 	if joined, loadErr := machine.Load(machine.Dir()); loadErr == nil {

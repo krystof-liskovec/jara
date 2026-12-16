@@ -228,9 +228,22 @@ func TestWindowAttachedMidTurnCanCancelIt(t *testing.T) {
 	go func() { _ = chatLoopWithOptions(conn, input, io.Discard, options) }()
 
 	session.expect(t, "thread/resume")
-	if _, err := io.WriteString(typed, "/cancel\n"); err != nil {
-		t.Fatal(err)
-	}
+	// Until the window has the resume's answer it says the conversation is
+	// still starting, so type /cancel again as a person would.
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for {
+			if _, err := io.WriteString(typed, "/cancel\n"); err != nil {
+				return
+			}
+			select {
+			case <-stop:
+				return
+			case <-time.After(200 * time.Millisecond):
+			}
+		}
+	}()
 	if params := session.expect(t, "turn/interrupt"); params["turnId"] != "turn-7" || params["threadId"] != "th-1" {
 		t.Fatalf("interrupt = %v", params)
 	}

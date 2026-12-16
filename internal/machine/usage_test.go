@@ -3,13 +3,10 @@ package machine
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"krystof.liskovec/jara/internal/agentfake"
 	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/usage"
 	"krystof.liskovec/jara/internal/wire"
@@ -20,15 +17,7 @@ import (
 // the newest report a session sent.
 func TestUsageLimitsComeFromTheControlPlane(t *testing.T) {
 	cpHome, _ := setup(t)
-	t.Setenv("JARA_CODEX_BIN", must(os.Executable()))
-	t.Setenv("JARA_FAKE_AGENT", "1")
-	keeper := filepath.Join(cpHome, "codex-keeper")
-	_ = os.MkdirAll(keeper, 0700)
-	auth, _ := json.Marshal(map[string]any{"tokens": map[string]any{
-		"access_token": agentfake.FakeJWT("keeper", time.Now().Add(240*time.Hour).Unix()), "account_id": "acct"}})
-	if err := os.WriteFile(filepath.Join(keeper, "auth.json"), auth, 0600); err != nil {
-		t.Fatal(err)
-	}
+	giveKeeperLogin(t, cpHome)
 	admin(t, cpHome, controlplane.AdminRequest{Command: "credential-set", Target: "claude", Role: "setup-token", Value: "sk-ant-oat-test"})
 	w := startWorker(t, cpHome, "build-1")
 	t.Setenv(wire.CredentialSocketEnv, socketPath(w.dir)) // as in the worker's sessions

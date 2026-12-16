@@ -127,6 +127,10 @@ them: `jara client shell WORKER` and `jara client forward WORKER PORT` reach a
 worker through the control plane, `jara cp usage` (or `/usage` in a chat)
 shows the logins' usage limits, and `jara cp audit` shows who did what.
 
+The agents in a session can hand work to each other, Codex to Claude Code or
+the other way round, through Jara's MCP server; see
+[docs/agent-delegation.md](docs/agent-delegation.md).
+
 ## Development
 
 ```sh

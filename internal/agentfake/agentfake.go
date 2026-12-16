@@ -209,6 +209,7 @@ func fakeCodex() {
 		case "model/list":
 			reply(map[string]any{"data": []any{map[string]any{"id": "gpt-x", "model": "gpt-x", "displayName": "GPT X"}}, "nextCursor": nil})
 		case "thread/start":
+			Log("codex-thread-start", fmt.Sprint(params["cwd"], "|", params["sandbox"], "|", params["approvalPolicy"]))
 			threads++
 			id := fmt.Sprintf("codex-thread-%d", threads)
 			if os.Getenv("JARA_FAKE_UNIQUE_THREADS") == "1" { // unique across processes, like real Codex

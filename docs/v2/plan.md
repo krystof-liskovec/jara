@@ -366,12 +366,16 @@ Left:
 - Linux only: no macOS or Windows variants.
 - Rewrite README and `docs/` for v2.
 - Replace the v1 Docker e2e scripts with `scripts/cp_e2e.py`.
+- Bring back, the v2 way, what the removal dropped: `/usage` and
+  `jara cp usage` read the control plane's logins' limits (the token
+  keeper's for Codex, the latest a session reported for Claude Code); agent
+  delegation runs through Jara's MCP server, which every session gives its
+  agents, and drives each task through the agent router on lent logins
+  ([agent-delegation.md](../agent-delegation.md)).
 
 **Done.** The owner chose a clean start over the planned import of v1 data,
 so there is none (an import was built, then reverted). What v1 had and v2
 does not yet:
-- `/usage` (provider usage limits): it should come back as a CP command.
-- Agent delegation (Codex and Claude asking each other through tmux).
 - Opt-in Docker checks that v1's image had and the worker image does not yet:
   startup path attacks, concurrent toolchains under mise.
 - The installers are tested against stand-in `ssh` and `docker` only, and
