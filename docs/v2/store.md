@@ -15,7 +15,6 @@ What the control plane (CP) keeps and how. Design context:
   git/<workspace>.git        bare mirror per workspace
   releases/<version>/        Jara binaries per platform, plus manifest.json
   secret.key                 32-byte key for credentials at rest (0600)
-  ssh/                       the CP's sshd host keys
   backups/                   output of jara cp backup
 ```
 
@@ -28,10 +27,12 @@ and pointers in SQLite.
   over its Unix socket.
 - Pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`,
   `busy_timeout=5000`.
-- **Single writer.** All writes go through one goroutine's queue and are
-  committed together every 50 ms, or immediately when a caller needs
-  durability before answering (lease changes, checkpoint commits). Reads use
-  a separate connection pool and never wait for writes.
+- **Single writer.** All writes go through one goroutine's queue. It takes
+  a write, then every write already waiting, and commits them in one
+  transaction, each in its own savepoint, so one failing write rolls back
+  only itself. Idle, a write commits at once; under load, many share a
+  commit. A caller returns only after its commit. Reads use a separate
+  connection pool and never wait for writes.
 - **Events go to files first.** `events.append` writes the events to the
   conversation's open segment, calls `fsync` once per batch, then records the
   new `last_seq` in SQLite in the next group commit, and only then
@@ -67,12 +68,14 @@ forwards, credential leases, updates and forks.
 | Table | Columns |
 |---|---|
 | `machines` | `id*`, `name` unique, `role` (`worker`/`client`), `labels` JSON, `key_fingerprint` unique, `public_key`, `joined_at`, `revoked_at`, `state` (`online`/`offline`/`draining`/`updating`), `last_seen`, `link_version`, `jara_version`, `agents` JSON, `capabilities` JSON, `os`, `arch` |
-| `invites` | `id*` (fingerprint of the derived key), `role`, `name`, `labels` JSON, `created_at`, `expires_at` |
+| `invites` | `id*` (first 8 bytes of the SHA-256 of the derived public key, hex), `public_key`, `role`, `name`, `labels` JSON, `created_at`, `expires_at` |
 | `client_keys` | `fingerprint*`, `public_key`, `name`, `kind` (`owner`/`connect-only`), `added_at` |
 
 An invite row is deleted before the join it authorizes is processed, so a
-code works once. `AuthorizedKeysCommand` (`jara _authorized-keys`) reads
-`machines` (not revoked), `client_keys` and live `invites`.
+code works once (in the same transaction, so a failed join leaves the code
+usable). `AuthorizedKeysCommand` (`jara _authorized-keys`) reads `machines`
+(not revoked), `client_keys` and live `invites`. sshd's host keys live
+outside the store, in their own volume (`/var/lib/jara-ssh` in the image).
 
 ### Workspaces, leases and checkpoints
 

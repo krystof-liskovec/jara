@@ -14,9 +14,11 @@ machine ── ssh -T cp jara _link ──▶ sshd ──▶ jara _link ──un
   `known_hosts`, its machine key, `ServerAliveInterval 10` and
   `ServerAliveCountMax 3`. The CP's sshd forces `jara _link` on that key
   with `restrict` (no forwarding, no pty, no agent, no X11).
-- `jara _link` identifies the machine by the key's fingerprint, which
-  `AuthorizedKeysCommand` passes in the forced command (`jara _link
-  --key SHA256:…`), and relays the stream to `jara cp serve`. It holds no state.
+- `jara _link` learns the machine from its forced command, which
+  `AuthorizedKeysCommand` writes per key (`jara _link --home DIR --machine
+  ID`), and relays the stream to `jara cp serve` over its Unix socket. It
+  holds no state. `--home` is there because sshd runs the command with a
+  bare environment.
 - The byte stream is multiplexed with **yamux** (`github.com/hashicorp/yamux`):
   flow control per stream, either side can open streams, and keepalive. One
   stalled transfer cannot block the control channel or a session.

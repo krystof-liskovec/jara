@@ -55,6 +55,11 @@ documents first.
 
 ## Phase 1: Control plane skeleton and registration
 
+Status (2026-12-16): done except `jara cp install` (the image and
+`jara cp sshd-config` cover installing by hand), invites from a client (needs
+the `ui` stream, phase 3) and the spikes S1 and S2.
+`scripts/cp_e2e.py` passes.
+
 - `internal/cpstore`: schema version 1, migrations, single-writer queue with
   group commit, `machines`, `invites`, `client_keys`, `audit`, `meta`.
 - `jara cp serve` (daemon, Unix control socket), `jara cp install`

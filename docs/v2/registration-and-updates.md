@@ -6,10 +6,20 @@ keeps them on its version. Design context: [agreed design](../design.md); messag
 
 ## Installing the control plane
 
+The image (`deploy/cp/Dockerfile`) runs sshd and `jara cp serve`:
+
 ```sh
-jara cp install --host cp.lan        # Docker on the host, or --direct for systemd
-jara cp install --host cp.lan --direct
+docker build -f deploy/cp/Dockerfile -t jara-cp .
+docker run -d --name jara-cp -p 2222:22 -e JARA_CP_ADDRESS=cp.lan:2222 \
+  -v jara-cp:/var/lib/jara-cp -v jara-cp-ssh:/var/lib/jara-ssh \
+  -v ~/.ssh/id_ed25519.pub:/run/secrets/authorized_keys:ro jara-cp
 ```
+
+On a host without Docker, run `jara cp serve` as a service user and install
+what `jara cp sshd-config` prints. Set the address machines reach the CP at
+with `jara cp config set address HOST:PORT`.
+
+Planned, `jara cp install --host cp.lan [--direct]` does this over SSH:
 
 - It reuses v1's guided deployment (SSH to the host, bundled source, native
   `docker build`/`docker run`) and direct install (binary plus systemd unit).
@@ -34,13 +44,14 @@ The code is `jara2.` followed by base64url JSON:
 |---|---|
 | `s` | 32-byte secret |
 | `a` | addresses the CP is reachable at (`host:port`, in order) |
+| `u` | the SSH user machines log in as (`jara cp config set ssh-user`, default the CP's user) |
 | `k` | the CP's SSH host keys |
 | `r` | role: `worker` or `client` |
 | `n`, `l` | suggested name and labels (the CP's record decides) |
 | `e` | expiry |
 
-- From the secret both sides derive the same Ed25519 key (as
-  `network_key.go` does in v1). The CP stores an `invites` row and authorizes
+- From the secret both sides derive the same Ed25519 key
+  (`internal/sshkey`, as v1's `network_key.go` does). The CP stores an `invites` row and authorizes
   that key, until expiry, only for `jara _join`. Default lifetime 15 minutes,
   at most one hour.
 - A client issuing an invite asks the CP over its `ui` stream. A
