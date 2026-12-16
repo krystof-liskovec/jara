@@ -18,6 +18,7 @@ import (
 	"krystof.liskovec/jara/internal/agentfake"
 	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/sshkey"
+	"krystof.liskovec/jara/internal/testenv"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -35,6 +36,10 @@ func TestMain(m *testing.M) {
 	if err = build.Run(); err != nil {
 		panic(err)
 	}
+	// After the build, which needs the user's Go caches: from here on
+	// nothing in this process or the machines it starts reaches the user's
+	// real Jara, Codex or Claude Code data.
+	isolated := testenv.Isolate()
 	code := m.Run()
 	// A fake agent (this binary as Codex) whose daemon ended as a test
 	// cleaned up can outlive it.
@@ -42,6 +47,7 @@ func TestMain(m *testing.M) {
 		_ = exec.Command("pkill", "-KILL", "-f", "^"+regexp.QuoteMeta(self)+" app-server").Run()
 	}
 	os.RemoveAll(dir)
+	isolated()
 	os.Exit(code)
 }
 

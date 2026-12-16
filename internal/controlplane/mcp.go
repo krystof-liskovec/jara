@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"text/tabwriter"
 	"time"
 
+	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -150,4 +152,53 @@ func mcpCommand(home string, args []string) error {
 	}
 	fmt.Printf("%s MCP server %s; sessions get the change when they next start.\n", verb, r.Name)
 	return nil
+}
+
+// importSettings takes in a client's settings, never replacing the CP's.
+func (s *Server) importSettings(ctx context.Context, l *link, c *wire.SessionConfig) (wire.ImportResult, error) {
+	var result wire.ImportResult
+	if l.machine.Role != cpstore.RoleClient {
+		return result, wire.Errorf(wire.ReasonNotPermitted, "only a client imports its settings")
+	}
+	if c == nil {
+		return result, nil
+	}
+	if err := wire.ValidateMCPServers(c.MCPServers); err != nil {
+		return result, err
+	}
+	have, err := s.store.SessionMCPServers(ctx, "")
+	if err != nil {
+		return result, err
+	}
+	names := make([]string, 0, len(c.MCPServers))
+	for name := range c.MCPServers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if _, ok := have[name]; ok {
+			result.Kept = append(result.Kept, name)
+			continue
+		}
+		if err = s.store.SetMCPServer(ctx, "", name, c.MCPServers[name], l.machine.ID); err != nil {
+			return result, err
+		}
+		result.Added = append(result.Added, name)
+	}
+	if c.GitName != "" && c.GitEmail != "" {
+		current, err := s.store.Meta(ctx, "git-name")
+		if err != nil {
+			return result, err
+		}
+		if current == "" {
+			if err = s.store.SetMeta(ctx, "git-name", c.GitName, l.machine.ID); err == nil {
+				err = s.store.SetMeta(ctx, "git-email", c.GitEmail, l.machine.ID)
+			}
+			if err != nil {
+				return result, err
+			}
+			result.GitName = c.GitName
+		}
+	}
+	return result, nil
 }

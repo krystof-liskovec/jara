@@ -112,6 +112,18 @@ func (t *Thread) Save() {
 	}
 }
 
+// ThreadIDs lists the conversation records this machine keeps.
+func ThreadIDs() []string {
+	entries, _ := os.ReadDir(agentThreadsDir())
+	var ids []string
+	for _, entry := range entries {
+		if id, ok := strings.CutSuffix(entry.Name(), ".json"); ok && routedThreadIDRE.MatchString(id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 func LoadThread(id string) *Thread {
 	if !routedThreadIDRE.MatchString(id) {
 		return nil

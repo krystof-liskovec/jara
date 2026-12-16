@@ -18,6 +18,7 @@ func main() {
 	machine.ClientHost = jara.ClientHost{}
 	machine.WatchSleep = jara.WatchSleep
 	machine.ReloadDaemon = jara.ReloadDaemon
+	machine.Jara1.Settings, machine.Jara1.Folders = jara.Jara1Settings, jara.Jara1Folders
 	controlplane.RunWindow = jara.RunWindow
 	controlplane.QuitError = jara.ErrUIQuit
 	machine.RunWindow = jara.RunWindow

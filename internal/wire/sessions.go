@@ -139,7 +139,18 @@ const (
 	UIAdd     = "add"
 	UICommit  = "commit"
 	UIRelease = "release"
+	// UISettings imports a client's settings into the CP: Settings' MCP
+	// servers become global ones (an existing server keeps its settings) and
+	// its Git identity applies where the CP has none. Answers ImportResult.
+	UISettings = "settings"
 )
+
+// ImportResult says what UISettings took in.
+type ImportResult struct {
+	Added   []string `json:"added,omitempty"`    // MCP servers
+	Kept    []string `json:"kept,omitempty"`     // MCP servers the CP already had
+	GitName string   `json:"git_name,omitempty"` // set by the import
+}
 
 // UIHeader opens a ui stream: a client's interface using the control plane.
 type UIHeader struct {
@@ -157,6 +168,8 @@ type UIHeader struct {
 	// Checkpoint is the first checkpoint, already pushed (UICommit); with
 	// UIRelease only Workspace and Epoch are used.
 	Checkpoint *CheckpointParams `json:"checkpoint,omitempty"`
+	// Settings are what UISettings imports.
+	Settings *SessionConfig `json:"settings,omitempty"`
 }
 
 // OnHere in UIHeader.On is the client asking.

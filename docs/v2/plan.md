@@ -366,6 +366,21 @@ Left:
 Done when a v1 user can import everything into a CP with one command per
 remote and device, and the repository has no v1 coordination code left.
 
+**Progress.** Order: import, cut-over of `jara` in a folder, installers
+adapted from v1's deployment code, then removal, Linux only, docs and e2e.
+- Import done as `jara client import [PATH...] [--dry-run]` on each joined
+  client: v1's shared MCP servers (those limited to some places are named,
+  not imported) and Git identity, never replacing what the CP has; then each
+  folder v1 attached to a remote or ran conversations in (or those named) as a
+  workspace. `jara client add` brings a folder's v1 conversations along:
+  Jara's records, and Codex sessions v1 never recorded, rebuilt from Codex's
+  session files (`item_completed` messages, or older `user_message` and
+  `agent_message`), journaled with their original times and with their native
+  files in the first upload. A v1 remote host imports the same way while
+  joined as a client, then joins again as a worker.
+- The machine tests ran in the user's real data folder (no `testenv.Isolate`
+  in their `TestMain`); they are isolated now.
+
 ## Testing
 
 - Unit tests per package, with the store against a temporary directory.

@@ -93,6 +93,12 @@ func Open(root, workspace string) *Writer {
 
 // Append records one event of conversation and syncs it.
 func (w *Writer) Append(conversation, kind string, data any) error {
+	return w.AppendAt(conversation, kind, time.Now().Unix(), data)
+}
+
+// AppendAt records an event that happened at at (Unix seconds), as when
+// importing a conversation held elsewhere.
+func (w *Writer) AppendAt(conversation, kind string, at int64, data any) error {
 	if w == nil || !validName(conversation) {
 		return nil
 	}
@@ -111,7 +117,7 @@ func (w *Writer) Append(conversation, kind string, data any) error {
 		}
 		seq = max(last, readInt(filepath.Join(w.dir, conversation+".base"))) + 1
 	}
-	line, _ := json.Marshal(wire.Event{Seq: seq, At: time.Now().Unix(), Epoch: readInt(filepath.Join(w.dir, "epoch")), Kind: kind, Data: raw})
+	line, _ := json.Marshal(wire.Event{Seq: seq, At: at, Epoch: readInt(filepath.Join(w.dir, "epoch")), Kind: kind, Data: raw})
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return err
