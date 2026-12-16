@@ -58,10 +58,11 @@ func (s *Server) failover(ctx context.Context, m cpstore.Machine, note string) {
 	}
 }
 
-// busyAt says whether the session under lease was last reported in a turn.
+// busyAt says whether the session under lease was last reported in a turn,
+// or with waiting work: queued or scheduled prompts, a /crunch task.
 func (s *Server) busyAt(lease cpstore.Lease) bool {
 	s.mu.Lock()
 	st, ok := s.sessions[lease.Workspace]
 	s.mu.Unlock()
-	return ok && st.Epoch == lease.Epoch && (st.State == wire.StateBusy || st.State == wire.StateWaiting)
+	return ok && st.Epoch == lease.Epoch && (st.State == wire.StateBusy || st.State == wire.StateWaiting || st.Pending > 0)
 }

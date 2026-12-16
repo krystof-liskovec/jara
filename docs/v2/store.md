@@ -102,7 +102,7 @@ outside the store, in their own volume (`/var/lib/jara-ssh` in the image).
 |---|---|
 | `conversations` | `id*` (thread id), `workspace`, `title`, `provider`, `model`, `created_at`, `updated_at`, `last_seq`, `forked_from`, `fork_seq`, `archived` |
 | `event_segments` | `conversation*`, `number*`, `first_seq`, `last_seq`, `path`, `closed`, `sha256` |
-| `work_items` | `id*`, `workspace`, `conversation`, `kind` (`queued`/`scheduled`/`crunch`), `payload` JSON, `due_at`, `position`, `created_at`, `done_at` |
+| `work` | `workspace*`, `schedules` (the session daemon's queued and scheduled prompts, JSON), `crunch` (its `/crunch` task, JSON), `epoch`, `updated_at` |
 
 Event line format (one per line in a segment):
 

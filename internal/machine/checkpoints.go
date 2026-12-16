@@ -36,6 +36,10 @@ type checkpointer struct {
 	mu      sync.Mutex
 	spaces  map[string]*space
 	visible bool // set work aside on a branch the user sees (a client)
+	// workSent is each workspace's waiting work as last sent; workSyncing
+	// keeps one round of sending at a time.
+	workSent    map[string]string
+	workSyncing sync.Mutex
 }
 
 // space is one held workspace.
@@ -55,7 +59,7 @@ func spacesPath(dir string) string { return filepath.Join(dir, "spaces.json") }
 func (sp *space) repo() checkpoint.Repo { return checkpoint.Repo{Root: sp.Root, GitDir: sp.GitDir} }
 
 func newCheckpointer(dir string, link *atomic.Pointer[wire.Session], logger *log.Logger) *checkpointer {
-	c := &checkpointer{dir: dir, logger: logger, link: link, spaces: map[string]*space{}}
+	c := &checkpointer{dir: dir, logger: logger, link: link, spaces: map[string]*space{}, workSent: map[string]string{}}
 	if data, err := os.ReadFile(spacesPath(dir)); err == nil {
 		_ = json.Unmarshal(data, &c.spaces)
 	}
@@ -216,6 +220,16 @@ func (c *checkpointer) tick(ctx context.Context, states []wire.SessionState) {
 	if c == nil {
 		return
 	}
+	if c.workSyncing.TryLock() {
+		go func() {
+			defer c.workSyncing.Unlock()
+			for _, st := range states {
+				if c.space(st.Workspace, st.Epoch) != nil {
+					c.syncWork(ctx, st.Workspace, st.Epoch)
+				}
+			}
+		}()
+	}
 	for _, st := range states {
 		sp := c.space(st.Workspace, st.Epoch)
 		if sp == nil || st.State == wire.StateEnded {
@@ -261,6 +275,7 @@ func (c *checkpointer) final(ctx context.Context, workspace string, epoch int64)
 	if err := c.take(ctx, workspace, epoch, "final", true); err != nil {
 		c.logger.Printf("workspace %s: final checkpoint: %v", workspace, err)
 	}
+	c.syncWork(ctx, workspace, epoch)
 }
 
 // openNative opens a native stream for the lease.

@@ -148,6 +148,14 @@ var migrations = []string{
 	CREATE INDEX native_files_workspace ON native_files (workspace);`,
 	// 6: a workspace that left its home client returns there.
 	`ALTER TABLE workspaces ADD COLUMN away_from TEXT NOT NULL DEFAULT '';`,
+	// 7: a workspace's waiting work: queued and scheduled prompts, /crunch.
+	`CREATE TABLE work (
+		workspace TEXT PRIMARY KEY REFERENCES workspaces (id),
+		schedules TEXT NOT NULL DEFAULT '',
+		crunch TEXT NOT NULL DEFAULT '',
+		epoch INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL
+	);`,
 }
 
 // SchemaVersion is the schema this build writes.

@@ -218,8 +218,16 @@ otherwise the session stops and its refused events become a fork
 conversation (`events.fork`). Tests: a laptop that works offline
 continues its conversation and its file reaches a checkpoint; a laptop
 whose workspace a worker continued meanwhile uploads its offline turn as
-a fork while the CP's line keeps the worker's turn. Open: `work_items`,
-telling windows about forks, workspaces added offline, and moving v1
+a fork while the CP's line keeps the worker's turn.
+
+Waiting work (2026-12-16): the session daemon's queued and scheduled
+prompts and `/crunch` task live in its own files, as in v1. The lease
+holder sends them to the CP (`work.put`, table `work`) when they change and
+at the final checkpoint, and `workspace.prepare` installs the CP's copy
+before the next session starts, replacing anything an earlier lease left.
+Sessions report what still waits (`pending`); a machine lost or drained
+with waiting work fails over like one in a turn. Test: a prompt scheduled
+on a worker that dies runs on the next one. Open: telling windows about forks, workspaces added offline, and moving v1
 conversations with `jara client add`.
 
 - Offline detection, failover of busy leases to workers with the

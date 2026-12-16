@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -202,6 +203,10 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 		if err = s.cp.prepare(ctx, p, repo); err != nil {
 			return nil, err
 		}
+		if err = writeWork(p.Workspace, p.Work); err != nil {
+			return nil, fmt.Errorf("install the waiting work: %w", err)
+		}
+		s.cp.workGiven(p.Workspace, p.Work)
 		return prepared, nil
 	case wire.MethodSessionStart:
 		p, err := decode[wire.StartParams](params)
@@ -273,6 +278,9 @@ func (s *sessions) states() (all, changed []wire.SessionState) {
 			state = s.host.State(workspace)
 		}
 		st := wire.SessionState{Workspace: workspace, Epoch: epoch, State: state, Busy: state == wire.StateBusy}
+		if state != wire.StateEnded {
+			_, st.Pending = readWork(workspace)
+		}
 		all = append(all, st)
 		s.mu.Lock()
 		if s.last[workspace] != state {
@@ -345,7 +353,8 @@ func (s *sessions) drain(control *wire.Conn) {
 		go func() {
 			defer wg.Done()
 			state := s.host.State(workspace)
-			busy := state == wire.StateBusy || state == wire.StateWaiting
+			_, pending := readWork(workspace)
+			busy := state == wire.StateBusy || state == wire.StateWaiting || pending > 0
 			if err := s.host.Stop(ctx, workspace, wire.StopNow); err != nil {
 				s.logger.Printf("workspace %s: stop: %v", workspace, err)
 			}

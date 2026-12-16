@@ -142,12 +142,16 @@ func (s *Server) open(ctx context.Context, name string, o openOptions) (Workspac
 	if err != nil {
 		return fail("read the latest checkpoint", err)
 	}
+	work, err := s.workFiles(ctx, w.ID)
+	if err != nil {
+		return fail("read the waiting work", err)
+	}
 	control := target.control.Load()
 	var prepared wire.PrepareResult
 	callCtx, cancel := context.WithTimeout(ctx, prepareTimeout)
 	err = control.Call(callCtx, wire.MethodWorkspacePrepare, wire.PrepareParams{Workspace: w.ID, Epoch: lease.Epoch,
 		Name: w.Name, Kind: w.Kind, Origin: w.Origin, Branch: w.Branch, CheckpointSeq: lease.CheckpointSeq,
-		Path: paths[target.machine.ID], Checkpoint: from}, &prepared)
+		Path: paths[target.machine.ID], Checkpoint: from, Work: work}, &prepared)
 	cancel()
 	if err != nil {
 		return fail("prepare the workspace", err)

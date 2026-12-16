@@ -40,6 +40,8 @@ type PrepareParams struct {
 	Path          string `json:"path,omitempty"` // where it was kept before, if known
 	// Checkpoint is the one to continue from, when the workspace has one.
 	Checkpoint *Checkpoint `json:"checkpoint,omitempty"`
+	// Work is the waiting work the session starts with.
+	Work WorkFiles `json:"work"`
 }
 
 // PrepareResult says where the workspace is and what it has applied.

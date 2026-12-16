@@ -24,6 +24,7 @@ type WorkspaceStatus struct {
 	Machine string         `json:"machine,omitempty"` // the lease holder's name
 	Linked  bool           `json:"linked,omitempty"`  // the holder is linked
 	Session string         `json:"session,omitempty"` // its last reported state
+	Pending int            `json:"pending,omitempty"` // waiting prompts and tasks
 }
 
 // linkOf returns machine's current link, or nil.
@@ -74,7 +75,7 @@ func (s *Server) workspaceStatus(ctx context.Context, w cpstore.Workspace) (Work
 	status.Linked = s.linkOf(lease.Machine) != nil
 	s.mu.Lock()
 	if st, ok := s.sessions[w.ID]; ok && st.Epoch == lease.Epoch {
-		status.Session = st.State
+		status.Session, status.Pending = st.State, st.Pending
 	}
 	s.mu.Unlock()
 	return status, nil
@@ -124,6 +125,8 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 		return s.forkEvents(ctx, l, params)
 	case method == wire.MethodLeaseResume && !note:
 		return s.resumeLease(ctx, l, params)
+	case method == wire.MethodWorkPut && !note:
+		return s.putWork(ctx, l, params)
 	case method == wire.MethodCheckpointCommit && !note:
 		return s.commitCheckpoint(ctx, l, params)
 	case method == wire.MethodLeaseRelease && !note:

@@ -240,6 +240,18 @@ it fetches the native files (`native` stream with `get`) and installs them
 at its own path; a conversation whose current agent session did not arrive
 continues from a briefing on its transcript.
 
+### Waiting work
+
+| Method | Direction | Purpose |
+|---|---|---|
+| `work.put {workspace, epoch, files: {schedules, crunch}}` | machine → CP | the session daemon's queued and scheduled prompts and `/crunch` task, as its files hold them, when they change and before the lease ends |
+
+`workspace.prepare` carries `work: {schedules, crunch}`, which the machine
+writes before starting the session (an empty part removes the file).
+`session.state` and heartbeats report `pending`, the prompts and tasks
+still waiting; the CP fails over a lost machine's lease with waiting work
+like one in a turn.
+
 ### Offline work (clients)
 
 | Method | Direction | Purpose |

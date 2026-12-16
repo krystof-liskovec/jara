@@ -70,3 +70,34 @@ func (s *Server) forkEvents(ctx context.Context, l *link, params json.RawMessage
 	s.log.Printf("%s: events of %s written offline at epoch %d are kept as the fork %s", l.machine.Name, p.Conversation, p.Epoch, id)
 	return wire.ForkResult{Conversation: id, AckedSeq: acked}, nil
 }
+
+// putWork stores a workspace's waiting work from the lease holder.
+func (s *Server) putWork(ctx context.Context, l *link, params json.RawMessage) (any, error) {
+	var p wire.WorkParams
+	if json.Unmarshal(params, &p) != nil || p.Workspace == "" {
+		return nil, &wire.Error{Code: wire.CodeInvalidParams, Message: "invalid parameters"}
+	}
+	for _, part := range []json.RawMessage{p.Files.Schedules, p.Files.Crunch} {
+		if len(part) > 0 && !json.Valid(part) || len(part) > 4<<20 {
+			return nil, &wire.Error{Code: wire.CodeInvalidParams, Message: "invalid work"}
+		}
+	}
+	err := s.store.PutWork(ctx, p.Workspace, l.machine.ID, p.Epoch, cpstore.Work{Schedules: string(p.Files.Schedules), Crunch: string(p.Files.Crunch)})
+	if errors.Is(err, cpstore.ErrStaleEpoch) {
+		return nil, wire.Errorf(wire.ReasonStaleEpoch, "the lease moved on")
+	}
+	return struct{}{}, err
+}
+
+// workFiles is the waiting work a session on workspace starts with.
+func (s *Server) workFiles(ctx context.Context, workspace string) (wire.WorkFiles, error) {
+	w, err := s.store.WorkOf(ctx, workspace)
+	var files wire.WorkFiles
+	if w.Schedules != "" {
+		files.Schedules = json.RawMessage(w.Schedules)
+	}
+	if w.Crunch != "" {
+		files.Crunch = json.RawMessage(w.Crunch)
+	}
+	return files, err
+}
