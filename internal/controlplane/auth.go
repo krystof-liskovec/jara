@@ -1,0 +1,170 @@
+package controlplane
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"golang.org/x/term"
+
+	"krystof.liskovec/jara/internal/cpstore"
+)
+
+const authUsage = `jara cp auth: the provider logins the control plane holds
+
+  jara cp auth status     which logins the control plane has
+  jara cp auth codex      sign the token keeper in to ChatGPT (device code)
+  jara cp auth claude     store a token from claude setup-token (read from stdin)
+`
+
+// setupTokenLifetime is how long a claude setup-token token is assumed to
+// last; the control plane warns before then.
+const setupTokenLifetime = 365 * 24 * time.Hour
+
+func authCommand(home string, args []string) error {
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
+		fmt.Print(authUsage)
+		return nil
+	}
+	switch args[0] {
+	case "status":
+		a, err := Admin(home, AdminRequest{Command: "credentials"})
+		if err != nil {
+			return err
+		}
+		if len(a.Credentials) == 0 {
+			fmt.Println("No logins yet: jara cp auth codex, jara cp auth claude.")
+			return nil
+		}
+		w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+		fmt.Fprintln(w, "PROVIDER\tKIND\tACCOUNT\tUPDATED\tEXPIRES")
+		for _, c := range a.Credentials {
+			expires := "-"
+			if c.ExpiresAt != 0 {
+				expires = time.Unix(c.ExpiresAt, 0).Format("2006-01-02")
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", c.Provider, c.Kind, c.Account, time.Unix(c.UpdatedAt, 0).Format("2006-01-02 15:04"), expires)
+		}
+		return w.Flush()
+	case "codex":
+		return authCodex(home)
+	case "claude":
+		return authClaude(home)
+	case "lease":
+		// Hidden, for the owner and the spikes: prints a credential's
+		// material as JSON. Machines will lease over their link instead.
+		if len(args) != 2 {
+			return fmt.Errorf("use jara cp auth lease codex|claude")
+		}
+		a, err := Admin(home, AdminRequest{Command: "credential-lease", Target: args[1]})
+		if err != nil {
+			return err
+		}
+		fmt.Println(a.Value)
+		return nil
+	}
+	return fmt.Errorf("unknown command jara cp auth %s; see jara cp auth help", args[0])
+}
+
+// authCodex signs the token keeper in with a device code, in this terminal.
+func authCodex(home string) error {
+	if err := os.MkdirAll(keeperHome(home), 0700); err != nil {
+		return err
+	}
+	cmd := exec.Command(codexBinary(), "login", "--device-auth")
+	cmd.Env = append(os.Environ(), "CODEX_HOME="+keeperHome(home))
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("codex login: %w", err)
+	}
+	token, err := readKeeperToken(home)
+	if err != nil {
+		return err
+	}
+	if _, err = Admin(home, AdminRequest{Command: "credential-set", Target: "codex", Role: "chatgpt", Name: token.AccountID}); err != nil {
+		return err
+	}
+	fmt.Println("The control plane holds the Codex login; machines get access tokens from it.")
+	return nil
+}
+
+// authClaude stores a setup-token token, typed (hidden) or piped in.
+func authClaude(home string) error {
+	var token string
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		fmt.Fprint(os.Stderr, "Run claude setup-token (anywhere), then paste the token here: ")
+		data, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return err
+		}
+		token = string(data)
+	} else {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return fmt.Errorf("pipe the token from claude setup-token into jara cp auth claude")
+		}
+		token = line
+	}
+	token = strings.TrimSpace(token)
+	if token == "" || strings.ContainsAny(token, " \t\r\n") {
+		return fmt.Errorf("that does not look like a token from claude setup-token")
+	}
+	if _, err := Admin(home, AdminRequest{Command: "credential-set", Target: "claude", Role: "setup-token", Value: token}); err != nil {
+		return err
+	}
+	fmt.Println("The control plane holds the Claude Code token; machines get it per session.")
+	return nil
+}
+
+// credentialAdmin serves the credential commands of AdminRequest.
+func (s *Server) credentialAdmin(ctx context.Context, r AdminRequest, a *AdminAnswer) error {
+	switch r.Command {
+	case "credentials":
+		list, err := s.store.Credentials(ctx)
+		a.Credentials = list
+		return err
+	case "credential-set":
+		c := cpstore.Credential{Provider: r.Target, Kind: r.Role, Account: r.Name}
+		switch r.Target {
+		case "claude":
+			c.Secret, c.ExpiresAt = []byte(r.Value), time.Now().Add(setupTokenLifetime).Unix()
+		case "codex":
+		default:
+			return fmt.Errorf("unknown provider %q", r.Target)
+		}
+		return s.store.SetCredential(ctx, c, "owner")
+	case "credential-lease":
+		var material any
+		switch r.Target {
+		case "codex":
+			token, err := s.codexToken(ctx, false)
+			if err != nil {
+				return err
+			}
+			material = token
+		case "claude":
+			c, err := s.store.Credential(ctx, "claude")
+			if errors.Is(err, cpstore.ErrNotFound) {
+				return fmt.Errorf("the control plane has no Claude Code token: jara cp auth claude")
+			}
+			if err != nil {
+				return err
+			}
+			material = map[string]any{"token": string(c.Secret), "expires_at": c.ExpiresAt}
+		default:
+			return fmt.Errorf("unknown provider %q", r.Target)
+		}
+		data, _ := json.Marshal(material)
+		a.Value = string(data)
+		return nil
+	}
+	return fmt.Errorf("unknown command %q", r.Command)
+}

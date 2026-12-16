@@ -30,6 +30,7 @@ const cpUsage = `jara cp: the control plane
   jara cp machines label NAME +a -b             change a machine's labels
   jara cp config get|set KEY [VALUE]            address, ssh-user
   jara cp keys [add FILE [--name N] [--connect-only] | remove FINGERPRINT]
+  jara cp auth status|codex|claude              the provider logins the control plane holds
   jara cp audit                                 the latest audit entries
   jara cp sshd-config                           the sshd settings to install
 `
@@ -65,6 +66,8 @@ func Main(args []string) error {
 		return configCommand(home, args[1:])
 	case "keys":
 		return clientKeysCommand(home, args[1:])
+	case "auth":
+		return authCommand(home, args[1:])
 	case "audit":
 		a, err := Admin(home, AdminRequest{Command: "audit"})
 		if err != nil {

@@ -96,6 +96,7 @@ type Conn struct {
 	pending map[string]chan message
 	closed  chan struct{}
 	err     error
+	plain   bool // never compress: the other side is not Jara
 }
 
 const compressAbove = 4 << 10
@@ -109,6 +110,14 @@ var (
 // NewConn starts serving rw; it ends when rw fails or Close is called.
 func NewConn(rw io.ReadWriteCloser, handler Handler) *Conn {
 	c := &Conn{rw: rw, handler: handler, pending: map[string]chan message{}, closed: make(chan struct{})}
+	go c.serve()
+	return c
+}
+
+// NewPlainConn is NewConn for a peer that is not Jara, such as `codex
+// app-server`: messages are never compressed.
+func NewPlainConn(rw io.ReadWriteCloser, handler Handler) *Conn {
+	c := &Conn{rw: rw, handler: handler, pending: map[string]chan message{}, closed: make(chan struct{}), plain: true}
 	go c.serve()
 	return c
 }
@@ -132,7 +141,7 @@ func (c *Conn) write(m message) error {
 	if err != nil {
 		return err
 	}
-	if len(data) > compressAbove {
+	if len(data) > compressAbove && !c.plain {
 		data, _ = json.Marshal(message{Z: base64.StdEncoding.EncodeToString(encoder.EncodeAll(data, nil))})
 	}
 	c.writeMu.Lock()

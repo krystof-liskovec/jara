@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -171,5 +172,30 @@ func TestLinkStateAndRevoke(t *testing.T) {
 	}
 	if log, _ := s.AuditLog(ctx, 10); len(log) < 4 {
 		t.Fatalf("audit log too short: %+v", log)
+	}
+}
+
+func TestCredentialsAreEncryptedAtRest(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	if err := s.SetCredential(ctx, Credential{Provider: "claude", Kind: "setup-token", Secret: []byte("sk-secret-value")}, "owner"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Credential(ctx, "claude")
+	if err != nil || string(c.Secret) != "sk-secret-value" || c.Kind != "setup-token" {
+		t.Fatalf("credential: %+v %v", c, err)
+	}
+	var sealed []byte
+	if err = s.Read().QueryRow(`SELECT ciphertext FROM credentials WHERE provider = 'claude'`).Scan(&sealed); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sealed), "sk-secret") {
+		t.Fatal("the secret is stored in the clear")
+	}
+	if list, _ := s.Credentials(ctx); len(list) != 1 || list[0].Secret != nil {
+		t.Fatalf("list: %+v", list)
+	}
+	if _, err = s.Credential(ctx, "codex"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing credential: %v", err)
 	}
 }

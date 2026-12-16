@@ -53,6 +53,16 @@ var migrations = []string{
 		kind TEXT NOT NULL CHECK (kind IN ('owner', 'connect-only')),
 		added_at INTEGER NOT NULL
 	);`,
+	// 2: provider credentials, encrypted with secret.key.
+	`CREATE TABLE credentials (
+		provider TEXT PRIMARY KEY,
+		kind TEXT NOT NULL,
+		account TEXT NOT NULL DEFAULT '',
+		ciphertext BLOB,
+		nonce BLOB,
+		expires_at INTEGER NOT NULL DEFAULT 0,
+		updated_at INTEGER NOT NULL
+	);`,
 }
 
 // SchemaVersion is the schema this build writes.

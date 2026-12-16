@@ -55,6 +55,8 @@ type Server struct {
 	log   *log.Logger
 	mu    sync.Mutex
 	links map[string]*link // machine ID → its current link
+	// keeperMu serializes the Codex token keeper's refreshes.
+	keeperMu sync.Mutex
 }
 
 // request is the first line every local connection sends.

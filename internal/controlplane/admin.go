@@ -29,14 +29,15 @@ type AdminRequest struct {
 
 // AdminAnswer carries a command's result or error.
 type AdminAnswer struct {
-	Error    string               `json:"error,omitempty"`
-	Code     string               `json:"code,omitempty"`
-	Invite   *cpstore.Invite      `json:"invite,omitempty"`
-	Invites  []cpstore.Invite     `json:"invites,omitempty"`
-	Machines []MachineStatus      `json:"machines,omitempty"`
-	Keys     []cpstore.ClientKey  `json:"keys,omitempty"`
-	Audit    []cpstore.AuditEntry `json:"audit,omitempty"`
-	Value    string               `json:"value,omitempty"`
+	Error       string               `json:"error,omitempty"`
+	Code        string               `json:"code,omitempty"`
+	Invite      *cpstore.Invite      `json:"invite,omitempty"`
+	Invites     []cpstore.Invite     `json:"invites,omitempty"`
+	Machines    []MachineStatus      `json:"machines,omitempty"`
+	Keys        []cpstore.ClientKey  `json:"keys,omitempty"`
+	Audit       []cpstore.AuditEntry `json:"audit,omitempty"`
+	Credentials []cpstore.Credential `json:"credentials,omitempty"`
+	Value       string               `json:"value,omitempty"`
 }
 
 // MachineStatus is a machine and whether it is linked now.
@@ -141,6 +142,8 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		log, err := s.store.AuditLog(ctx, 50)
 		a.Audit = log
 		return err
+	case "credentials", "credential-set", "credential-lease":
+		return s.credentialAdmin(ctx, r, a)
 	}
 	return fmt.Errorf("unknown command %q", r.Command)
 }
