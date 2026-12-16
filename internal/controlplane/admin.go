@@ -31,6 +31,7 @@ type AdminRequest struct {
 	On      string          `json:"on,omitempty"` // a machine
 	Prompt  string          `json:"prompt,omitempty"`
 	MCP     *wire.MCPServer `json:"mcp,omitempty"`
+	Path    string          `json:"path,omitempty"` // a folder on a machine
 }
 
 // AdminAnswer carries a command's result or error.
@@ -53,12 +54,14 @@ type AdminAnswer struct {
 	Releases      []cpstore.Release       `json:"releases,omitempty"`
 	Updates       []cpstore.MachineUpdate `json:"updates,omitempty"`
 	Usage         *usage.Report           `json:"usage,omitempty"`
+	Folders       []wire.FolderInfo       `json:"folders,omitempty"`
 }
 
 // MachineStatus is a machine and whether it is linked now.
 type MachineStatus struct {
 	cpstore.Machine
 	Linked bool `json:"linked"`
+	Serves bool `json:"serves,omitempty"` // a linked client that serves as a worker
 }
 
 // Settings the owner may change.
@@ -103,7 +106,11 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		machines, err := s.store.Machines(ctx)
 		online := s.online()
 		for _, m := range machines {
-			a.Machines = append(a.Machines, MachineStatus{Machine: m, Linked: online[m.ID]})
+			status := MachineStatus{Machine: m, Linked: online[m.ID]}
+			if l := s.linkOf(m.ID); l != nil && m.Role == cpstore.RoleClient {
+				status.Serves = l.serves.Load()
+			}
+			a.Machines = append(a.Machines, status)
 		}
 		return err
 	case "revoke":
@@ -172,6 +179,8 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		return err
 	case "credentials", "credential-set", "credential-lease", "credential-remove":
 		return s.credentialAdmin(ctx, r, a)
+	case "folders", "folder-add":
+		return s.folderAdmin(ctx, r, a)
 	case "workspace-add", "workspaces", "open", "stop", "workspace-delete", "workspace-branch":
 		return s.workspaceAdmin(ctx, r, a)
 	case "conversations", "events":

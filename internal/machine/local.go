@@ -100,6 +100,14 @@ func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[
 		serveLocalAccess(conn, session, r)
 		return
 	}
+	if r.Action == wire.UIServe && sess != nil {
+		if err := sess.tellServes(); err != nil {
+			fail(err)
+			return
+		}
+		_ = wire.WriteJSONLine(conn, struct{}{})
+		return
+	}
 	if session == nil && r.Action == wire.UIAdd && r.Add != nil && sess != nil && sess.host != nil {
 		added, err := sess.addOffline(*r.Add)
 		if err != nil {

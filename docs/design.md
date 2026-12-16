@@ -28,7 +28,11 @@ place, and the rest of the system executes.
    - **Clients** are workstations. A client runs Jara's interface and runs
      agents for the workspaces its user opens there. It reaches the CP and,
      only through the CP, the workers. The CP never gives a client work it
-     did not ask for, failover included.
+     did not ask for, failover included. A client its owner lets **serve**
+     (`jara client serve on`, set on the client only) also takes a worker's
+     work, but only when someone picks it: any workspace, new workspaces in
+     its Git checkouts, and the owner's shells and forwards. Automatic
+     placement and failover still skip it.
 3. Agent traffic means the **agent protocol stream** (Jara's app-server
    JSON-RPC: threads, turns, items, diffs, approvals, tool calls). The CP
    records it as the conversation's event log. Jara does not proxy or record
@@ -217,6 +221,12 @@ there or it returns home.
   connections between machines.
 - Workers accept nothing inbound. Shells and port forwards to them run
   as streams over their own link, opened by the CP on behalf of a window.
+  A serving client accepts them too; any other client refuses them itself,
+  as it refuses workspaces it has no folder for, so a compromised CP cannot
+  turn a workstation into a worker.
+- A phone's launcher starts and opens workspaces on a serving client,
+  including new ones from its Git checkouts (`jara cp folders CLIENT`), but
+  never opens a shell: phone keys stay chat-only.
 - The owner's admin key logs in to the CP normally. Machine and phone keys are
   forced to their commands, and sshd reads them from the store through
   `AuthorizedKeysCommand`, so no process can add a login key to a file.

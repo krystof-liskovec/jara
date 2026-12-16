@@ -176,6 +176,16 @@ heartbeat or the link closing; see failover in the design.
 
 `note` is the text the agent is given when it continues an interrupted turn.
 
+A client in its own folder answers `workspace.prepare` with `"folder":true`,
+which makes it the workspace's home. A **serving** client (hello capability
+`"serves":true`; `machine.serves {serves}` notifies a change) prepares any
+other workspace as a worker does, without `folder`, and serves `shell` and
+`forward` streams. It also answers `folders.list` (its Git checkouts under its
+user's home, and the folders it added) and `folder.add {path}` (one of those
+becomes a workspace; result `{workspace, name}`). A client that does not serve
+refuses all of these itself. The CP never picks a client by itself: a serving
+client runs only what is opened on it by name.
+
 ### Events
 
 ```json

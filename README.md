@@ -98,6 +98,19 @@ there instead: a system user and a `jara-worker` systemd unit; see
 Give a worker container `--stop-timeout 30` so it can hand its sessions over
 when it stops; the installer does.
 
+## Let your PC serve as a worker
+
+```sh
+jara client serve on        # on the PC; off again with  jara client serve off
+```
+
+The control plane can then run any workspace on the PC when you pick it, from
+the phone's launcher or with `jara cp open NAME --on PC`, start a new workspace
+in one of the PC's Git checkouts (`jara cp folders PC [add PATH]`, or "New
+workspace from a folder here" in the launcher), and give you its shell and
+ports (`jara cp shell PC`). Automatic placement and failover still leave the
+PC alone, and the phone's launcher never opens a shell.
+
 ## Phones and other windows
 
 Add a phone's key on the control plane with `jara cp keys add FILE

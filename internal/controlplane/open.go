@@ -180,7 +180,7 @@ func (s *Server) open(ctx context.Context, name string, o openOptions) (Workspac
 		return WorkspaceStatus{}, err
 	}
 	s.log.Printf("%s: runs on %s at epoch %d", w.Name, target.machine.Name, lease.Epoch)
-	s.noteHome(ctx, w, previous, target, o)
+	s.noteHome(ctx, w, previous, target, o, prepared.Folder)
 	return s.workspaceStatus(ctx, w)
 }
 
@@ -189,12 +189,13 @@ func (s *Server) open(ctx context.Context, name string, o openOptions) (Workspac
 // named means no home; and a workspace that left its home client for a
 // worker, by failover or a window opened elsewhere, is away from it and
 // returns there (see returnHome).
-func (s *Server) noteHome(ctx context.Context, w cpstore.Workspace, previous cpstore.Lease, target *link, o openOptions) {
+func (s *Server) noteHome(ctx context.Context, w cpstore.Workspace, previous cpstore.Lease, target *link, o openOptions, folder bool) {
 	var err error
 	switch {
-	case target.machine.Role == cpstore.RoleClient:
+	case target.machine.Role == cpstore.RoleClient && folder:
 		err = s.store.SetHome(ctx, w.ID, target.machine.ID, "owner")
-	case o.On != "":
+	case target.machine.Role == cpstore.RoleClient, o.On != "":
+		// A client serving as a worker is named like one.
 		if w.HomeClient != "" {
 			err = s.store.SetHome(ctx, w.ID, "", "owner")
 		}

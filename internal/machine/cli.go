@@ -153,6 +153,9 @@ const clientUsage = `jara client: this workstation as a client of a control plan
   jara client shell WORKER                a login shell on a worker, through the control plane
   jara client forward WORKER PORT [LOCAL_PORT]
                                           a worker's loopback port at 127.0.0.1 here
+  jara client serve [on|off]              also serve as a worker: picked workspaces run
+                                          here, new ones start in its Git checkouts, and
+                                          the owner reaches its shell and ports
   jara client update                      install the release the control plane
                                           offers, then restart the Jara daemon
 
@@ -182,6 +185,8 @@ func ClientCommand(args []string) error {
 		return Run(ctx, dir, log.New(os.Stderr, "", log.LstdFlags))
 	case "add":
 		return addCommand(dir, args[1:])
+	case "serve":
+		return serveCommand(dir, args[1:])
 	case "update":
 		return UpdateClient(dir, os.Stdout)
 	case "shell", "forward":

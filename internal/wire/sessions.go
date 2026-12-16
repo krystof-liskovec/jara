@@ -55,6 +55,9 @@ type PrepareParams struct {
 type PrepareResult struct {
 	Path       string `json:"path"`
 	AppliedSeq int64  `json:"applied_seq"`
+	// Folder: a client runs it in its own folder, so the client is its
+	// home; a serving client that took it like a worker leaves it false.
+	Folder bool `json:"folder,omitempty"`
 }
 
 // StartParams starts a workspace's session.
@@ -139,6 +142,7 @@ type AppendResult struct {
 const (
 	UIWindow     = "window"     // a window on a workspace's session
 	UIWorkspaces = "workspaces" // the workspaces, as JSON, then the stream closes
+	UIServe      = "serve"      // the client's serve setting changed: the daemon tells the control plane
 	// Adding a workspace from a client: UIAdd creates it and lends the client
 	// its lease (answer: AddResult), the client pushes its first checkpoint,
 	// and UICommit records it and ends the lease; UIRelease ends the lease

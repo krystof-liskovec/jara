@@ -27,6 +27,14 @@ type link struct {
 	// limited: the machine is too old for this control plane; it only
 	// catches up (wire.Negotiate).
 	limited bool
+	// serves: a client that also serves as a worker (wire.CapabilityServes).
+	serves atomic.Bool
+}
+
+// runsAnything says whether any workspace may run on the machine when
+// picked: a worker, or a client that serves.
+func (l *link) runsAnything() bool {
+	return l.machine.Role == cpstore.RoleWorker || l.machine.Role == cpstore.RoleClient && l.serves.Load()
 }
 
 // placeable says whether new work may go to the machine.
@@ -133,6 +141,7 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 		return wire.Welcome{}, err
 	}
 	l.updateFailure = h.UpdateFailure
+	l.serves.Store(l.machine.Role == cpstore.RoleClient && h.Capabilities[wire.CapabilityServes] == true)
 	if h.Machine.Role != l.machine.Role {
 		return wire.Welcome{}, wire.Errorf(wire.ReasonNotPermitted, "this machine joined as a %s, not a %s", l.machine.Role, h.Machine.Role)
 	}

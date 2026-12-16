@@ -1,11 +1,13 @@
 package controlplane
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/wire"
 )
 
 func TestTheLauncherShowsWhereWorkRunsAndWhereItCanGo(t *testing.T) {
@@ -107,4 +109,39 @@ func TestTheLauncherOffersAWorktreeOnWorkers(t *testing.T) {
 			t.Fatal("a workspace without a checkpoint offers a worktree")
 		}
 	}
+}
+
+func TestTheLauncherOffersAServingClientAndItsFolders(t *testing.T) {
+	d := launcherData{
+		Machines: []MachineStatus{
+			{Machine: cpstore.Machine{ID: "m1", Name: "build-1", Role: cpstore.RoleWorker}, Linked: true},
+			{Machine: cpstore.Machine{ID: "m2", Name: "pc", Role: cpstore.RoleClient}, Linked: true, Serves: true},
+			{Machine: cpstore.Machine{ID: "m3", Name: "laptop", Role: cpstore.RoleClient}, Linked: true},
+		},
+		Workspaces: []WorkspaceStatus{{Workspace: cpstore.Workspace{ID: "wn", Name: "new"}}},
+		Folders:    map[string][]wire.FolderInfo{"pc": {{Path: "/home/me/a"}, {Path: "/home/me/b", Workspace: "b"}}},
+	}
+	l, actions := buildLauncher(d, time.Unix(1_800_000_000, 0))
+	start := actions[0][0]
+	var on []string
+	for _, a := range start {
+		on = append(on, a.On)
+	}
+	if !slices.Contains(on, "pc") || slices.Contains(on, "laptop") {
+		t.Fatalf("new's places: %v", on)
+	}
+	for i, p := range l.Projects {
+		if p.Title != "pc" {
+			continue
+		}
+		row := p.Rows[0]
+		if row.Title != "New workspace from a folder here" || len(row.Ask.Options) != 1 {
+			t.Fatalf("pc's first row: %+v", row)
+		}
+		if got := actions[i][0]; len(got) != 1 || got[0] != (LauncherAction{Kind: "folder", On: "pc", Path: "/home/me/a"}) {
+			t.Fatalf("pc's folder actions: %+v", got)
+		}
+		return
+	}
+	t.Fatal("no machine section for pc")
 }

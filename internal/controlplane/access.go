@@ -29,10 +29,10 @@ func (s *Server) openOnWorker(ctx context.Context, actor string, kind string, he
 	if err != nil {
 		return nil, wire.Errorf(wire.ReasonNotPermitted, "no worker %s", target.Worker)
 	}
-	if m.Role != cpstore.RoleWorker {
-		return nil, wire.Errorf(wire.ReasonNotPermitted, "%s is a %s; shells and forwards reach workers only", m.Name, m.Role)
-	}
 	l := s.linkOf(m.ID)
+	if m.Role != cpstore.RoleWorker && (l == nil || !l.runsAnything()) {
+		return nil, wire.Errorf(wire.ReasonNotPermitted, "%s is a %s that does not serve as a worker; shells and forwards reach workers only", m.Name, m.Role)
+	}
 	if l == nil {
 		return nil, wire.Errorf(wire.ReasonUnavailable, "%s is not linked now", m.Name)
 	}

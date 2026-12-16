@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"krystof.liskovec/jara/internal/checkpoint"
@@ -49,11 +50,14 @@ var SessionHost, ClientHost Host
 type sessions struct {
 	dir    string
 	host   Host
-	worker bool // serves shells and forwards; a client never does
-	logger *log.Logger
-	mu     sync.Mutex
-	epochs map[string]int64 // the highest epoch seen per workspace
-	held   map[string]bool  // workspaces whose lease this machine holds
+	worker bool // serves shells and forwards; a client only when it serves
+	client bool
+	// control is the current link's control connection, nil before one.
+	control atomic.Pointer[wire.Conn]
+	logger  *log.Logger
+	mu      sync.Mutex
+	epochs  map[string]int64 // the highest epoch seen per workspace
+	held    map[string]bool  // workspaces whose lease this machine holds
 	// offline marks held leases whose session ran while the client was not
 	// linked; the control plane decides on them when it links again.
 	offline map[string]bool
@@ -197,6 +201,8 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 		return nil, errNoHost
 	}
 	switch method {
+	case wire.MethodFoldersList, wire.MethodFolderAdd:
+		return s.handleServing(ctx, method, params)
 	case wire.MethodSessionNotice:
 		p, err := decode[wire.NoticeParams](params)
 		if err != nil {
@@ -337,7 +343,7 @@ func (s *sessions) serveStreams(ctx context.Context, link *wire.Session) {
 }
 
 func (s *sessions) serveStream(ctx context.Context, in *wire.Incoming) {
-	if (in.Type == wire.StreamShell || in.Type == wire.StreamForward) && s.worker {
+	if (in.Type == wire.StreamShell || in.Type == wire.StreamForward) && s.serves() {
 		s.serveAccess(in)
 		return
 	}

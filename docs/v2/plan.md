@@ -424,7 +424,8 @@ and offline after the container is recreated. Not yet:
 ## Settled after review (2026-12-16)
 
 - Linux only (amd64, arm64) for every role; macOS and Windows may come later.
-- Failover never goes to a client; workstations are "clients", servers are
+- Failover never goes to a client (a serving client too runs only what is
+  picked for it); workstations are "clients", servers are
   "workers".
 - Retention defaults were checked against Claude Code's and Codex's own
   retention; see the [store](store.md#retention).

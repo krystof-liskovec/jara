@@ -92,6 +92,15 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 		}
 		s.sessionState(ctx, l, st)
 		return nil, nil
+	case method == wire.MethodMachineServes && note:
+		var p wire.ServesParams
+		if l.machine.Role != cpstore.RoleClient || json.Unmarshal(params, &p) != nil {
+			return nil, nil
+		}
+		l.serves.Store(p.Serves)
+		_ = s.store.Record(ctx, l.machine.ID, "machine.serves", l.machine.ID, map[string]bool{"serves": p.Serves})
+		s.log.Printf("%s: serves as a worker: %v", l.machine.Name, p.Serves)
+		return nil, nil
 	case method == wire.MethodLeaseClaim && !note:
 		if l.machine.Role != cpstore.RoleClient {
 			return nil, wire.Errorf(wire.ReasonNotPermitted, "only a client claims workspaces; workers are given them")

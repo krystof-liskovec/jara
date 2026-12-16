@@ -14,6 +14,7 @@ import (
 
 	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/tui"
+	"krystof.liskovec/jara/internal/wire"
 )
 
 // The launcher is what `jara cp connect` shows on a terminal, the screen a
@@ -29,14 +30,16 @@ type launcherData struct {
 	Workspaces    []WorkspaceStatus
 	Conversations map[string][]cpstore.Conversation // by workspace ID
 	Machines      []MachineStatus
+	Folders       map[string][]wire.FolderInfo // what each serving client offers, by name
 }
 
 // LauncherAction is what choosing a row (and answering its question) does.
 type LauncherAction struct {
-	Kind         string // open, new, worktree, move, stop, delete, refresh
+	Kind         string // open, new, worktree, folder, move, stop, delete, refresh
 	Workspace    string // its name
 	Conversation string
 	On           string // the machine to start it on; "" lets the CP place it
+	Path         string // folder: the serving client's folder to add
 }
 
 // a place a workspace can start on.
@@ -58,16 +61,19 @@ func (d launcherData) places(ws WorkspaceStatus, except string) []place {
 			out = append(out, place{m.Name, m.Name, "worker"})
 		case m.ID == ws.HomeClient:
 			out = append(out, place{m.Name, m.Name, "in its own folder"})
+		case m.Serves:
+			out = append(out, place{m.Name, m.Name, "client, serves as a worker"})
 		}
 	}
 	return out
 }
 
-// isWorker says whether the machine named name is a worker.
+// isWorker says whether the machine named name takes a worker's work: a
+// worker, or a client that serves as one.
 func (d launcherData) isWorker(name string) bool {
 	for _, m := range d.Machines {
 		if m.Name == name {
-			return m.Role == cpstore.RoleWorker
+			return m.Role == cpstore.RoleWorker || m.Serves
 		}
 	}
 	return false
@@ -230,9 +236,23 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 		if m.JaraVersion != "" {
 			status += " · Jara " + m.JaraVersion
 		}
+		if m.Serves {
+			status += " · serves as a worker"
+		}
 		p := tui.Project{Item: tui.Item{Icon: "▣", Title: m.Name, Detail: m.Role, Badge: state, Tone: tone}, Section: "MACHINES",
 			Status: status, StatusTone: tone, Empty: "Nothing runs here"}
 		var rows [][]LauncherAction
+		if offered := d.newFolders(m.Name); len(offered) > 0 {
+			q := &tui.Question{Prompt: "A new workspace from which folder on " + m.Name + "?"}
+			var acts []LauncherAction
+			for _, f := range offered {
+				q.Options = append(q.Options, tui.Item{Icon: "▸", Title: f.Path})
+				acts = append(acts, LauncherAction{Kind: "folder", On: m.Name, Path: f.Path})
+			}
+			p.Rows = append(p.Rows, tui.Item{Icon: "+", Title: "New workspace from a folder here", Detail: "one of its Git checkouts",
+				Tone: tui.ToneAccent, Ask: q})
+			rows = append(rows, acts)
+		}
 		for _, ws := range d.Workspaces {
 			if machine, on := running(ws); on && machine == m.Name {
 				p.Rows = append(p.Rows, tui.Item{Icon: "◆", Title: ws.Name, Detail: ws.Session})
@@ -263,7 +283,27 @@ func loadLauncher(home string) (launcherData, error) {
 	}
 	m, err := Admin(home, AdminRequest{Command: "machines"})
 	d.Machines = m.Machines
+	d.Folders = map[string][]wire.FolderInfo{}
+	for _, machine := range d.Machines {
+		if machine.Serves {
+			if f, err := Admin(home, AdminRequest{Command: "folders", Target: machine.Name}); err == nil {
+				d.Folders[machine.Name] = f.Folders
+			}
+		}
+	}
 	return d, err
+}
+
+// newFolders are the folders the serving client named name offers that are
+// not workspaces yet.
+func (d launcherData) newFolders(name string) []wire.FolderInfo {
+	var out []wire.FolderInfo
+	for _, f := range d.Folders[name] {
+		if f.Workspace == "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // launch runs the launcher until its user leaves it.
@@ -319,6 +359,12 @@ func (a LauncherAction) Do(home string) (string, error) {
 		if _, err := Admin(home, AdminRequest{Command: "stop", Target: a.Workspace}); err != nil {
 			return "", err
 		}
+	case "folder":
+		added, err := Admin(home, AdminRequest{Command: "folder-add", Target: a.On, Path: a.Path})
+		if err != nil {
+			return "", err
+		}
+		a.Workspace, a.Kind, a.On = added.Workspaces[0].Name, "new", ""
 	case "worktree":
 		branched, err := Admin(home, AdminRequest{Command: "workspace-branch", Target: a.Workspace})
 		if err != nil {

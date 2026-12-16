@@ -41,7 +41,7 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 		host = ClientHost
 	}
 	sess := newSessions(dir, host, logger)
-	sess.worker = c.Role == "worker"
+	sess.worker, sess.client = c.Role == "worker", c.Role == "client"
 	if sess.worker {
 		useSelectedAgents(dir)
 		checkTrialAgents(dir)
@@ -192,6 +192,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	go sess.serveStreams(ctx, session)
 	go ship(ctx, control, logger, sess.isPending)
 	sess.cp.linked(control)
+	sess.control.Store(control)
 	current.Store(session)
 	defer current.CompareAndSwap(session, nil)
 	go sess.registerPending(ctx, control)
@@ -248,7 +249,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 
 func hello(c Config, dir string) wire.Hello {
 	return wire.Hello{
-		Capabilities:  workerImage(c),
+		Capabilities:  capabilities(c, dir),
 		UpdateFailure: takeUpdateFailure(dir),
 		LinkVersions:  [2]int{wire.MinLinkVersion, wire.LinkVersion},
 		Machine:       wire.MachineInfo{Name: c.Name, Role: c.Role, OS: runtime.GOOS, Arch: runtime.GOARCH},
@@ -279,4 +280,13 @@ func RunIfJoined(ctx context.Context, role string, logger *log.Logger) {
 func fileExists(p string) bool {
 	_, err := os.Stat(p)
 	return err == nil
+}
+
+// capabilities are what the hello tells about this machine beyond its role.
+func capabilities(c Config, dir string) map[string]any {
+	out := workerImage(c)
+	if c.Role == "client" && Serves(dir) {
+		out = map[string]any{wire.CapabilityServes: true}
+	}
+	return out
 }

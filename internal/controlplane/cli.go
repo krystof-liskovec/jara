@@ -38,7 +38,9 @@ const cpUsage = `jara cp: the control plane
   jara cp auth status|codex|claude|git HOST|remove NAME   the logins the control plane holds and lends
   jara cp mcp [add|remove NAME …]               MCP servers sessions get
   jara cp workspaces [add NAME ORIGIN [--branch B] [--labels a,b] | branch NAME [NEW] | delete NAME]
-  jara cp open WORKSPACE [--on WORKER] [--prompt TEXT]   run it on a worker
+  jara cp folders CLIENT [add PATH]  the Git checkouts a serving client offers; add one
+                                     as a workspace, run there in that folder
+  jara cp open WORKSPACE [--on MACHINE] [--prompt TEXT] run it on a worker, or a serving client
   jara cp stop WORKSPACE                        stop its session, release its lease
   jara cp connect [WORKSPACE]                   the launcher, or a chat window on a workspace (phone keys run this)
   jara cp conversations [WORKSPACE]             conversations the control plane holds
@@ -106,6 +108,8 @@ func Main(args []string) error {
 		return authCommand(home, args[1:])
 	case "mcp":
 		return mcpCommand(home, args[1:])
+	case "folders":
+		return foldersCommand(home, args[1:])
 	case "workspaces":
 		return workspacesCommand(home, args[1:])
 	case "open":
@@ -244,6 +248,9 @@ func machinesCommand(home string, args []string) error {
 		}
 		if m.ImageOutdated() {
 			state += ", image outdated"
+		}
+		if m.Serves {
+			state += ", serves"
 		}
 		seen := "never"
 		if m.LastSeen != 0 {
