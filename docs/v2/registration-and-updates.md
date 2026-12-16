@@ -31,8 +31,29 @@ and the first invite code, for this workstation as a client.
 without sshd) and starts it with Codex's seccomp profile, a 30-second stop
 timeout and volumes for the machine's state and the agent's home; it joins
 with the code on its first start. Several workers can share a host under
-different `--container` names. Installing without Docker (a binary and a
-systemd unit) is not done; `jara worker run` under any service manager works.
+different `--container` names.
+
+A worker without Docker runs as a system service. On the worker host, as
+root, `jara worker service install --code CODE [--name N] [--user U]`:
+
+- creates the system user `U` (default `jara-worker`, home
+  `/var/lib/jara-worker`), unless it exists;
+- installs this binary at `/usr/local/bin/jara`;
+- joins the control plane as that user with the code;
+- writes `/etc/systemd/system/jara-worker.service`, which runs
+  `jara worker run` as the user, and enables and starts it.
+
+The unit stops the supervisor alone (`KillMode=mixed`, 60 seconds), so the
+worker hands its sessions over before anything is killed. It runs with
+`NoNewPrivileges`, a private `/tmp` and a read-only `/usr`, `/boot` and
+`/etc`. Releases are installed in the user's machine folder, so the binary
+in `/usr/local/bin` is never rewritten. Codex and Claude Code are not
+installed for you: put them on the system `PATH` or in the user's
+`~/.local/bin`; `install` and `jara worker service status` name any that are
+missing. Run `install` again without `--code` to rewrite the unit for a user
+that joined already. `jara worker service uninstall` stops and removes the
+unit and keeps the user and its data; revoke the machine on the control
+plane. Another service manager can run `jara worker run` the same way.
 
 ## Invite codes
 

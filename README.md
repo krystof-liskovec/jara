@@ -91,8 +91,10 @@ ssh -p 2222 cp@cp.lan jara cp invite --worker --name build-1 [--labels gpu]
 jara worker install admin@build-1.lan --code jara2.…
 ```
 
-The worker runs in Docker with Codex, Claude Code and mise, and no sshd. A bare
-metal worker runs `jara join CODE` and then `jara worker run` under systemd.
+The worker runs in Docker with Codex, Claude Code and mise, and no sshd. On a
+host without Docker, run `sudo jara worker service install --code jara2.…`
+there instead: a system user and a `jara-worker` systemd unit; see
+[registration-and-updates.md](docs/v2/registration-and-updates.md).
 Give a worker container `--stop-timeout 30` so it can hand its sessions over
 when it stops; the installer does.
 

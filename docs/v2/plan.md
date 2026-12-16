@@ -371,7 +371,8 @@ Left:
   keeper's for Codex, the latest a session reported for Claude Code); agent
   delegation runs through Jara's MCP server, which every session gives its
   agents, and drives each task through the agent router on lent logins
-  ([agent-delegation.md](../agent-delegation.md)).
+  ([agent-delegation.md](../agent-delegation.md)). A worker without Docker
+  installs as a system service with `jara worker service install`.
 
 **Done.** The owner chose a clean start over the planned import of v1 data,
 so there is none (an import was built, then reverted). What v1 had and v2

@@ -25,6 +25,9 @@ const workerUsage = `jara worker: this machine as a worker of a control plane
   jara worker status                      what this machine joined
   jara worker install [USER@]HOST --code CODE [--name N] [--container NAME] [--replace]
                                           build and start a worker in Docker there, over SSH
+  jara worker service install --code CODE [--name N] [--user U]
+                                          run this host as a worker without Docker: a
+                                          system user and unit (as root; see service help)
 `
 
 // JoinCommand runs `jara join CODE` for a v2 invite code.
@@ -122,6 +125,8 @@ func WorkerCommand(args []string) error {
 			return Run(ctx, Dir(), logger)
 		}
 		return Supervise(ctx, Dir(), logger)
+	case "service":
+		return serviceCommand(args[1:])
 	case "status":
 		c, err := Load(Dir())
 		if err != nil {
