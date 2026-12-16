@@ -1,0 +1,97 @@
+package cpstore
+
+import (
+	"database/sql"
+	"fmt"
+	"strconv"
+)
+
+// migrations brings a database from version i to i+1. They only ever grow:
+// a released migration is never edited.
+var migrations = []string{
+	// 1: machines, invitations, keys and the audit log.
+	`CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+	CREATE TABLE audit (
+		id INTEGER PRIMARY KEY,
+		at INTEGER NOT NULL,
+		actor TEXT NOT NULL,
+		action TEXT NOT NULL,
+		target TEXT NOT NULL DEFAULT '',
+		detail TEXT NOT NULL DEFAULT '{}'
+	);
+	CREATE TABLE machines (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL UNIQUE,
+		role TEXT NOT NULL CHECK (role IN ('worker', 'client')),
+		labels TEXT NOT NULL DEFAULT '[]',
+		key_fingerprint TEXT NOT NULL UNIQUE,
+		public_key TEXT NOT NULL,
+		joined_at INTEGER NOT NULL,
+		revoked_at INTEGER,
+		state TEXT NOT NULL DEFAULT 'offline',
+		last_seen INTEGER NOT NULL DEFAULT 0,
+		link_version INTEGER NOT NULL DEFAULT 0,
+		jara_version TEXT NOT NULL DEFAULT '',
+		agents TEXT NOT NULL DEFAULT '{}',
+		capabilities TEXT NOT NULL DEFAULT '{}',
+		os TEXT NOT NULL DEFAULT '',
+		arch TEXT NOT NULL DEFAULT ''
+	);
+	CREATE TABLE invites (
+		id TEXT PRIMARY KEY,
+		public_key TEXT NOT NULL,
+		role TEXT NOT NULL CHECK (role IN ('worker', 'client')),
+		name TEXT NOT NULL DEFAULT '',
+		labels TEXT NOT NULL DEFAULT '[]',
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL
+	);
+	CREATE TABLE client_keys (
+		fingerprint TEXT PRIMARY KEY,
+		public_key TEXT NOT NULL,
+		name TEXT NOT NULL,
+		kind TEXT NOT NULL CHECK (kind IN ('owner', 'connect-only')),
+		added_at INTEGER NOT NULL
+	);`,
+}
+
+// SchemaVersion is the schema this build writes.
+func SchemaVersion() int { return len(migrations) }
+
+func migrate(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	version := 0
+	var exists int
+	if err = tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 1 {
+		var text string
+		if err = tx.QueryRow(`SELECT value FROM meta WHERE key = 'schema_version'`).Scan(&text); err != nil {
+			return fmt.Errorf("read the schema version: %w", err)
+		}
+		if version, err = strconv.Atoi(text); err != nil {
+			return fmt.Errorf("invalid schema version %q", text)
+		}
+	}
+	if version > len(migrations) {
+		return fmt.Errorf("the store has schema version %d, newer than this Jara (%d); upgrade Jara", version, len(migrations))
+	}
+	if version == len(migrations) {
+		return nil
+	}
+	for _, statement := range migrations[version:] {
+		if _, err = tx.Exec(statement); err != nil {
+			return err
+		}
+	}
+	if _, err = tx.Exec(`INSERT INTO meta (key, value) VALUES ('schema_version', ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, strconv.Itoa(len(migrations))); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
