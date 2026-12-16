@@ -217,6 +217,8 @@ func (c *checkpointer) tick(ctx context.Context, states []wire.SessionState) {
 		switch {
 		case !busy && (sp.busy || size != sp.mark):
 			kind, sp.mark = "turn", size // a turn ended, seen or not
+		case busy && !sp.busy:
+			kind = "periodic" // a turn started: record it, in case this machine goes away
 		case time.Since(sp.lastAt) < checkpointInterval:
 		case busy:
 			kind = "periodic"

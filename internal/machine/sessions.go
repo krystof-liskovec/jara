@@ -303,3 +303,38 @@ func (s *sessions) serveStream(ctx context.Context, in *wire.Incoming) {
 
 // stateInterval is how often session states are checked; tests shorten it.
 var stateInterval = time.Second
+
+// drainTimeout bounds stopping the sessions when the machine shuts down.
+var drainTimeout = 15 * time.Second
+
+// drain stops this machine's sessions before it shuts down: each takes a
+// final checkpoint, and its lease is released as a drain, marked busy when
+// a turn was running so the control plane continues it on a worker at once.
+func (s *sessions) drain(control *wire.Conn) {
+	held := s.startedNow()
+	if s.host == nil || len(held) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), drainTimeout)
+	defer cancel()
+	s.logger.Printf("shutting down: stopping %d sessions", len(held))
+	var wg sync.WaitGroup
+	for workspace, epoch := range held {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			state := s.host.State(workspace)
+			busy := state == wire.StateBusy || state == wire.StateWaiting
+			if err := s.host.Stop(ctx, workspace, wire.StopNow); err != nil {
+				s.logger.Printf("workspace %s: stop: %v", workspace, err)
+			}
+			s.cp.final(ctx, workspace, epoch)
+			err := control.Call(ctx, wire.MethodLeaseRelease, wire.ReleaseParams{Workspace: workspace, Epoch: epoch, Drain: true, Busy: busy}, nil)
+			if err != nil {
+				s.logger.Printf("workspace %s: release: %v", workspace, err)
+			}
+			s.drop(workspace)
+		}()
+	}
+	wg.Wait()
+}

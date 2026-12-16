@@ -146,7 +146,7 @@ heartbeat or the link closing; see failover in the design.
 | Method | Direction | Purpose |
 |---|---|---|
 | `lease.claim {workspace, path?}` | client → CP | the user opened a workspace here; result `{epoch}` or `busy {machine, busy}` |
-| `lease.release {workspace, epoch, checkpoint_seq}` | machine → CP | after a final checkpoint |
+| `lease.release {workspace, epoch, checkpoint_seq, drain, busy}` | machine → CP | after a final checkpoint; `drain` when the machine shuts down (the CP places nothing more on it), `busy` when a turn was running, which the CP continues on a worker at once |
 | `workspace.prepare {workspace, epoch, name, kind, origin, branch, checkpoint_seq, path, checkpoint}` | CP → machine | clone, fetch and restore `checkpoint` (the latest), install the native files; result `{path, applied_seq}` |
 | `session.start {workspace, epoch, conversations, mcp, credentials, env, note?}` | CP → machine | start the session daemon |
 | `session.stop {workspace, epoch, mode}` | CP → machine | `mode`: `release` (idle), `drain` (finish turn, then release), `now` (checkpoint and stop) |

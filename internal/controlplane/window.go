@@ -199,7 +199,7 @@ func (s *Server) serveWindow(ctx context.Context, conn net.Conn, workspace strin
 		_ = wire.WriteJSONLine(conn, map[string]any{"method": "jara/error", "params": map[string]string{"message": err.Error()}})
 	}
 	if open {
-		if _, err := s.open(ctx, workspace, ""); err != nil {
+		if _, err := s.open(ctx, workspace, "", ""); err != nil {
 			fail(err)
 			return
 		}

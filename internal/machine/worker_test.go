@@ -114,6 +114,9 @@ func killSessionDaemons(data string) {
 		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".pid") {
 			if text, readErr := os.ReadFile(path); readErr == nil {
 				if pid, convErr := strconv.Atoi(strings.TrimSpace(string(text))); convErr == nil && pid > 1 {
+					if pgid, pgErr := syscall.Getpgid(pid); pgErr == nil && pgid == pid {
+						_ = syscall.Kill(-pid, syscall.SIGKILL) // with its agent
+					}
 					_ = syscall.Kill(pid, syscall.SIGKILL)
 				}
 			}

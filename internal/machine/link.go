@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"krystof.liskovec/jara/internal/buildinfo"
@@ -71,10 +72,13 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 }
 
 // runLink runs one link and reports whether it came up.
-func runLink(ctx context.Context, dir string, c Config, address string, sess *sessions, current *atomic.Pointer[wire.Session], logger *log.Logger) (bool, error) {
-	ctx, cancel := context.WithCancel(ctx)
+func runLink(parent context.Context, dir string, c Config, address string, sess *sessions, current *atomic.Pointer[wire.Session], logger *log.Logger) (bool, error) {
+	// The link outlives parent by the drain: a shutdown still reports to
+	// the control plane before the link ends.
+	ctx, cancel := context.WithCancel(context.WithoutCancel(parent))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ssh", append(sshArgs(address, c.User, keyPath(dir), knownHostsPath(dir)), "jara _link")...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // a terminal's Ctrl-C reaches jara, which drains first
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return false, err
@@ -150,7 +154,8 @@ func runLink(ctx context.Context, dir string, c Config, address string, sess *se
 	defer stateTicker.Stop()
 	for {
 		select {
-		case <-ctx.Done():
+		case <-parent.Done():
+			sess.drain(control)
 			return true, nil
 		case <-revoked:
 			return true, wire.Errorf(wire.ReasonRevoked, "revoked")

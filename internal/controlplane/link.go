@@ -19,6 +19,7 @@ type link struct {
 	control  atomic.Pointer[wire.Conn]
 	lastBeat atomic.Int64
 	reason   atomic.Value // why the control plane ended it
+	draining atomic.Bool  // shutting down: nothing more is placed on it
 }
 
 func (l *link) end(reason string) {
@@ -146,8 +147,8 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 		CPVersion:           buildinfo.Version(),
 		MachineID:           l.machine.ID,
 		ServerTime:          time.Now().Unix(),
-		HeartbeatSeconds:    int(HeartbeatInterval / time.Second),
-		OfflineAfterSeconds: int(OfflineAfter / time.Second),
+		HeartbeatSeconds:    int(s.beat / time.Second),
+		OfflineAfterSeconds: int(s.offline / time.Second),
 		Release:             wire.Release{Version: buildinfo.Version(), MinLinkVersion: wire.MinLinkVersion},
 		Leases:              leases,
 	}, nil
@@ -156,7 +157,7 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 // watchLink waits for the link to end, ending it when heartbeats stop, and
 // records the machine offline.
 func (s *Server) watchLink(ctx context.Context, l *link) {
-	ticker := time.NewTicker(min(HeartbeatInterval, OfflineAfter/4))
+	ticker := time.NewTicker(min(s.beat, s.offline/4))
 	defer ticker.Stop()
 loop:
 	for {
@@ -167,7 +168,7 @@ loop:
 			l.end("the control plane stopped")
 			break loop
 		case <-ticker.C:
-			if time.Since(time.Unix(0, l.lastBeat.Load())) > OfflineAfter {
+			if time.Since(time.Unix(0, l.lastBeat.Load())) > s.offline {
 				l.end("no heartbeat")
 			}
 		}
@@ -189,6 +190,7 @@ loop:
 	if err := s.store.LinkDown(context.WithoutCancel(ctx), l.machine.ID, reason); err != nil {
 		s.log.Printf("%s: record offline: %v", l.machine.Name, err)
 	}
+	go s.failoverLater(ctx, l)
 }
 
 // drop tells a machine it is revoked and ends its link.

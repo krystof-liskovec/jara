@@ -40,7 +40,7 @@ func (s *Server) workspaceAdmin(ctx context.Context, r AdminRequest, a *AdminAns
 		}
 		return nil
 	case "open":
-		status, err := s.open(ctx, r.Target, r.On)
+		status, err := s.open(ctx, r.Target, r.On, "")
 		if err != nil {
 			return err
 		}

@@ -57,6 +57,12 @@ func runChatDaemon(q Request) error {
 	if err != nil {
 		return fmt.Errorf("load crunch task: %w", err)
 	}
+	if q.Continue != "" && q.Conversation != "" {
+		// A turn interrupted elsewhere continues first (a v2 failover).
+		if _, err = schedules.add(q.Conversation, q.Continue, time.Now().Add(time.Second)); err != nil {
+			return err
+		}
+	}
 	active, err := activeSessions()
 	if err != nil {
 		return err
@@ -91,6 +97,9 @@ func runChatDaemon(q Request) error {
 	runner, err := hubRunnerDaemon(q, server, schedules)
 	if err != nil {
 		return err
+	}
+	if q.Headless && q.Continue != "" && q.Conversation != "" && runner.bootstrap == "" {
+		runner.bootstrap = q.Conversation // load it, so the continuation can start without a window
 	}
 	input, err := server.StdinPipe()
 	if err != nil {

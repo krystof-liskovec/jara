@@ -182,6 +182,19 @@ commits intact, and nothing written to the user's branches or index.
 
 ## Phase 5: Scheduler, failover and offline work
 
+Status (2026-12-16): failover and drains for workers are done. A machine
+silent for `offline_after_seconds` whose lease was in a turn (busy or
+waiting for an approval) has the workspace moved to a worker with the
+continuation note, which the session daemon starts as the first prompt.
+A turn-start checkpoint makes a session moved early in its first turn
+resumable natively. A worker stopped with SIGTERM drains: it stops its
+sessions, takes final checkpoints and releases its leases with `drain`
+and `busy`, and the CP moves busy ones at once and places nothing more on
+it. Tests: a worker killed mid-turn is replaced and the turn finishes
+natively on the next one; a worker stopped mid-turn hands it over in
+about two seconds. Open: home clients and return home, `work_items`, and
+the client's offline mode, all of which need clients to run v2 sessions.
+
 - Offline detection, failover of busy leases to workers with the
   continuation note, drains from logind locks and SIGTERM.
 - Home clients and return home at a turn boundary; explicit moves (`/remote`

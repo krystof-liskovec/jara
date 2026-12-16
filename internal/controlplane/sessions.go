@@ -66,7 +66,9 @@ func (s *Server) place(ctx context.Context, w cpstore.Workspace, on string) (*li
 			return nil, fmt.Errorf("%s is a client: the control plane runs work only on workers", m.Name)
 		case on != "" && (m.RevokedAt != 0 || l == nil):
 			return nil, fmt.Errorf("worker %s is not linked now", m.Name)
-		case m.Role != cpstore.RoleWorker || m.RevokedAt != 0 || l == nil:
+		case on != "" && l.draining.Load():
+			return nil, fmt.Errorf("worker %s is shutting down", m.Name)
+		case m.Role != cpstore.RoleWorker || m.RevokedAt != 0 || l == nil || l.draining.Load():
 			continue
 		}
 		if missing := missingLabels(w.Labels, m.Labels); len(missing) > 0 {
@@ -103,8 +105,9 @@ func missingLabels(want, have []string) []string {
 }
 
 // open makes workspace run: on its current holder when that is linked,
-// or on a worker placement picks, under a new lease.
-func (s *Server) open(ctx context.Context, name, on string) (WorkspaceStatus, error) {
+// or on a worker placement picks, under a new lease. A session started
+// anew gets note as its first prompt, to continue an interrupted turn.
+func (s *Server) open(ctx context.Context, name, on, note string) (WorkspaceStatus, error) {
 	w, err := s.store.Workspace(ctx, name)
 	if err != nil {
 		return WorkspaceStatus{}, notFound(err, "workspace", name)
@@ -159,7 +162,7 @@ func (s *Server) open(ctx context.Context, name, on string) (WorkspaceStatus, er
 		return fail("read the conversations", err)
 	}
 	callCtx, cancel = context.WithTimeout(ctx, startTimeout)
-	err = control.Call(callCtx, wire.MethodSessionStart, wire.StartParams{Workspace: w.ID, Epoch: lease.Epoch, Conversations: seqs, Conversation: latest}, nil)
+	err = control.Call(callCtx, wire.MethodSessionStart, wire.StartParams{Workspace: w.ID, Epoch: lease.Epoch, Conversations: seqs, Conversation: latest, Note: note}, nil)
 	cancel()
 	if err != nil {
 		return fail("start the session", err)
@@ -265,9 +268,24 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 		if json.Unmarshal(params, &p) != nil {
 			return nil, &wire.Error{Code: wire.CodeInvalidParams, Message: "invalid parameters"}
 		}
-		err := s.store.SetLeaseState(ctx, p.Workspace, l.machine.ID, p.Epoch, cpstore.LeaseReleased, "released by "+l.machine.Name)
+		if p.Drain {
+			l.draining.Store(true)
+		}
+		reason := "released by " + l.machine.Name
+		if p.Drain {
+			reason = l.machine.Name + " shut down"
+		}
+		err := s.store.SetLeaseState(ctx, p.Workspace, l.machine.ID, p.Epoch, cpstore.LeaseReleased, reason)
 		if errors.Is(err, cpstore.ErrStaleEpoch) {
 			return nil, wire.Errorf(wire.ReasonStaleEpoch, "the lease moved on")
+		}
+		if err == nil && p.Busy {
+			s.log.Printf("%s: shut down during a turn in %s; moving it to a worker", l.machine.Name, p.Workspace)
+			go func() {
+				if _, err := s.open(context.WithoutCancel(ctx), p.Workspace, "", movedNote); err != nil {
+					s.log.Printf("%s: fail over %s: %v", l.machine.Name, p.Workspace, err)
+				}
+			}()
 		}
 		return struct{}{}, err
 	}

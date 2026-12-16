@@ -64,8 +64,15 @@ The code is `jara2.` followed by base64url JSON:
 
 ```sh
 jara join jara2.eyJ…                        # a client, or a bare-metal worker
-docker run … -e JARA_JOIN_CODE=jara2.eyJ… jara-worker   # a worker container
+docker run … -e JARA_JOIN_CODE=jara2.eyJ… --stop-timeout 30 jara-worker   # a worker container
 ```
+
+A worker that is stopped (SIGTERM) drains for up to 15 seconds: it stops
+its sessions, takes final checkpoints and hands running turns to other
+workers. Docker's default stop timeout is 10 seconds, so give the container
+30 (`--stop-timeout 30`, or `stop_grace_period: 30s` in Compose); a
+bare-metal unit needs `KillMode=mixed` so the link's `ssh` outlives the
+signal.
 
 1. The machine generates its own key (`~/.local/share/jara/machine_ed25519`,
    or in the container's state volume), derives the invite key from the

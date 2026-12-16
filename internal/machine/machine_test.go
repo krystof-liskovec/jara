@@ -70,6 +70,10 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
+// offlineAfter is when the test control plane counts a silent machine
+// offline; a test sets it before setup.
+var offlineAfter = 3 * time.Second
+
 func setup(t *testing.T) (cpHome, machineDir string) {
 	t.Helper()
 	cpHome, err := os.MkdirTemp("", "jcp")
@@ -89,7 +93,7 @@ func setup(t *testing.T) (cpHome, machineDir string) {
 	t.Setenv("JARA_TEST_BIN", jaraBinary)
 	t.Setenv("JARA_TEST_CP", cpHome)
 	oldBeat, oldOffline, oldFirst, oldMax := controlplane.HeartbeatInterval, controlplane.OfflineAfter, backoffFirst, backoffMax
-	controlplane.HeartbeatInterval, controlplane.OfflineAfter = time.Second, 3*time.Second
+	controlplane.HeartbeatInterval, controlplane.OfflineAfter = time.Second, offlineAfter
 	backoffFirst, backoffMax = 50*time.Millisecond, 200*time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

@@ -59,7 +59,10 @@ type Server struct {
 	sessions map[string]wire.SessionState
 	// keeperMu serializes the Codex token keeper's refreshes.
 	keeperMu sync.Mutex
-	mirrorMu sync.Mutex
+	// beat and offline are HeartbeatInterval and OfflineAfter as Serve
+	// started; tests change those.
+	beat, offline time.Duration
+	mirrorMu      sync.Mutex
 }
 
 // request is the first line every local connection sends.
@@ -94,7 +97,8 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 	if err = store.ResetLinks(ctx); err != nil {
 		return err
 	}
-	s := &Server{store: store, home: home, log: logger, links: map[string]*link{}, sessions: map[string]wire.SessionState{}}
+	s := &Server{store: store, home: home, log: logger, links: map[string]*link{}, sessions: map[string]wire.SessionState{},
+		beat: HeartbeatInterval, offline: OfflineAfter}
 	_ = os.Remove(socket)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {

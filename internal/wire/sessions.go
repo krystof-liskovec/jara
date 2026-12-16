@@ -83,6 +83,10 @@ type ReleaseParams struct {
 	Workspace     string `json:"workspace"`
 	Epoch         int64  `json:"epoch"`
 	CheckpointSeq int64  `json:"checkpoint_seq"`
+	// Drain says the machine is shutting down: the CP places nothing more
+	// on it. Busy says a turn was running, which continues on a worker.
+	Drain bool `json:"drain,omitempty"`
+	Busy  bool `json:"busy,omitempty"`
 }
 
 // SessionHeader opens a session stream: a window on a workspace's session,
