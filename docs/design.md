@@ -190,15 +190,18 @@ there or it returns home.
 ## Offline clients
 
 - A client that cannot reach the CP keeps running its sessions and may
-  start new ones. Events, checkpoints and native-file deltas accumulate in its
-  local journal.
-- On reconnect it uploads the journal. If its lease epoch is still current, or
-  the workspace is new, the upload is a continuation and the CP records a new
-  epoch.
-- If the CP moved the workspace meanwhile, the upload becomes a **fork**: new
-  conversations branched from the last event both sides share, and the files on
-  a `jara/offline-<client>-<time>` branch in the mirror. The CP's line stays
-  authoritative, and the user is told about the fork.
+  start new ones in the folders it added, at the last epoch it held. Events
+  accumulate in its local journal; checkpoints wait for the link.
+- On reconnect the client asks the CP about each session it started
+  offline. If its lease epoch is still the workspace's latest, the session
+  continues under it, its events upload, and its next checkpoint records the
+  folder.
+- If the CP moved the workspace meanwhile, the client stops the session,
+  and its events that the CP's line has moved past become a **fork**: a
+  conversation that continues the original after the last event both sides
+  share. The folder's own work is set aside on a `jara/aside-<time>` branch,
+  and in the mirror, when the workspace next runs there. The CP's line
+  stays authoritative. Workspaces cannot be added offline.
 - Credentials leased before going offline remain usable until they expire.
 
 ## Access

@@ -63,6 +63,26 @@ func shipOnce(ctx context.Context, control *wire.Conn, root string, logger *log.
 			}
 			more = true
 		case wire.ReasonOf(err) == wire.ReasonStaleEpoch:
+			// Written while the control plane's line moved on (this machine
+			// was offline): kept there as a fork.
+			var forked wire.ForkResult
+			callCtx, cancel = context.WithTimeout(ctx, 30*time.Second)
+			err = control.Call(callCtx, wire.MethodEventsFork, wire.AppendParams{Workspace: b.Workspace, Epoch: b.Epoch,
+				Conversation: b.Conversation, FirstSeq: b.Events[0].Seq, Events: b.Events}, &forked)
+			cancel()
+			if err == nil {
+				logger.Printf("conversation %s: events written at epoch %d, after the control plane's line moved on, are kept as %s",
+					b.Conversation, b.Epoch, forked.Conversation)
+				if err = journal.Ack(root, b.Workspace, b.Conversation, forked.AckedSeq); err != nil {
+					logger.Printf("record an acknowledgement: %v", err)
+					return false
+				}
+				more = true
+				continue
+			}
+			if ctx.Err() != nil || wire.ReasonOf(err) == "" {
+				return false // try again later
+			}
 			logger.Printf("conversation %s: the control plane refused events of epoch %d (%v); setting them aside", b.Conversation, b.Epoch, err)
 			if err = journal.SetAside(root, b.Workspace, b.Conversation); err != nil {
 				logger.Printf("set aside %s: %v", b.Conversation, err)

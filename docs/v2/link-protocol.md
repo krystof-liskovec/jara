@@ -240,13 +240,25 @@ it fetches the native files (`native` stream with `get`) and installs them
 at its own path; a conversation whose current agent session did not arrive
 continues from a briefing on its transcript.
 
-### Offline journal (clients)
+### Offline work (clients)
 
-| Method | Purpose |
-|---|---|
-| `journal.begin {workspaces:[{workspace, epoch_seen, new}]}` | the CP answers per workspace: `continue {epoch}` or `fork {base_seq, branch}` |
-| `journal.events`, `journal.checkpoint` | like `events.append` and `checkpoint.commit`, with the epoch the CP gave in `journal.begin` |
-| `journal.end` | the CP reports forks to the user's windows |
+| Method | Direction | Purpose |
+|---|---|---|
+| `lease.resume {workspace, epoch}` | client → CP | after relinking, for each session the client started offline (at the last epoch it held); result `{continue, epoch}` |
+| `events.fork` (`events.append` params) | machine → CP | events `events.append` refused with `stale_epoch`; result `{conversation, acked_seq}` |
+
+- `lease.resume` continues the session when the lease at that epoch is
+  still the workspace's latest and was this client's (it may have been
+  released): the lease runs again and the client becomes the workspace's
+  home. Otherwise the answer carries the current epoch; the client stops
+  the session, and `reconcile` drops the lease.
+- The machine sends refused events to `events.fork`. The CP checks in the
+  audit log that the machine was granted that epoch, and stores the events,
+  with their seqs, in the conversation `<parent>.fork-<machine>-<epoch>`,
+  whose `forked_from` and `fork_seq` say it continues the parent after
+  event `first_seq - 1`. The ID is the same for every batch, so a fork sent
+  again or in parts continues. Events of an older epoch in a conversation
+  the new holder never wrote to are not refused; they join its line.
 
 ### Credentials and releases
 

@@ -47,6 +47,9 @@ type sessions struct {
 	mu     sync.Mutex
 	epochs map[string]int64 // the highest epoch seen per workspace
 	held   map[string]bool  // workspaces whose lease this machine holds
+	// offline marks held leases whose session ran while the client was not
+	// linked; the control plane decides on them when it links again.
+	offline map[string]bool
 	// started marks held leases whose session was started: one still
 	// preparing (cloning) has no session yet, which is not an ended one.
 	started map[string]bool
@@ -58,19 +61,23 @@ type sessions struct {
 }
 
 type leaseFile struct {
-	Epochs map[string]int64 `json:"epochs"`
-	Held   map[string]bool  `json:"held"`
+	Epochs  map[string]int64 `json:"epochs"`
+	Held    map[string]bool  `json:"held"`
+	Offline map[string]bool  `json:"offline,omitempty"`
 }
 
 func leasesPath(dir string) string { return filepath.Join(dir, "leases.json") }
 
 func newSessions(dir string, host Host, logger *log.Logger) *sessions {
-	s := &sessions{dir: dir, host: host, logger: logger, epochs: map[string]int64{}, held: map[string]bool{},
+	s := &sessions{dir: dir, host: host, logger: logger, epochs: map[string]int64{}, held: map[string]bool{}, offline: map[string]bool{},
 		started: map[string]bool{}, last: map[string]string{}, sleeping: make(chan chan struct{})}
 	var saved leaseFile
 	if data, err := os.ReadFile(leasesPath(dir)); err == nil && json.Unmarshal(data, &saved) == nil {
 		for w, e := range saved.Epochs {
 			s.epochs[w] = e
+		}
+		for w, o := range saved.Offline {
+			s.offline[w] = o
 		}
 		for w, h := range saved.Held {
 			// Held before a restart: started, or it never will be and
@@ -83,7 +90,7 @@ func newSessions(dir string, host Host, logger *log.Logger) *sessions {
 
 // save writes the leases; the caller holds mu.
 func (s *sessions) save() error {
-	return fsutil.WriteJSON(leasesPath(s.dir), leaseFile{Epochs: s.epochs, Held: s.held})
+	return fsutil.WriteJSON(leasesPath(s.dir), leaseFile{Epochs: s.epochs, Held: s.held, Offline: s.offline})
 }
 
 func staleEpoch(workspace string, have, got int64) error {
@@ -122,6 +129,7 @@ func (s *sessions) drop(workspace string) {
 	delete(s.held, workspace)
 	delete(s.started, workspace)
 	delete(s.last, workspace)
+	delete(s.offline, workspace)
 	if err := s.save(); err != nil {
 		s.logger.Printf("record leases: %v", err)
 	}
@@ -235,8 +243,11 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 
 // reconcile stops the sessions whose leases the control plane no longer
 // gives this machine: they moved, or were stopped, while it was away.
-func (s *sessions) reconcile(ctx context.Context, leases []wire.Lease) {
+func (s *sessions) reconcile(ctx context.Context, leases []wire.Lease, resumed map[string]int64) {
 	kept := map[string]int64{}
+	for w, e := range resumed {
+		kept[w] = e
+	}
 	for _, l := range leases {
 		kept[l.Workspace] = l.Epoch
 	}

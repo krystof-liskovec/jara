@@ -124,7 +124,7 @@ func TestReconcileStopsLeasesThatMoved(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	s.reconcile(context.Background(), []wire.Lease{{Workspace: "kept", Epoch: 1}, {Workspace: "moved", Epoch: 2}})
+	s.reconcile(context.Background(), []wire.Lease{{Workspace: "kept", Epoch: 1}, {Workspace: "moved", Epoch: 2}}, nil)
 	if held := s.heldNow(); len(held) != 1 || held["kept"] != 1 {
 		t.Fatalf("held = %v", held)
 	}

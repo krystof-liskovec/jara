@@ -120,6 +120,10 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 		return wire.ClaimResult{Epoch: lease.Epoch}, nil
 	case method == wire.MethodEventsAppend && !note:
 		return s.appendEvents(ctx, l, params)
+	case method == wire.MethodEventsFork && !note:
+		return s.forkEvents(ctx, l, params)
+	case method == wire.MethodLeaseResume && !note:
+		return s.resumeLease(ctx, l, params)
 	case method == wire.MethodCheckpointCommit && !note:
 		return s.commitCheckpoint(ctx, l, params)
 	case method == wire.MethodLeaseRelease && !note:

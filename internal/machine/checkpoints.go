@@ -366,3 +366,19 @@ func nativeSizes(batch wire.NativeBatch) []int64 {
 	}
 	return sizes
 }
+
+// adopt records workspace at epoch in repo for a session started offline:
+// its first checkpoint, once linked, records everything.
+func (c *checkpointer) adopt(workspace string, epoch int64, repo checkpoint.Repo) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if sp := c.spaces[workspace]; sp != nil && sp.Epoch == epoch && sp.Root == repo.Root {
+		return
+	}
+	c.spaces[workspace] = &space{Root: repo.Root, GitDir: repo.GitDir, Epoch: epoch, lastAt: time.Now(),
+		mark: journal.Size(journal.Root(), workspace)}
+	c.save()
+}

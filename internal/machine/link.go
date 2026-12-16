@@ -47,7 +47,7 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	if c.Role == "client" && WatchSleep != nil {
 		go WatchSleep(ctx.Done(), func(bool) { sess.beforeSleep() })
 	}
-	go serveLocal(ctx, dir, current, logger)
+	go serveLocal(ctx, dir, current, sess, logger)
 	delay := backoffFirst
 	for attempt := 0; ; attempt++ {
 		address := c.Addresses[attempt%len(c.Addresses)]
@@ -148,7 +148,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 		return false, sshFailed()
 	}
 	logger.Printf("linked to the control plane at %s as %s (%s, link %d)", address, c.Name, c.Role, welcome.LinkVersion)
-	sess.reconcile(ctx, welcome.Leases)
+	sess.reconcile(ctx, welcome.Leases, sess.resumeOffline(ctx, control))
 	sess.forgetReported()
 	go sess.serveStreams(ctx, session)
 	go ship(ctx, control, logger)

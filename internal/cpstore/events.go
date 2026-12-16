@@ -33,6 +33,10 @@ type Conversation struct {
 	UpdatedAt int64  `json:"updated_at"`
 	LastSeq   int64  `json:"last_seq"`
 	LastEpoch int64  `json:"last_epoch"`
+	// A fork holds events a machine wrote offline after the CP's line had
+	// moved on: it continues ForkedFrom after its event ForkSeq.
+	ForkedFrom string `json:"forked_from,omitempty"`
+	ForkSeq    int64  `json:"fork_seq,omitempty"`
 }
 
 // GapError says which seq the conversation expects next.
@@ -235,11 +239,11 @@ func titleOf(events []Event) string {
 	return ""
 }
 
-const conversationColumns = `id, workspace, title, created_at, updated_at, last_seq, last_epoch`
+const conversationColumns = `id, workspace, title, created_at, updated_at, last_seq, last_epoch, forked_from, fork_seq`
 
 func scanConversation(scan func(...any) error) (Conversation, error) {
 	var c Conversation
-	err := scan(&c.ID, &c.Workspace, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.LastSeq, &c.LastEpoch)
+	err := scan(&c.ID, &c.Workspace, &c.Title, &c.CreatedAt, &c.UpdatedAt, &c.LastSeq, &c.LastEpoch, &c.ForkedFrom, &c.ForkSeq)
 	return c, err
 }
 

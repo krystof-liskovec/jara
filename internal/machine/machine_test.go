@@ -51,9 +51,11 @@ const fakeSSH = `#!/bin/sh
 for last; do :; done
 case "$last" in
 "jara _join") exec "$JARA_TEST_BIN" _join --home "$JARA_TEST_CP" --invite "$JARA_TEST_INVITE" ;;
-"jara _link") [ -f "$JARA_TEST_CP/down" ] && { echo "ssh: connect to host cp.test: Connection refused" >&2; exit 255; }
-	key=; prev=; for a; do [ "$prev" = -i ] && key=$a; prev=$a; done
+"jara _link") key=; prev=; for a; do [ "$prev" = -i ] && key=$a; prev=$a; done
 	id=$(sed -n 's/.*"machine_id": *"\([^"]*\)".*/\1/p' "$(dirname "$key")/config.json")
+	if [ -f "$JARA_TEST_CP/down" ] || [ -f "$JARA_TEST_CP/down-$id" ]; then
+		echo "ssh: connect to host cp.test: Connection refused" >&2; exit 255
+	fi
 	exec "$JARA_TEST_BIN" _link --home "$JARA_TEST_CP" --machine "$id" ;;
 esac
 exit 1

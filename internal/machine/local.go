@@ -37,7 +37,7 @@ type localRequest struct {
 
 // serveLocal lets this client's interfaces reach the control plane through
 // the link: each request becomes a ui stream.
-func serveLocal(ctx context.Context, dir string, current *atomic.Pointer[wire.Session], logger *log.Logger) {
+func serveLocal(ctx context.Context, dir string, current *atomic.Pointer[wire.Session], sess *sessions, logger *log.Logger) {
 	path := socketPath(dir)
 	_ = os.Remove(path)
 	listener, err := net.Listen("unix", path)
@@ -56,11 +56,11 @@ func serveLocal(ctx context.Context, dir string, current *atomic.Pointer[wire.Se
 		if err != nil {
 			return
 		}
-		go serveLocalConn(conn, current)
+		go serveLocalConn(ctx, conn, current, sess)
 	}
 }
 
-func serveLocalConn(conn net.Conn, current *atomic.Pointer[wire.Session]) {
+func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[wire.Session], sess *sessions) {
 	defer conn.Close()
 	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 	line, err := wire.ReadLine(conn)
@@ -75,6 +75,12 @@ func serveLocalConn(conn net.Conn, current *atomic.Pointer[wire.Session]) {
 	session := current.Load()
 	if r.Action == wire.StreamGitUpload || r.Action == wire.StreamGitReceive {
 		serveLocalGit(conn, session, r)
+		return
+	}
+	if session == nil && r.Action == wire.UIWindow && sess != nil {
+		if err = sess.localWindow(ctx, r, conn); err != nil {
+			fail(err)
+		}
 		return
 	}
 	if session == nil {

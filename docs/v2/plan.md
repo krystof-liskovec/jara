@@ -208,9 +208,19 @@ session is idle at a turn boundary, or stopped. A worker the user names
 clears home. Tests: a laptop killed mid-turn has the turn finished on a
 worker; when it is back, the workspace returns to its folder with the
 worker's file, the laptop's own work on an aside branch, and the same
-conversation continuing natively. Open: `work_items`, the client's
-offline mode (sessions started without the CP, upload and forks), and
-moving v1 conversations with `jara client add`.
+conversation continuing natively.
+
+Offline clients (2026-12-16): a window opened while the client has no
+link runs on a local session, started offline at the last epoch the
+client held. On relinking, `lease.resume` continues it when nobody took
+the workspace, and its events and a checkpoint of the folder upload;
+otherwise the session stops and its refused events become a fork
+conversation (`events.fork`). Tests: a laptop that works offline
+continues its conversation and its file reaches a checkpoint; a laptop
+whose workspace a worker continued meanwhile uploads its offline turn as
+a fork while the CP's line keeps the worker's turn. Open: `work_items`,
+telling windows about forks, workspaces added offline, and moving v1
+conversations with `jara client add`.
 
 - Offline detection, failover of busy leases to workers with the
   continuation note, drains from logind locks and SIGTERM.
