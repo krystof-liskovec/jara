@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/journal"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -182,6 +183,9 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 			return nil, err
 		}
 		if err = s.current(p.Workspace, p.Epoch); err != nil {
+			return nil, err
+		}
+		if err = journal.Begin(journal.Root(), p.Workspace, p.Epoch, p.Conversations); err != nil {
 			return nil, err
 		}
 		if err = s.host.Start(ctx, p); err != nil {

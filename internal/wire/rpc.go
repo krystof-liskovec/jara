@@ -43,7 +43,8 @@ type Error struct {
 
 // ErrorData says why, for errors a machine acts on.
 type ErrorData struct {
-	Reason string `json:"reason"`
+	Reason   string `json:"reason"`
+	Expected int64  `json:"expected,omitempty"` // with ReasonGap: the seq to resend from
 }
 
 func (e *Error) Error() string { return e.Message }

@@ -34,6 +34,8 @@ const cpUsage = `jara cp: the control plane
   jara cp workspaces [add NAME ORIGIN [--branch B] [--labels a,b]]
   jara cp open WORKSPACE [--on WORKER] [--prompt TEXT]   run it on a worker
   jara cp stop WORKSPACE                        stop its session, release its lease
+  jara cp conversations [WORKSPACE]             conversations the control plane holds
+  jara cp conversation ID [--json]              one conversation's transcript
   jara cp audit                                 the latest audit entries
   jara cp sshd-config                           the sshd settings to install
 `
@@ -75,6 +77,10 @@ func Main(args []string) error {
 		return workspacesCommand(home, args[1:])
 	case "open":
 		return openCommand(home, args[1:])
+	case "conversations":
+		return conversationsCommand(home, args[1:])
+	case "conversation":
+		return conversationCommand(home, args[1:])
 	case "stop":
 		if len(args) != 2 {
 			return fmt.Errorf("use jara cp stop WORKSPACE")

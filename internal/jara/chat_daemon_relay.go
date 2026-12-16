@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"krystof.liskovec/jara/internal/journal"
 	"krystof.liskovec/jara/internal/protocol"
 )
 
@@ -21,6 +22,9 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 	var runner chatDaemonRunnerHooks
 	if len(hooks) > 0 {
 		runner = hooks[0]
+	}
+	if j := journal.Open(journal.Root(), initial.WorkspaceID); j != nil {
+		input, output = journalChatDaemon(j, input, output) // a v2 machine's session
 	}
 	var inputMu, stateMu, stateWriteMu, pendingMu sync.Mutex
 	state := *initial

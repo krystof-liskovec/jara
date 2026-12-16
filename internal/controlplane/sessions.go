@@ -144,8 +144,12 @@ func (s *Server) open(ctx context.Context, name, on string) (WorkspaceStatus, er
 	if err = s.store.SetWorkspacePath(ctx, w.ID, target.machine.ID, prepared.Path); err != nil {
 		return fail("record the workspace path", err)
 	}
+	seqs, err := s.lastSeqs(ctx, w.ID)
+	if err != nil {
+		return fail("read the conversations", err)
+	}
 	callCtx, cancel = context.WithTimeout(ctx, startTimeout)
-	err = control.Call(callCtx, wire.MethodSessionStart, wire.StartParams{Workspace: w.ID, Epoch: lease.Epoch}, nil)
+	err = control.Call(callCtx, wire.MethodSessionStart, wire.StartParams{Workspace: w.ID, Epoch: lease.Epoch, Conversations: seqs}, nil)
 	cancel()
 	if err != nil {
 		return fail("start the session", err)
@@ -242,6 +246,8 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 			return nil, err
 		}
 		return wire.ClaimResult{Epoch: lease.Epoch}, nil
+	case method == wire.MethodEventsAppend && !note:
+		return s.appendEvents(ctx, l, params)
 	case method == wire.MethodLeaseRelease && !note:
 		var p wire.ReleaseParams
 		if json.Unmarshal(params, &p) != nil {

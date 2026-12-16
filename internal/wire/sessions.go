@@ -1,5 +1,7 @@
 package wire
 
+import "encoding/json"
+
 // Lease and session methods on the control stream; see "Leases and
 // sessions" in docs/v2/link-protocol.md.
 const (
@@ -51,6 +53,9 @@ type StartParams struct {
 	Agent        string `json:"agent,omitempty"`
 	Conversation string `json:"conversation,omitempty"`
 	Note         string `json:"note,omitempty"` // continues an interrupted turn
+	// Conversations maps the workspace's conversations to the last seq the
+	// CP stored, so a conversation continued here keeps counting.
+	Conversations map[string]int64 `json:"conversations,omitempty"`
 }
 
 // StopParams stops a workspace's session.
@@ -85,4 +90,30 @@ type SessionHeader struct {
 	Workspace string `json:"workspace"`
 	Epoch     int64  `json:"epoch"`
 	Window    string `json:"window"`
+}
+
+// MethodEventsAppend sends a conversation's events: machine → CP.
+const MethodEventsAppend = "events.append"
+
+// Event is one entry of a conversation's log.
+type Event struct {
+	Seq   int64           `json:"seq"`
+	At    int64           `json:"at"`
+	Epoch int64           `json:"epoch"`
+	Kind  string          `json:"kind"`
+	Data  json.RawMessage `json:"data,omitempty"`
+}
+
+// AppendParams carries events of one conversation, all at one epoch.
+type AppendParams struct {
+	Workspace    string  `json:"workspace"`
+	Epoch        int64   `json:"epoch"`
+	Conversation string  `json:"conversation"`
+	FirstSeq     int64   `json:"first_seq"`
+	Events       []Event `json:"events"`
+}
+
+// AppendResult acknowledges every event up to AckedSeq.
+type AppendResult struct {
+	AckedSeq int64 `json:"acked_seq"`
 }

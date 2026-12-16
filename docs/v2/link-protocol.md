@@ -159,6 +159,20 @@ heartbeat or the link closing; see failover in the design.
   `data` is the app-server item or params as the agent router emits them.
 - The CP's session relay forwards live deltas to attached windows without
   storing them.
+- **Fencing.** The CP accepts a batch at the lease's current epoch only from
+  the holder, and a batch at an older epoch (sent late, after a move) only
+  while no later epoch has written to that conversation. Otherwise it answers
+  `stale_epoch`, and the machine moves the conversation's journal aside.
+  A gap answers `gap` with `data.expected`; the machine resends from there.
+- **Journal.** The session daemon appends each event to
+  `journal/<workspace>/<conversation>.jsonl` under the machine's data
+  directory and syncs it; the link sends what is not acknowledged and keeps
+  `<conversation>.acked`. `session.start` carries `conversations`, each
+  conversation's last stored seq, so a conversation continued on another
+  machine keeps counting. Only workspaces a v2 session runs are journaled.
+- Implemented kinds so far: `user.message` (from the prompt sent to the
+  agent), `turn.started`, `item.completed` (not the agent's echo of the
+  user message) and `turn.completed`.
 
 ### Checkpoints
 

@@ -1,0 +1,80 @@
+package machine
+
+import (
+	"context"
+	"errors"
+	"log"
+	"time"
+
+	"krystof.liskovec/jara/internal/journal"
+	"krystof.liskovec/jara/internal/wire"
+)
+
+// shipInterval is how often the journal is checked for events to send.
+var shipInterval = 250 * time.Millisecond
+
+const shipBatch = 500
+
+// ship sends the journal's unacknowledged events until ctx ends: what a
+// session wrote while the link was down goes first, as one queue.
+func ship(ctx context.Context, control *wire.Conn, logger *log.Logger) {
+	root := journal.Root()
+	ticker := time.NewTicker(shipInterval)
+	defer ticker.Stop()
+	for {
+		for shipOnce(ctx, control, root, logger) {
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-control.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// shipOnce sends one round of batches and reports whether more may wait.
+func shipOnce(ctx context.Context, control *wire.Conn, root string, logger *log.Logger) bool {
+	batches, err := journal.Pending(root, shipBatch)
+	if err != nil {
+		logger.Printf("read the journal: %v", err)
+	}
+	more := false
+	for _, b := range batches {
+		var result wire.AppendResult
+		callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		err = control.Call(callCtx, wire.MethodEventsAppend, wire.AppendParams{Workspace: b.Workspace, Epoch: b.Epoch,
+			Conversation: b.Conversation, FirstSeq: b.Events[0].Seq, Events: b.Events}, &result)
+		cancel()
+		var e *wire.Error
+		switch {
+		case err == nil:
+			if err = journal.Ack(root, b.Workspace, b.Conversation, result.AckedSeq); err != nil {
+				logger.Printf("record an acknowledgement: %v", err)
+				return false
+			}
+			more = more || len(b.Events) == shipBatch
+		case wire.ReasonOf(err) == wire.ReasonGap && asError(err, &e) && e.Data.Expected > 0:
+			// The CP has up to expected-1: continue from there.
+			if err = journal.Rewind(root, b.Workspace, b.Conversation, e.Data.Expected-1); err != nil {
+				logger.Printf("resync %s: %v", b.Conversation, err)
+				return false
+			}
+			more = true
+		case wire.ReasonOf(err) == wire.ReasonStaleEpoch:
+			logger.Printf("conversation %s: the control plane refused events of epoch %d (%v); setting them aside", b.Conversation, b.Epoch, err)
+			if err = journal.SetAside(root, b.Workspace, b.Conversation); err != nil {
+				logger.Printf("set aside %s: %v", b.Conversation, err)
+			}
+		default:
+			if ctx.Err() == nil {
+				logger.Printf("send events of %s: %v", b.Conversation, err)
+			}
+			return false
+		}
+	}
+	return more
+}
+
+func asError(err error, target **wire.Error) bool { return errors.As(err, target) }

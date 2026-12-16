@@ -135,6 +135,7 @@ func runLink(ctx context.Context, dir string, c Config, address string, sess *se
 	sess.reconcile(ctx, welcome.Leases)
 	sess.forgetReported()
 	go sess.serveStreams(ctx, session)
+	go ship(ctx, control, logger)
 	interval := time.Duration(max(welcome.HeartbeatSeconds, 1)) * time.Second
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
