@@ -23,7 +23,7 @@ Planned, `jara cp install --host cp.lan [--direct]` does this over SSH:
 
 - It reuses v1's guided deployment (SSH to the host, bundled source, native
   `docker build`/`docker run`) and direct install (binary plus systemd unit).
-  The CP image contains no agent CLIs. It also contains the Jara binaries for
+  The CP image contains only the Codex CLI, as the token keeper. It also contains the Jara binaries for
   linux amd64 and arm64, which become the first release.
 - Install records the owner's public key as an `owner` key, prints the
   CP's host key fingerprint for verification, and prints the **first invite

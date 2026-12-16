@@ -221,7 +221,7 @@ remote and device, and the repository has no v1 coordination code left.
 
 | Risk | Mitigation |
 |---|---|
-| CLIs refresh credentials themselves (S1) | spike in phase 1; fallback: lease the credential exclusively to one machine at a time |
+| Codex's external-token mode (`chatgptAuthTokens`) is marked unstable upstream (S1) | exclusive lease of the login, one machine at a time per account; API keys |
 | Native resume breaks with a CLI update (S2) | transcript-briefing fallback from v1, pinned agent versions on workers |
 | CP is a single point of failure | backups, machines keep running and journal, fast restore |
 | Up to one checkpoint interval of work is redone after failover | checkpoint every 20 seconds and on every completed item that changed files |

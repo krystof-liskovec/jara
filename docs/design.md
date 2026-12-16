@@ -216,10 +216,18 @@ there or it returns home.
 ## Credentials, MCP and Git identity
 
 - The CP stores provider credentials encrypted at rest and is their **only
-  refresher**. Machines lease a credential for a session and get short-lived
-  material in a session-private provider home. Whether each CLI tolerates
-  that (rotating refresh tokens) is verified before the broker is built; see
-  the [plan](v2/plan.md#phase-8-credential-broker-and-central-configuration).
+  refresher**: logins use rotating refresh tokens, so a copy on two machines
+  signs one of them out. Machines lease what a session needs
+  ([spike S1](v2/spike-s1-credentials.md)):
+  - **Claude Code:** a long-lived `claude setup-token` token, handed to
+    `claude` on a file descriptor. Nothing refreshes it on machines.
+  - **Codex:** the CP keeps the ChatGPT login in a token keeper (a `codex
+    app-server` used only for account calls, never for turns). Machines get
+    the access token, and the agent router signs Codex in with it
+    (`chatgptAuthTokens`) and answers Codex's refresh request by asking the
+    CP. That mode is marked unstable upstream; the fallback is an exclusive
+    lease of the whole login, one machine at a time per account. API keys
+    work either way.
 - MCP servers are defined on the CP, globally or per workspace, and rendered
   for each session with v1's Codex and Claude renderers. Secrets are sent only
   to the machine running the session.
@@ -259,7 +267,8 @@ status, not ordinary permission bits.
 - Compromising the CP compromises every machine: it decides what runs there and
   holds the credentials. Keep it on a private network (Tailscale or similar),
   and keep its SSH port off the internet.
-- The CP never runs agent code, so an agent cannot alter the CP's keys, store
+- The CP never runs agent code (its Codex CLI only keeps tokens fresh), so an
+  agent cannot alter the CP's keys, store
   or releases.
 - On a worker, agents run as an unprivileged user without the Docker socket.
   A worker's link key is the CP's only way in.
