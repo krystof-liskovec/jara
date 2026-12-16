@@ -150,3 +150,49 @@ func TestStaleWorkIsNoticed(t *testing.T) {
 		t.Fatalf("restoring nothing: %v", err)
 	}
 }
+
+func TestAFolderIsKeptWithoutChangingIt(t *testing.T) {
+	folder := t.TempDir()
+	write(t, folder, "main.go", "package main\n")
+	write(t, folder, ".gitignore", "build/\n")
+	write(t, folder, "build/out.bin", "ignored\n")
+	r := Repo{Root: folder, GitDir: filepath.Join(t.TempDir(), "own.git")}
+	if err := r.Init(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Base("main"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, folder, "main.go", "package main\n\nfunc main() {}\n")
+	s, err := r.Take("checkpoint")
+	if err != nil || s.Head == "" || s.Branch != "main" {
+		t.Fatalf("snapshot: %+v %v", s, err)
+	}
+	if _, err = os.Stat(filepath.Join(folder, ".git")); !os.IsNotExist(err) {
+		t.Fatalf("the folder got a .git: %v", err)
+	}
+
+	// A worker's checkout continues from it.
+	dst := t.TempDir()
+	if _, err = Git(dst, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = Git(dst, "fetch", "-q", r.GitDir, s.Commit); err != nil {
+		t.Fatal(err)
+	}
+	if stale, err := Stale(dst, s); err != nil || stale {
+		t.Fatalf("an empty checkout is stale: %v %v", stale, err)
+	}
+	if err = Restore(dst, s); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, dst, "main.go"); got != "package main\n\nfunc main() {}\n" {
+		t.Fatalf("main.go = %q", got)
+	}
+	if got := read(t, dst, "build/out.bin"); got != "<missing>" {
+		t.Fatal("an ignored file came along")
+	}
+	if err = r.Base("main"); err != nil {
+		t.Fatal("Base on a folder with history:", err)
+	}
+}

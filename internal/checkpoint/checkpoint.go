@@ -31,10 +31,21 @@ var identity = []string{
 	"GIT_COMMITTER_NAME=Jara", "GIT_COMMITTER_EMAIL=jara@localhost",
 }
 
-// git runs a Git command in root and returns its trimmed output.
-func git(root string, env []string, args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
-	cmd.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"), env...)
+// Repo is a working tree at Root, with its Git directory in Root unless
+// GitDir is set: a folder that Jara keeps in Git without changing it.
+type Repo struct {
+	Root   string
+	GitDir string
+}
+
+// git runs a Git command in r and returns its trimmed output.
+func (r Repo) git(env []string, args ...string) (string, error) {
+	cmd := exec.Command("git", append([]string{"-C", r.Root}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	if r.GitDir != "" {
+		cmd.Env = append(cmd.Env, "GIT_DIR="+r.GitDir, "GIT_WORK_TREE="+r.Root)
+	}
+	cmd.Env = append(cmd.Env, env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -47,26 +58,41 @@ func git(root string, env []string, args ...string) (string, error) {
 	return strings.TrimSpace(stdout.String()), nil
 }
 
-// Git runs a Git command in root, for callers that move checkpoints.
-func Git(root string, args ...string) (string, error) { return git(root, nil, args...) }
+// Git runs a Git command in r, for callers that move checkpoints.
+func (r Repo) Git(args ...string) (string, error) { return r.git(nil, args...) }
+
+// Git runs a Git command in the checkout at root.
+func Git(root string, args ...string) (string, error) { return Repo{Root: root}.Git(args...) }
+
+// Take records root's working tree; see Repo.Take.
+func Take(root, message string) (Snapshot, error) { return Repo{Root: root}.Take(message) }
+
+// Changed is Repo.Changed for the checkout at root.
+func Changed(root string, last Snapshot) (bool, error) { return Repo{Root: root}.Changed(last) }
+
+// Stale is Repo.Stale for the checkout at root.
+func Stale(root string, s Snapshot) (bool, error) { return Repo{Root: root}.Stale(s) }
+
+// Restore is Repo.Restore for the checkout at root.
+func Restore(root string, s Snapshot) error { return Repo{Root: root}.Restore(s) }
 
 // head returns HEAD's commit and branch; both are empty in an empty repository.
-func head(root string) (commit, branch string, err error) {
-	commit, err = git(root, nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+func (r Repo) head() (commit, branch string, err error) {
+	commit, err = r.git(nil, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
 	if err != nil {
-		if _, statErr := git(root, nil, "rev-parse", "--git-dir"); statErr != nil {
+		if _, statErr := r.git(nil, "rev-parse", "--git-dir"); statErr != nil {
 			return "", "", statErr
 		}
 		commit = "" // unborn
 	}
-	branch, _ = git(root, nil, "symbolic-ref", "--quiet", "--short", "HEAD")
+	branch, _ = r.git(nil, "symbolic-ref", "--quiet", "--short", "HEAD")
 	return commit, branch, nil
 }
 
 // tree writes the working tree as a tree object, through a copy of the index
 // so the repository's own index is never changed.
-func tree(root string) (string, error) {
-	gitDir, err := git(root, nil, "rev-parse", "--absolute-git-dir")
+func (r Repo) tree() (string, error) {
+	gitDir, err := r.git(nil, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return "", err
 	}
@@ -83,72 +109,72 @@ func tree(root string) (string, error) {
 		}
 	}
 	env := []string{"GIT_INDEX_FILE=" + index}
-	if _, err = git(root, env, "add", "--all", "--", ":/"); err != nil {
+	if _, err = r.git(env, "add", "--all", "--", ":/"); err != nil {
 		return "", err
 	}
-	return git(root, env, "write-tree")
+	return r.git(env, "write-tree")
 }
 
-// Take records root's working tree.
-func Take(root, message string) (Snapshot, error) {
-	commit, branch, err := head(root)
+// Take records the working tree.
+func (r Repo) Take(message string) (Snapshot, error) {
+	commit, branch, err := r.head()
 	if err != nil {
 		return Snapshot{}, err
 	}
 	s := Snapshot{Head: commit, Branch: branch}
-	if s.Tree, err = tree(root); err != nil {
+	if s.Tree, err = r.tree(); err != nil {
 		return Snapshot{}, err
 	}
 	args := []string{"commit-tree", s.Tree, "-m", message}
 	if commit != "" {
 		args = append(args, "-p", commit)
 	}
-	if s.Commit, err = git(root, identity, args...); err != nil {
+	if s.Commit, err = r.git(identity, args...); err != nil {
 		return Snapshot{}, err
 	}
 	return s, nil
 }
 
-// Changed says whether root's working tree or HEAD differs from last.
-func Changed(root string, last Snapshot) (bool, error) {
-	commit, branch, err := head(root)
+// Changed says whether the working tree or HEAD differs from last.
+func (r Repo) Changed(last Snapshot) (bool, error) {
+	commit, branch, err := r.head()
 	if err != nil {
 		return false, err
 	}
 	if commit != last.Head || branch != last.Branch {
 		return true, nil
 	}
-	t, err := tree(root)
+	t, err := r.tree()
 	return t != last.Tree, err
 }
 
-// Stale says whether root holds work that s would lose: changes in the
-// working tree, or commits that s does not contain.
-func Stale(root string, s Snapshot) (bool, error) {
-	commit, _, err := head(root)
+// Stale says whether the checkout holds work that s would lose: changes in
+// the working tree, or commits that s does not contain.
+func (r Repo) Stale(s Snapshot) (bool, error) {
+	commit, _, err := r.head()
 	if err != nil {
 		return false, err
 	}
 	if commit != "" && commit != s.Head {
-		if _, err = git(root, nil, "merge-base", "--is-ancestor", commit, s.Commit); err != nil {
+		if _, err = r.git(nil, "merge-base", "--is-ancestor", commit, s.Commit); err != nil {
 			return true, nil // not contained (or unknown to s)
 		}
 	}
-	status, err := git(root, nil, "status", "--porcelain", "--untracked-files=normal")
+	status, err := r.git(nil, "status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
 		return false, err
 	}
 	if status == "" {
 		return false, nil
 	}
-	t, err := tree(root)
+	t, err := r.tree()
 	return t != s.Tree, err
 }
 
 // Restore makes root's checkout match s: its branch at s.Head, and the
 // working tree as s recorded it, with changes left unstaged. root must be a
 // checkout Jara owns, with s.Commit fetched; set aside stale work first.
-func Restore(root string, s Snapshot) error {
+func (r Repo) Restore(s Snapshot) error {
 	if s.Head == "" {
 		return errors.New("restoring a checkpoint of an empty repository is not supported")
 	}
@@ -156,20 +182,20 @@ func Restore(root string, s Snapshot) error {
 		if strings.HasPrefix(s.Branch, "-") {
 			return fmt.Errorf("invalid branch %q", s.Branch)
 		}
-		if _, err := git(root, nil, "checkout", "--force", "-B", s.Branch, s.Head); err != nil {
+		if _, err := r.git(nil, "checkout", "--force", "-B", s.Branch, s.Head); err != nil {
 			return err
 		}
-	} else if _, err := git(root, nil, "checkout", "--force", "--detach", s.Head); err != nil {
+	} else if _, err := r.git(nil, "checkout", "--force", "--detach", s.Head); err != nil {
 		return err
 	}
-	if _, err := git(root, nil, "clean", "-fdq"); err != nil {
+	if _, err := r.git(nil, "clean", "-fdq"); err != nil {
 		return err
 	}
 	if s.Tree == "" {
 		return nil
 	}
 	// Files the checkpoint adds come back untracked; the index stays at HEAD.
-	if _, err := git(root, nil, "restore", "--source="+s.Commit, "--worktree", "--", ":/"); err != nil {
+	if _, err := r.git(nil, "restore", "--source="+s.Commit, "--worktree", "--", ":/"); err != nil {
 		if strings.Contains(err.Error(), "did not match any file") {
 			return nil // an empty tree
 		}
