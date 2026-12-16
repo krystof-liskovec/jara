@@ -131,6 +131,10 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 			return nil, &wire.Error{Code: wire.CodeInvalidParams, Message: "invalid parameters"}
 		}
 		return s.lendCredential(ctx, l, p)
+	case method == wire.MethodUsageRead && !note:
+		return s.usage(ctx), nil
+	case method == wire.MethodUsageReport && !note:
+		return s.reportUsage(params)
 	case method == wire.MethodWorkPut && !note:
 		return s.putWork(ctx, l, params)
 	case method == wire.MethodCheckpointCommit && !note:

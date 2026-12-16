@@ -12,6 +12,7 @@ import (
 
 	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/sshkey"
+	"krystof.liskovec/jara/internal/usage"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -51,6 +52,7 @@ type AdminAnswer struct {
 	Events        []cpstore.Event         `json:"events,omitempty"`
 	Releases      []cpstore.Release       `json:"releases,omitempty"`
 	Updates       []cpstore.MachineUpdate `json:"updates,omitempty"`
+	Usage         *usage.Report           `json:"usage,omitempty"`
 }
 
 // MachineStatus is a machine and whether it is linked now.
@@ -154,6 +156,10 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		keys, err := s.store.ClientKeys(ctx)
 		a.Keys = keys
 		return err
+	case "usage":
+		report := s.usage(ctx)
+		a.Usage = &report
+		return nil
 	case "audit":
 		log, err := s.store.AuditLog(ctx, 50)
 		a.Audit = log

@@ -2,6 +2,7 @@ package machine
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"time"
 
@@ -28,4 +29,26 @@ func (s *sessions) lendCredential(ctx context.Context, conn net.Conn, p wire.Cre
 	var c wire.Credential
 	err := control.Call(ctx, wire.MethodCredentialLease, p, &c)
 	answer(c, err)
+}
+
+// forwardUsage asks the control plane for its logins' usage limits, or
+// passes on a session's Claude Code usage report: {"usage":…} or {"error":…}.
+func (s *sessions) forwardUsage(ctx context.Context, conn net.Conn, r localRequest) {
+	control := s.cp.control.Load()
+	if control == nil {
+		_ = wire.WriteJSONLine(conn, map[string]string{"error": "this machine is not linked to the control plane now"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second) // a live read starts Codex on the CP
+	defer cancel()
+	var params any
+	if r.Action == wire.MethodUsageReport {
+		params = wire.UsageReportParams{Claude: r.Usage}
+	}
+	var result json.RawMessage
+	if err := control.Call(ctx, r.Action, params, &result); err != nil {
+		_ = wire.WriteJSONLine(conn, map[string]string{"error": err.Error()})
+		return
+	}
+	_ = wire.WriteJSONLine(conn, map[string]json.RawMessage{"usage": result})
 }

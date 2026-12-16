@@ -61,6 +61,7 @@ var chatHelpSections = []struct {
 		{"/alerts", "[on or off]", "Bell and desktop alerts for long turns and pending requests"},
 		{"/notify", "[URL or off or test]", "Push notifications to a phone (ntfy.sh topic or webhook)"},
 		{"/mcp", "", "Show the MCP servers this conversation loaded (the control plane defines them)"},
+		{"/usage", "", "Show the usage limits of the Codex and Claude Code logins the control plane lends"},
 		{"/menu", "", "Back to the jara cp connect launcher; the session keeps running"},
 		{"/detach", "", "Disconnect and leave the session running"},
 		{"/quit", "", "Stop idle sessions; leave active agents running"},

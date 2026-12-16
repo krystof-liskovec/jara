@@ -32,6 +32,10 @@ Prompts typed while a window reconnects wait in that window until it is back.
 - `/status` shows the connection, conversation, turn state and pending approvals,
   including while a turn is running. A live terminal alone does not mean the
   agent is working.
+- `/usage` shows the usage limits of the Codex and Claude Code logins the
+  control plane lends, like `jara cp usage` on its host. Codex's are read live;
+  Claude Code reports usage only during a turn, so its newest report from any
+  session is shown with its age.
 - `/goal <objective>` sets a durable goal for this conversation. Bare `/goal`
   shows its status and usage; `/goal pause`, `/goal resume`, and `/goal clear`
   manage its lifecycle. `/goal edit <objective>` replaces the objective.

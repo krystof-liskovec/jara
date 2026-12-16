@@ -60,6 +60,8 @@ type Server struct {
 	sessions map[string]wire.SessionState
 	// keeperMu serializes the Codex token keeper's refreshes.
 	keeperMu sync.Mutex
+	// usageMu serializes saving Claude Code usage reports.
+	usageMu sync.Mutex
 	// refreshed is when the keeper last refreshed: machines that all find
 	// the same token refused get the one refresh.
 	refreshed time.Time

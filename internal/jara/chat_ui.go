@@ -173,6 +173,10 @@ func (u *chatUI) response(m appMessage) error {
 		u.acceptChatMCPStatus(m)
 		return nil
 	}
+	if p.method == chatUsageMethod {
+		u.acceptChatUsage(m)
+		return nil
+	}
 	if p.method == "jara/btw" {
 		u.acceptChatBtwResponse(m)
 		return nil

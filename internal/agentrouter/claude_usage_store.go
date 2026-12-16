@@ -2,36 +2,29 @@ package agentrouter
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"time"
 
-	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/wire"
 )
 
-// Claude Code only reports usage while it runs, so the router keeps the
-// newest report on disk: /usage and jara usage show it from any session on
-// the host, with the time it was reported.
+// Claude Code only reports usage while it runs a turn, so the router passes
+// each report on to the control plane, which keeps the newest for
+// jara cp usage and /usage. Only a report made on the control plane's lent
+// token is its account's; one made on this machine's own login is not sent.
 
-type claudeUsageRecord struct {
-	ObservedAt int64             `json:"observedAt"`
-	Limits     *claudeRateLimits `json:"limits"`
-}
-
-func claudeUsagePath() string {
-	return filepath.Join(fsutil.DataRoot(), "claude-usage.json")
+// reportClaudeUsage sends a report to the control plane; tests replace it.
+var reportClaudeUsage = func(report json.RawMessage) {
+	if claudeLentStamp() != "" {
+		_ = wire.ReportClaudeUsage(report)
+	}
 }
 
 func saveClaudeUsage(info *claudeRateLimits) {
-	_ = fsutil.WriteJSON(claudeUsagePath(), claudeUsageRecord{ObservedAt: time.Now().Unix(), Limits: info})
-}
-
-// ClaudeUsage answers in the account/rateLimits/read shape with the time of
-// the report; rateLimits is null when Claude Code reported nothing here yet.
-func ClaudeUsage() map[string]any {
-	var record claudeUsageRecord
-	if data, err := os.ReadFile(claudeUsagePath()); err != nil || json.Unmarshal(data, &record) != nil || record.Limits == nil {
-		return map[string]any{"rateLimits": nil}
+	if !lentCredentials() {
+		return
 	}
-	return map[string]any{"rateLimits": claudeLimitBucket(record.Limits), "observedAt": record.ObservedAt}
+	report, err := json.Marshal(map[string]any{"rateLimits": claudeLimitBucket(info), "observedAt": time.Now().Unix()})
+	if err == nil {
+		go reportClaudeUsage(report)
+	}
 }

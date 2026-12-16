@@ -18,6 +18,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"krystof.liskovec/jara/internal/usage"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -47,6 +48,7 @@ const cpUsage = `jara cp: the control plane
   jara cp release retry                         resume a rollout a failed update stopped
   jara cp shell WORKER                          a login shell on a worker, through its link
   jara cp forward WORKER PORT [LOCAL_PORT]      a worker's loopback port at 127.0.0.1 here
+  jara cp usage [--json]                        the usage limits of the logins it holds
   jara cp audit                                 the latest audit entries
   jara cp sshd-config                           the sshd settings to install
 `
@@ -136,6 +138,16 @@ func Main(args []string) error {
 			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", time.Unix(e.At, 0).Format("2006-01-02 15:04:05"), e.Actor, e.Action, e.Target, e.Detail)
 		}
 		return w.Flush()
+	case "usage":
+		a, err := Admin(home, AdminRequest{Command: "usage"})
+		if err != nil {
+			return err
+		}
+		if len(args) > 1 && args[1] == "--json" {
+			return json.NewEncoder(os.Stdout).Encode(a.Usage)
+		}
+		fmt.Print(usage.Format(*a.Usage, time.Now()))
+		return nil
 	case "sshd-config":
 		return sshdConfig(os.Stdout, home)
 	}

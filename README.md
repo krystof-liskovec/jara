@@ -124,7 +124,8 @@ offered the update when `jara` starts (`jara client update` installs it now).
 
 `jara cp`, `jara client` and `jara worker` alone list their commands. Among
 them: `jara client shell WORKER` and `jara client forward WORKER PORT` reach a
-worker through the control plane, and `jara cp audit` shows who did what.
+worker through the control plane, `jara cp usage` (or `/usage` in a chat)
+shows the logins' usage limits, and `jara cp audit` shows who did what.
 
 ## Development
 

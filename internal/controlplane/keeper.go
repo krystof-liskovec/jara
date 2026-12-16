@@ -95,6 +95,23 @@ func (s *Server) codexToken(ctx context.Context, force bool) (CodexToken, error)
 
 // refreshKeeper asks a `codex app-server` on the keeper's home to refresh.
 func refreshKeeper(ctx context.Context, home string) error {
+	return withKeeper(ctx, home, func(ctx context.Context, conn *wire.Conn) error {
+		var account struct {
+			Account json.RawMessage `json:"account"`
+		}
+		if err := conn.Call(ctx, "account/read", map[string]bool{"refreshToken": true}, &account); err != nil {
+			return err
+		}
+		if len(account.Account) == 0 || string(account.Account) == "null" {
+			return fmt.Errorf("Codex reports no account; sign in again: jara cp auth codex")
+		}
+		return nil
+	})
+}
+
+// withKeeper runs use against a `codex app-server` on the keeper's home.
+// The caller holds keeperMu: the keeper is the login's only refresher.
+func withKeeper(ctx context.Context, home string, use func(context.Context, *wire.Conn) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, codexBinary(), "app-server", "--listen", "stdio://")
@@ -127,16 +144,7 @@ func refreshKeeper(ctx context.Context, home string) error {
 	if err = conn.Notify("initialized", nil); err != nil {
 		return err
 	}
-	var account struct {
-		Account json.RawMessage `json:"account"`
-	}
-	if err = conn.Call(ctx, "account/read", map[string]bool{"refreshToken": true}, &account); err != nil {
-		return err
-	}
-	if len(account.Account) == 0 || string(account.Account) == "null" {
-		return fmt.Errorf("Codex reports no account; sign in again: jara cp auth codex")
-	}
-	return nil
+	return use(ctx, conn)
 }
 
 func codexBinary() string {
