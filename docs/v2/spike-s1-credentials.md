@@ -8,7 +8,7 @@ Question: can machines run the agent CLIs on credentials the control plane
 Checked on 2026-12-16 against Codex CLI 0.177.4 and Claude Code 2.1.348,
 from their help, the Codex app-server JSON schema
 (`codex app-server generate-json-schema`) and the Claude binary. Part 1 used
-no credentials. Part 2 (live) is still to do.
+no credentials; part 2 ran live checks with spike-only logins.
 
 ## Why it matters
 
@@ -78,22 +78,47 @@ to another account must expect a resume to fail with `organization_id
 mismatch` (reported by users) and fall back to dropping the reasoning items
 or briefing a fresh thread. Part 2 checks this.
 
-## Part 2: live checks (to do, with the owner)
+## Part 2: live checks
 
-These need a real login and a few cheap model calls. To keep the owner's own
-logins safe, they use **separate logins** made for the spike (a Codex device
-code login into a scratch `CODEX_HOME`, a fresh `claude setup-token`), never
-`~/.codex/auth.json` or `~/.claude`.
+Run on 2026-12-16 with logins made only for the spike: a control plane from
+this repository (`jara cp serve` on a private home) signed in with
+`jara cp auth codex` (device code) and `jara cp auth claude`
+(`claude setup-token`). Each "machine" was a fresh, empty `CODEX_HOME` or
+`CLAUDE_CONFIG_DIR` that never logged in; every token came from
+`jara cp auth lease`, the way a machine will lease it over its link. The
+owner's `~/.codex` and `~/.claude` were not used. The account was on the
+ChatGPT free plan.
 
-1. Codex external mode: log in with `chatgptAuthTokens` from the scratch
-   login, run a turn, force a `401` (an expired or revoked access token) and
-   check Codex asks for a refresh and continues with the new token.
-2. Access token lifetime, to size lease renewal.
-3. The token keeper: `account/read {refreshToken: true}` refreshes, and the
-   scratch login keeps working afterwards.
-4. Claude with `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR` in stream-json mode,
-   as the router runs it.
-5. A Codex thread resumed under a second account: does it fail, and does
-   dropping reasoning items recover it?
+| Check | Result |
+|---|---|
+| Codex access token lifetime | **240 hours (10 days)**, from the JWT's `iat` and `exp` |
+| Token keeper refresh (`account/read {refreshToken: true}`) | works, 1.6 s; a new access token with a new 10-day expiry |
+| Codex on a lent token (`chatgptAuthTokens`) | logs in (`authMode: chatgptAuthTokens`) and runs turns; no `auth.json` and no token anywhere on the machine's disk |
+| Codex given a token with a bad signature | sends `account/chatgptAuthTokens/refresh` (reason `unauthorized`, previous account id), takes the CP's answer and completes the turn |
+| The access token from before a keeper refresh | **still accepted**: refreshing does not revoke earlier access tokens |
+| Claude Code on `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`, stream-json as the router runs it | runs (`apiKeySource: none`, OAuth); the token is not written to the machine's config directory |
+| Codex resumed under a second account | **not checked**: no second ChatGPT account available |
 
-Results go into this document and the design before phase 8.
+**Conclusions:**
+
+- **The broker design holds for both CLIs.** Several machines ran Codex on
+  one login at once without signing each other out, and only the keeper
+  refreshed. The exclusive-lease fallback stays documented, for the day
+  upstream changes the unstable mode.
+- **Leases can be long.** With 10-day tokens, the CP lends the current token
+  as is and refreshes it when under a day is left. Renewal on a `401` stays
+  the main path; machines need no timer.
+- **A lent Codex token cannot be taken back** before it expires, since a
+  refresh does not revoke it. A revoked or stolen machine may keep using a
+  token for up to 10 days. Revoking a machine must therefore warn the owner,
+  and a stolen machine needs the ChatGPT login signed out from the account's
+  security settings (the keeper then signs in again). Claude's
+  `setup-token` token has the same property for a year, so the same advice
+  applies; an API key can be rotated instead.
+- **Account-bound reasoning stays unverified.** The design keeps a Codex
+  conversation on the account that started it and keeps the fallback (drop
+  reasoning items, or brief a fresh thread) for switching accounts. Check it
+  when a second account is added.
+
+The spike's scripts drove `codex app-server` and `claude` directly; they were
+throwaway and are not in the repository.

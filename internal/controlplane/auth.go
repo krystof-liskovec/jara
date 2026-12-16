@@ -60,10 +60,16 @@ func authCommand(home string, args []string) error {
 	case "lease":
 		// Hidden, for the owner and the spikes: prints a credential's
 		// material as JSON. Machines will lease over their link instead.
-		if len(args) != 2 {
-			return fmt.Errorf("use jara cp auth lease codex|claude")
+		// --refresh makes the keeper refresh first, as a 401 would.
+		refresh := len(args) == 3 && args[2] == "--refresh"
+		if len(args) != 2 && !refresh {
+			return fmt.Errorf("use jara cp auth lease codex|claude [--refresh]")
 		}
-		a, err := Admin(home, AdminRequest{Command: "credential-lease", Target: args[1]})
+		req := AdminRequest{Command: "credential-lease", Target: args[1]}
+		if refresh {
+			req.Value = "refresh"
+		}
+		a, err := Admin(home, req)
 		if err != nil {
 			return err
 		}
@@ -145,7 +151,7 @@ func (s *Server) credentialAdmin(ctx context.Context, r AdminRequest, a *AdminAn
 		var material any
 		switch r.Target {
 		case "codex":
-			token, err := s.codexToken(ctx, false)
+			token, err := s.codexToken(ctx, r.Value == "refresh")
 			if err != nil {
 				return err
 			}

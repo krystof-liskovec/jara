@@ -142,7 +142,8 @@ The CP must not depend on the agent CLIs or the providers keeping anything
   with `organization_id mismatch`. The credential broker therefore keeps a
   Codex conversation on its account, and switching accounts (v1's usage-limit
   switch) needs a fallback that drops reasoning items or briefs a fresh
-  thread. Spike S1 confirms this.
+  thread. Spike S1 could not check this (no second account), so it stays
+  an assumption.
 - **Server-side retention** (OpenAI's 30 days for stored responses,
   Anthropic's retention of API data) matters to neither CLI's resume, because
   both send the full context each turn.
@@ -225,9 +226,15 @@ there or it returns home.
     app-server` used only for account calls, never for turns). Machines get
     the access token, and the agent router signs Codex in with it
     (`chatgptAuthTokens`) and answers Codex's refresh request by asking the
-    CP. That mode is marked unstable upstream; the fallback is an exclusive
-    lease of the whole login, one machine at a time per account. API keys
-    work either way.
+    CP. Spike S1 ran this live: access tokens last 10 days, several
+    machines share one login, and nothing reaches a machine's disk. The mode
+    is marked unstable upstream; the fallback is an exclusive lease of the
+    whole login, one machine at a time per account. API keys work either way.
+  - **A lent token cannot be recalled.** A Codex access token stays valid
+    until it expires (up to 10 days), even after the keeper refreshes, and a
+    Claude token for a year. Revoking a machine warns about this; a stolen
+    machine needs the provider login signed out (Codex) or the token revoked
+    (Claude) in the provider's account settings.
 - MCP servers are defined on the CP, globally or per workspace, and rendered
   for each session with v1's Codex and Claude renderers. Secrets are sent only
   to the machine running the session.

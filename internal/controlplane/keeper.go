@@ -23,8 +23,9 @@ import (
 // keeperHome is the keeper's CODEX_HOME.
 func keeperHome(home string) string { return filepath.Join(home, "codex-keeper") }
 
-// refreshBefore is how close to expiry an access token is refreshed.
-const refreshBefore = 10 * time.Minute
+// refreshBefore is how close to expiry an access token is refreshed: they
+// last 10 days (spike S1), so the keeper refreshes in the last one.
+const refreshBefore = 24 * time.Hour
 
 // CodexToken is what a machine needs to run Codex on the keeper's login.
 type CodexToken struct {

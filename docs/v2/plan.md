@@ -57,7 +57,10 @@ documents first.
 
 Status (2026-12-16): done except `jara cp install` (the image and
 `jara cp sshd-config` cover installing by hand), invites from a client (needs
-the `ui` stream, phase 3) and the spikes S1 and S2.
+the `ui` stream, phase 3). Spikes
+[S1](spike-s1-credentials.md) and [S2](spike-s2-resume.md) ran on
+2026-12-16: the credential broker and native resume across machines work;
+only resuming a Codex thread under another account remains unchecked.
 `scripts/cp_e2e.py` passes.
 
 - `internal/cpstore`: schema version 1, migrations, single-writer queue with
@@ -180,10 +183,14 @@ a security e2e confirms a worker accepts no inbound connection.
 ## Phase 8: Credential broker and central configuration
 
 - Credentials and secrets encrypted at rest; `jara cp auth codex|claude`
-  (device-code and token flows, run against the CP).
-- The broker, designed from spike S1: the CP refreshes, machines lease
-  short-lived material into session-private provider homes, renew before
-  expiry or on an authentication failure.
+  (device-code and token flows, run against the CP). Done early, for the
+  spikes, with a hidden `jara cp auth lease` for testing.
+- The broker, as spike S1 ran it: the CP refreshes, machines hold lent
+  material in memory only (Codex on `chatgptAuthTokens`, Claude on a file
+  descriptor) and renew on an authentication failure; the CP refreshes the
+  Codex token when under a day of its 10 days is left.
+- `jara cp machines revoke` warns that tokens lent to the machine stay valid
+  until they expire.
 - MCP servers (global and per workspace), Git identity and Git host
   credentials from the store, rendered per session.
 
@@ -221,6 +228,7 @@ remote and device, and the repository has no v1 coordination code left.
 
 | Risk | Mitigation |
 |---|---|
+| A lent token outlives a revoked or stolen machine: up to 10 days for Codex, a year for Claude (S1) | warn on revoke; sign out the login or revoke the token at the provider; API keys can be rotated |
 | Codex's external-token mode (`chatgptAuthTokens`) is marked unstable upstream (S1) | exclusive lease of the login, one machine at a time per account; API keys |
 | Native resume breaks with a CLI update (S2) | transcript-briefing fallback from v1, pinned agent versions on workers |
 | CP is a single point of failure | backups, machines keep running and journal, fast restore |
