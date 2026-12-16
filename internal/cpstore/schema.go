@@ -93,6 +93,32 @@ var migrations = []string{
 		reason TEXT NOT NULL DEFAULT ''
 	);
 	CREATE INDEX leases_machine ON leases (machine, state);`,
+	// 4: conversations and their event segments (the events are in files).
+	`CREATE TABLE conversations (
+		id TEXT PRIMARY KEY,
+		workspace TEXT NOT NULL REFERENCES workspaces (id),
+		title TEXT NOT NULL DEFAULT '',
+		provider TEXT NOT NULL DEFAULT '',
+		model TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL,
+		last_seq INTEGER NOT NULL DEFAULT 0,
+		last_epoch INTEGER NOT NULL DEFAULT 0,
+		forked_from TEXT NOT NULL DEFAULT '',
+		fork_seq INTEGER NOT NULL DEFAULT 0,
+		archived INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE INDEX conversations_workspace ON conversations (workspace, updated_at);
+	CREATE TABLE event_segments (
+		conversation TEXT NOT NULL REFERENCES conversations (id),
+		number INTEGER NOT NULL,
+		first_seq INTEGER NOT NULL,
+		last_seq INTEGER NOT NULL,
+		path TEXT NOT NULL,
+		closed INTEGER NOT NULL DEFAULT 0,
+		sha256 TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY (conversation, number)
+	);`,
 }
 
 // SchemaVersion is the schema this build writes.
