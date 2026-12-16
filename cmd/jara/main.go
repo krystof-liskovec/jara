@@ -4,16 +4,42 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
+	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/jara"
+	"krystof.liskovec/jara/internal/machine"
+	"krystof.liskovec/jara/internal/wire"
 )
 
 func main() {
-	if err := jara.Run(os.Args[1:]); err != nil {
+	if err := run(os.Args[1:]); err != nil {
 		if errors.Is(err, jara.ErrUIQuit) {
 			os.Exit(130)
 		}
 		fmt.Fprintln(os.Stderr, "jara:", err)
 		os.Exit(1)
 	}
+}
+
+// run sends the v2 commands (control plane and machines) to their packages
+// and everything else to v1.
+func run(args []string) error {
+	if len(args) > 0 {
+		switch args[0] {
+		case "cp", "_link", "_authorized-keys":
+			return controlplane.Main(args)
+		case "_join": // v1's `jara _join ID` takes no flags
+			if len(args) > 1 && strings.HasPrefix(args[1], "--") {
+				return controlplane.Main(args)
+			}
+		case "worker":
+			return machine.WorkerCommand(args[1:])
+		case "join":
+			if len(args) > 1 && strings.HasPrefix(args[1], wire.InvitePrefix) {
+				return machine.JoinCommand(args[1:])
+			}
+		}
+	}
+	return jara.Run(args)
 }

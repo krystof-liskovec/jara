@@ -1,0 +1,155 @@
+// Package controlplane is `jara cp`: the daemon that holds the truth for a
+// swarm of machines (`jara cp serve`), the thin commands sshd runs for them
+// (`jara _link`, `jara _join`, `jara _authorized-keys`), and the owner's
+// commands. See docs/design.md.
+package controlplane
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"os/user"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/wire"
+)
+
+// Home is the control plane's data directory.
+func Home() string {
+	if p := os.Getenv("JARA_CP_HOME"); p != "" {
+		return p
+	}
+	if p := os.Getenv("XDG_DATA_HOME"); p != "" {
+		return filepath.Join(p, "jara-cp")
+	}
+	h, err := os.UserHomeDir()
+	if err != nil {
+		if u, uerr := user.Current(); uerr == nil {
+			h = u.HomeDir
+		}
+	}
+	return filepath.Join(h, ".local", "share", "jara-cp")
+}
+
+// SocketPath is where the daemon listens for the commands on this host.
+func SocketPath(home string) string { return filepath.Join(home, "cp.sock") }
+
+// Timing of links; tests shorten them.
+var (
+	HeartbeatInterval = 5 * time.Second
+	OfflineAfter      = 30 * time.Second
+	helloTimeout      = 30 * time.Second
+)
+
+// Server is a running control plane.
+type Server struct {
+	store *cpstore.Store
+	home  string
+	log   *log.Logger
+	mu    sync.Mutex
+	links map[string]*link // machine ID → its current link
+}
+
+// request is the first line every local connection sends.
+type request struct {
+	Op      string          `json:"op"` // link, join, keys, admin
+	Machine string          `json:"machine,omitempty"`
+	Invite  string          `json:"invite,omitempty"`
+	Admin   json.RawMessage `json:"admin,omitempty"`
+}
+
+// Serve runs the daemon until ctx ends.
+func Serve(ctx context.Context, home string, logger *log.Logger) error {
+	home, err := filepath.Abs(home)
+	if err != nil {
+		return err
+	}
+	if !safePath(home) {
+		return fmt.Errorf("the control plane's directory %q must not contain spaces or quotes: sshd runs commands with it", home)
+	}
+	socket := SocketPath(home)
+	if conn, err := net.Dial("unix", socket); err == nil {
+		conn.Close()
+		return fmt.Errorf("a control plane already runs in %s", home)
+	}
+	store, err := cpstore.Open(home)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	if err = store.ResetLinks(ctx); err != nil {
+		return err
+	}
+	s := &Server{store: store, home: home, log: logger, links: map[string]*link{}}
+	_ = os.Remove(socket)
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		return err
+	}
+	if err = os.Chmod(socket, 0600); err != nil {
+		listener.Close()
+		return err
+	}
+	go func() {
+		<-ctx.Done()
+		listener.Close()
+	}()
+	logger.Printf("control plane serving in %s", home)
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				s.closeLinks()
+				return nil
+			}
+			return err
+		}
+		go s.handle(ctx, conn)
+	}
+}
+
+func (s *Server) handle(ctx context.Context, conn net.Conn) {
+	_ = conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+	line, err := wire.ReadLine(conn)
+	_ = conn.SetReadDeadline(time.Time{})
+	var r request
+	if err != nil || json.Unmarshal(line, &r) != nil {
+		conn.Close()
+		return
+	}
+	switch r.Op {
+	case "link":
+		s.serveLink(ctx, conn, r.Machine)
+	case "join":
+		s.serveJoin(ctx, conn, r.Invite)
+	case "keys":
+		s.serveKeys(ctx, conn)
+	case "admin":
+		s.serveAdmin(ctx, conn, r.Admin)
+	default:
+		conn.Close()
+	}
+}
+
+// dial connects a command on this host to the daemon.
+func dial(home string, r request) (net.Conn, error) {
+	conn, err := net.Dial("unix", SocketPath(home))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, errConnRefused) {
+			return nil, fmt.Errorf("the control plane is not running (jara cp serve)")
+		}
+		return nil, fmt.Errorf("reach the control plane: %w", err)
+	}
+	if err = wire.WriteJSONLine(conn, r); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}

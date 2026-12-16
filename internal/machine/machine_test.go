@@ -1,0 +1,205 @@
+package machine
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"krystof.liskovec/jara/internal/controlplane"
+	"krystof.liskovec/jara/internal/sshkey"
+	"krystof.liskovec/jara/internal/wire"
+)
+
+var jaraBinary string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "jara-machine-test")
+	if err != nil {
+		panic(err)
+	}
+	jaraBinary = filepath.Join(dir, "jara")
+	build := exec.Command("go", "build", "-o", jaraBinary, "krystof.liskovec/jara/cmd/jara")
+	build.Stderr = os.Stderr
+	if err = build.Run(); err != nil {
+		panic(err)
+	}
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// fakeSSH stands in for ssh and sshd: it runs the forced command the
+// control plane would give the key, chosen by the remote command.
+const fakeSSH = `#!/bin/sh
+for last; do :; done
+case "$last" in
+"jara _join") exec "$JARA_TEST_BIN" _join --home "$JARA_TEST_CP" --invite "$JARA_TEST_INVITE" ;;
+"jara _link") [ -f "$JARA_TEST_CP/down" ] && { echo "ssh: connect to host cp.test: Connection refused" >&2; exit 255; }
+	exec "$JARA_TEST_BIN" _link --home "$JARA_TEST_CP" --machine "$(cat "$JARA_TEST_CP/machine")" ;;
+esac
+exit 1
+`
+
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func setup(t *testing.T) (cpHome, machineDir string) {
+	t.Helper()
+	cpHome, err := os.MkdirTemp("", "jcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(cpHome) })
+	bin := t.TempDir()
+	if err = os.WriteFile(filepath.Join(bin, "ssh"), []byte(fakeSSH), 0700); err != nil {
+		t.Fatal(err)
+	}
+	keyDir := t.TempDir()
+	hostKey, _ := sshkey.Generate()
+	_ = os.WriteFile(filepath.Join(keyDir, "host.pub"), []byte(sshkey.Public(hostKey)), 0600)
+	t.Setenv("JARA_HOST_KEY_FILES", filepath.Join(keyDir, "*.pub"))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("JARA_TEST_BIN", jaraBinary)
+	t.Setenv("JARA_TEST_CP", cpHome)
+	oldBeat, oldOffline, oldFirst, oldMax := controlplane.HeartbeatInterval, controlplane.OfflineAfter, backoffFirst, backoffMax
+	controlplane.HeartbeatInterval, controlplane.OfflineAfter = time.Second, 3*time.Second
+	backoffFirst, backoffMax = 50*time.Millisecond, 200*time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- controlplane.Serve(ctx, cpHome, log.New(io.Discard, "", 0)) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+		controlplane.HeartbeatInterval, controlplane.OfflineAfter, backoffFirst, backoffMax = oldBeat, oldOffline, oldFirst, oldMax
+	})
+	for range 100 {
+		if _, err = os.Stat(controlplane.SocketPath(cpHome)); err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err = controlplane.Admin(cpHome, controlplane.AdminRequest{Command: "config-set", Key: "address", Value: "cp.test:2222"}); err != nil {
+		t.Fatal(err)
+	}
+	return cpHome, t.TempDir()
+}
+
+func inviteCode(t *testing.T, cpHome, role, name string) string {
+	t.Helper()
+	a, err := controlplane.Admin(cpHome, controlplane.AdminRequest{Command: "invite", Role: role, Name: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _ := wire.DecodeInvite(a.Code)
+	t.Setenv("JARA_TEST_INVITE", wire.InviteID(sshkey.Public(code.Key())))
+	return a.Code
+}
+
+func linked(t *testing.T, cpHome, name string) bool {
+	t.Helper()
+	a, err := controlplane.Admin(cpHome, controlplane.AdminRequest{Command: "machines"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range a.Machines {
+		if m.Name == name {
+			return m.Linked
+		}
+	}
+	return false
+}
+
+func waitFor(t *testing.T, what string, check func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		if check() {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting until %s", what)
+}
+
+func TestJoinRunReconnectAndRevoke(t *testing.T) {
+	cpHome, dir := setup(t)
+	ctx := context.Background()
+	c, err := Join(ctx, dir, inviteCode(t, cpHome, "worker", "build-1"), "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Name != "build-1" || c.Role != "worker" || c.User == "" {
+		t.Fatalf("config: %+v", c)
+	}
+	if _, err = Join(ctx, dir, inviteCode(t, cpHome, "worker", ""), "", false); err == nil || !strings.Contains(err.Error(), "already joined") {
+		t.Fatalf("joined twice: %v", err)
+	}
+	if err = os.WriteFile(filepath.Join(cpHome, "machine"), []byte(c.MachineID), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var logs syncBuffer
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	result := make(chan error, 1)
+	go func() { result <- Run(runCtx, dir, log.New(&logs, "", 0)) }()
+	waitFor(t, "the worker is linked", func() bool { return linked(t, cpHome, "build-1") })
+
+	// The control plane becomes unreachable; the link comes back by itself.
+	_ = os.WriteFile(filepath.Join(cpHome, "down"), nil, 0600)
+	if err = exec.Command("pkill", "-f", "_link --home "+cpHome).Run(); err != nil {
+		t.Fatalf("drop the connection: %v", err)
+	}
+	waitFor(t, "the link drops", func() bool { return !linked(t, cpHome, "build-1") })
+	waitFor(t, "the worker retries", func() bool { return strings.Contains(logs.String(), "Connection refused") })
+	_ = os.Remove(filepath.Join(cpHome, "down"))
+	waitFor(t, "the worker relinks", func() bool { return linked(t, cpHome, "build-1") })
+
+	if _, err = controlplane.Admin(cpHome, controlplane.AdminRequest{Command: "revoke", Target: "build-1"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err = <-result:
+		if !errors.Is(err, ErrRevoked) {
+			t.Fatalf("run ended with %v", err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatalf("the worker kept running after revocation; log:\n%s", logs.String())
+	}
+	if _, err = Load(dir); !errors.Is(err, ErrNotJoined) {
+		t.Fatalf("a revoked machine kept its configuration: %v", err)
+	}
+}
+
+func TestJoinRefusesAUsedCode(t *testing.T) {
+	cpHome, dir := setup(t)
+	code := inviteCode(t, cpHome, "client", "laptop")
+	if _, err := Join(context.Background(), dir, code, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Join(context.Background(), t.TempDir(), code, "", false); err == nil {
+		t.Fatal("a used code worked again")
+	}
+}

@@ -1,0 +1,212 @@
+package machine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"math/rand/v2"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"time"
+
+	"krystof.liskovec/jara/internal/buildinfo"
+	"krystof.liskovec/jara/internal/wire"
+)
+
+// ErrRevoked means the control plane revoked this machine; it forgot the
+// control plane and must join again.
+var ErrRevoked = errors.New("the control plane revoked this machine; join again with a new code")
+
+// Backoff between link attempts; tests shorten it.
+var (
+	backoffFirst = time.Second
+	backoffMax   = 30 * time.Second
+)
+
+// Run keeps the link to the control plane up until ctx ends or the machine
+// is revoked, reconnecting with backoff.
+func Run(ctx context.Context, dir string, logger *log.Logger) error {
+	c, err := Load(dir)
+	if err != nil {
+		return err
+	}
+	delay := backoffFirst
+	for attempt := 0; ; attempt++ {
+		address := c.Addresses[attempt%len(c.Addresses)]
+		up, err := runLink(ctx, dir, c, address, logger)
+		if ctx.Err() != nil {
+			return nil
+		}
+		switch wire.ReasonOf(err) {
+		case wire.ReasonRevoked:
+			_ = forget(dir)
+			return ErrRevoked
+		case wire.ReasonUpgradeRequired, wire.ReasonNotPermitted:
+			logger.Printf("the control plane refused the link: %v", err)
+			delay = backoffMax
+		}
+		if up {
+			delay = backoffFirst
+		}
+		if err != nil {
+			logger.Printf("link to %s: %v", address, err)
+		}
+		wait := delay + time.Duration(rand.Int64N(int64(delay/4)+1))
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(wait):
+		}
+		delay = min(delay*2, backoffMax)
+	}
+}
+
+// runLink runs one link and reports whether it came up.
+func runLink(ctx context.Context, dir string, c Config, address string, logger *log.Logger) (bool, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ssh", append(sshArgs(address, c.User, keyPath(dir), knownHostsPath(dir)), "jara _link")...)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return false, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return false, err
+	}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	if err = cmd.Start(); err != nil {
+		return false, err
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	sshFailed := func() error {
+		cancel()
+		<-exited
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
+			return fmt.Errorf("ssh: %s", lastLine(detail))
+		}
+		return fmt.Errorf("the connection closed")
+	}
+	session, err := wire.Client(wire.Pipe(stdout, stdin))
+	if err != nil {
+		return false, err
+	}
+	defer session.Close()
+	stream, err := session.Open(wire.ControlHeader{Type: wire.StreamControl})
+	if err != nil {
+		if wire.ReasonOf(err) != "" {
+			return false, err
+		}
+		return false, sshFailed()
+	}
+	revoked := make(chan struct{})
+	control := wire.NewConn(stream, func(_ context.Context, method string, params json.RawMessage, note bool) (any, error) {
+		if method == wire.MethodRevoked && note {
+			select {
+			case <-revoked:
+			default:
+				close(revoked)
+			}
+			return nil, nil
+		}
+		return nil, &wire.Error{Code: wire.CodeMethodNotFound, Message: "unknown method " + method}
+	})
+	helloCtx, helloDone := context.WithTimeout(ctx, 30*time.Second)
+	var welcome wire.Welcome
+	err = control.Call(helloCtx, wire.MethodHello, hello(c), &welcome)
+	helloDone()
+	if err != nil {
+		if wire.ReasonOf(err) != "" {
+			return false, err
+		}
+		return false, sshFailed()
+	}
+	logger.Printf("linked to the control plane at %s as %s (%s, link %d)", address, c.Name, c.Role, welcome.LinkVersion)
+	interval := time.Duration(max(welcome.HeartbeatSeconds, 1)) * time.Second
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return true, nil
+		case <-revoked:
+			return true, wire.Errorf(wire.ReasonRevoked, "revoked")
+		case <-control.Done():
+			select {
+			case <-revoked:
+				return true, wire.Errorf(wire.ReasonRevoked, "revoked")
+			default:
+			}
+			return true, fmt.Errorf("the link closed")
+		case <-ticker.C:
+			if err := control.Notify(wire.MethodHeartbeat, wire.Heartbeat{Sessions: []wire.SessionState{}}); err != nil {
+				return true, fmt.Errorf("send a heartbeat: %w", err)
+			}
+		}
+	}
+}
+
+func hello(c Config) wire.Hello {
+	return wire.Hello{
+		LinkVersions: [2]int{wire.MinLinkVersion, wire.LinkVersion},
+		Machine:      wire.MachineInfo{Name: c.Name, Role: c.Role, OS: runtime.GOOS, Arch: runtime.GOARCH},
+		JaraVersion:  buildinfo.Version(),
+		Agents:       agentVersions(),
+	}
+}
+
+// agentVersions reports the agent CLIs on PATH and their versions.
+func agentVersions() map[string]string {
+	out := map[string]string{}
+	for _, name := range []string{"codex", "claude"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		text, err := exec.CommandContext(ctx, path, "--version").Output()
+		cancel()
+		version := "unknown"
+		if fields := strings.Fields(string(text)); err == nil && len(fields) > 0 {
+			version = fields[len(fields)-1]
+			for _, f := range fields {
+				if strings.Count(f, ".") >= 2 {
+					version = f
+					break
+				}
+			}
+		}
+		out[name] = version
+	}
+	return out
+}
+
+func lastLine(text string) string {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+// RunIfJoined runs the link when this machine joined as role, and returns
+// at once otherwise; a client's daemon calls it.
+func RunIfJoined(ctx context.Context, role string, logger *log.Logger) {
+	dir := Dir()
+	c, err := Load(dir)
+	if err != nil || c.Role != role {
+		return
+	}
+	if err = Run(ctx, dir, logger); err != nil {
+		logger.Printf("control plane link: %v", err)
+	}
+}
+
+// fileExists is used by status output.
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}

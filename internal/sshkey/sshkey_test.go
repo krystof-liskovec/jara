@@ -10,7 +10,8 @@ import (
 
 func TestDeriveIsStableAndLabelled(t *testing.T) {
 	secret := []byte("0123456789abcdef0123456789abcdef")
-	if Public(Derive("a", secret)) != Public(Derive("a", secret)) {
+	first, second := Derive("a", secret), Derive("a", append([]byte(nil), secret...))
+	if Public(first) != Public(second) {
 		t.Fatal("derivation is not deterministic")
 	}
 	if Public(Derive("a", secret)) == Public(Derive("b", secret)) {

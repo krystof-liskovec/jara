@@ -4,8 +4,10 @@ package jara
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/machine"
 )
 
 // daemonStopTimeout is how long the daemon gives its sessions to hand their
@@ -74,6 +77,10 @@ func runDaemonSupervisor() error {
 	go runDeviceLinks(stop)
 	// Conversations this device gave up without being asked come back.
 	go runRunnerReclaims(stop)
+	// A client of a v2 control plane keeps its link here.
+	linkCtx, endLink := context.WithCancel(context.Background())
+	defer endLink()
+	go machine.RunIfJoined(linkCtx, "client", log.New(os.Stderr, "", log.LstdFlags))
 	go func() {
 		for {
 			conn, acceptErr := listener.Accept()

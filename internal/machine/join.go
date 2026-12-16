@@ -1,0 +1,146 @@
+package machine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/sshkey"
+	"krystof.liskovec/jara/internal/wire"
+)
+
+// JoinAnswer mirrors the control plane's answer to `jara _join`.
+type JoinAnswer struct {
+	MachineID string `json:"machine_id,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Role      string `json:"role,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+// Join redeems an invite code: it logs in with the code's key, which may
+// only run `jara _join`, sends this machine's name and public key, and
+// writes the configuration the link needs.
+func Join(ctx context.Context, dir, code, name string, replace bool) (Config, error) {
+	invite, err := wire.DecodeInvite(code)
+	if err != nil {
+		return Config{}, err
+	}
+	if invite.Expired(time.Now()) {
+		return Config{}, fmt.Errorf("the invite code expired; ask for a new one (jara cp invite)")
+	}
+	if existing, err := Load(dir); err == nil && !replace {
+		return Config{}, fmt.Errorf("this machine already joined a control plane as %s (%s); pass --replace to join another", existing.Name, existing.Role)
+	} else if err != nil && !errors.Is(err, ErrNotJoined) && !replace {
+		return Config{}, err
+	}
+	if name == "" {
+		name = defaultName()
+	}
+	public, err := ensureKey(dir)
+	if err != nil {
+		return Config{}, err
+	}
+	scratch, err := os.MkdirTemp("", "jara-join-")
+	if err != nil {
+		return Config{}, err
+	}
+	defer os.RemoveAll(scratch)
+	inviteKey, known := filepath.Join(scratch, "key"), filepath.Join(scratch, "known_hosts")
+	if err = os.WriteFile(inviteKey, sshkey.PrivatePEM(invite.Key(), "jara-invite"), 0600); err != nil {
+		return Config{}, err
+	}
+	if err = os.WriteFile(known, []byte(wire.KnownHosts(invite.Addresses, invite.HostKeys)), 0600); err != nil {
+		return Config{}, err
+	}
+	request, _ := json.Marshal(cpstore.JoinRequest{Name: name, PublicKey: public, OS: runtime.GOOS, Arch: runtime.GOARCH})
+	var answer JoinAnswer
+	var failures []string
+	for _, address := range invite.Addresses {
+		answer, err = redeem(ctx, address, invite.User, inviteKey, known, request)
+		if err == nil {
+			break
+		}
+		failures = append(failures, err.Error())
+		if answer.Error != "" { // the control plane answered: another address would answer the same
+			break
+		}
+	}
+	if err != nil {
+		return Config{}, fmt.Errorf("join: %s", strings.Join(failures, "; "))
+	}
+	c := Config{MachineID: answer.MachineID, Name: answer.Name, Role: answer.Role,
+		Addresses: invite.Addresses, User: invite.User, HostKeys: invite.HostKeys}
+	if err = os.WriteFile(knownHostsPath(dir), []byte(wire.KnownHosts(c.Addresses, c.HostKeys)), 0600); err != nil {
+		return Config{}, err
+	}
+	if err = save(dir, c); err != nil {
+		return Config{}, err
+	}
+	return c, nil
+}
+
+func redeem(ctx context.Context, address, user, key, known string, request []byte) (JoinAnswer, error) {
+	var answer JoinAnswer
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ssh", append(sshArgs(address, user, key, known), "jara _join")...)
+	cmd.Stdin = bytes.NewReader(append(request, '\n'))
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	runErr := cmd.Run()
+	if json.Unmarshal(bytes.TrimSpace(stdout.Bytes()), &answer) == nil {
+		if answer.Error != "" {
+			return answer, fmt.Errorf("the control plane refused: %s", answer.Error)
+		}
+		if answer.MachineID != "" && cpstore.ValidRole(answer.Role) {
+			return answer, nil
+		}
+	}
+	detail := strings.TrimSpace(stderr.String())
+	if strings.Contains(detail, "Permission denied") {
+		detail = "the control plane refused the code: it was used, cancelled or expired"
+	} else if detail == "" && runErr != nil {
+		detail = runErr.Error()
+	} else if detail == "" {
+		detail = "unexpected answer " + strconv.Quote(stdout.String())
+	}
+	return answer, fmt.Errorf("%s: %s", address, detail)
+}
+
+// sshArgs are the options of every connection to the control plane: only
+// the given key, the host keys pinned, no agent, no forwarding, no config.
+func sshArgs(address, user, key, known string) []string {
+	host, port, _ := wire.SplitAddress(address)
+	return []string{"-F", "none", "-T", "-i", key,
+		"-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
+		"-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + known, "-o", "GlobalKnownHostsFile=/dev/null",
+		"-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3",
+		"-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes",
+		"-p", strconv.Itoa(port), "-l", user, "--", host}
+}
+
+var nameUnsafe = regexp.MustCompile(`[^a-z0-9-]+`)
+
+// defaultName is the host name, made into a machine name.
+func defaultName() string {
+	host, _ := os.Hostname()
+	name := strings.Trim(nameUnsafe.ReplaceAllString(strings.ToLower(strings.Split(host, ".")[0]), "-"), "-")
+	if len(name) > 63 {
+		name = name[:63]
+	}
+	if !cpstore.NameRE.MatchString(name) {
+		return "machine"
+	}
+	return name
+}
