@@ -73,7 +73,7 @@ func (s *Server) serveKeys(ctx context.Context, conn net.Conn) {
 
 // authorizedKeys renders the keys this control plane accepts: machines may
 // only run `jara _link`, invitations only `jara _join` until they expire,
-// phones only `jara connect`; owner keys log in normally.
+// phones only `jara cp connect`; owner keys log in normally.
 func (s *Server) authorizedKeys(ctx context.Context, exe string) ([]string, error) {
 	var lines []string
 	machines, err := s.store.Machines(ctx)
@@ -101,7 +101,7 @@ func (s *Server) authorizedKeys(ctx context.Context, exe string) ([]string, erro
 		if k.Kind == "owner" {
 			lines = append(lines, fmt.Sprintf("%s jara-owner:%s\n", k.PublicKey, k.Name))
 		} else {
-			lines = append(lines, fmt.Sprintf("restrict,pty,command=\"%s connect\" %s jara-phone:%s\n", exe, k.PublicKey, k.Name))
+			lines = append(lines, fmt.Sprintf("restrict,pty,command=\"%s cp connect --home %s\" %s jara-phone:%s\n", exe, s.home, k.PublicKey, k.Name))
 		}
 	}
 	return lines, nil

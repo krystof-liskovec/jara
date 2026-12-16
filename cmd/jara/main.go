@@ -14,6 +14,8 @@ import (
 
 func main() {
 	machine.SessionHost = jara.WorkerHost{}
+	controlplane.RunWindow = jara.RunWindow
+	machine.RunWindow = jara.RunWindow
 	if err := run(os.Args[1:]); err != nil {
 		if errors.Is(err, jara.ErrUIQuit) {
 			os.Exit(130)
@@ -36,6 +38,8 @@ func run(args []string) error {
 			}
 		case "worker":
 			return machine.WorkerCommand(args[1:])
+		case "client":
+			return machine.ClientCommand(args[1:])
 		case "join":
 			if len(args) > 1 && strings.HasPrefix(args[1], wire.InvitePrefix) {
 				return machine.JoinCommand(args[1:])

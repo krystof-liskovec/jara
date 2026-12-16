@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"krystof.liskovec/jara/internal/buildinfo"
@@ -35,10 +36,14 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 		return err
 	}
 	sess := newSessions(dir, SessionHost, logger)
+	current := &atomic.Pointer[wire.Session]{}
+	if c.Role == "client" {
+		go serveLocal(ctx, dir, current, logger)
+	}
 	delay := backoffFirst
 	for attempt := 0; ; attempt++ {
 		address := c.Addresses[attempt%len(c.Addresses)]
-		up, err := runLink(ctx, dir, c, address, sess, logger)
+		up, err := runLink(ctx, dir, c, address, sess, current, logger)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -67,7 +72,7 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 }
 
 // runLink runs one link and reports whether it came up.
-func runLink(ctx context.Context, dir string, c Config, address string, sess *sessions, logger *log.Logger) (bool, error) {
+func runLink(ctx context.Context, dir string, c Config, address string, sess *sessions, current *atomic.Pointer[wire.Session], logger *log.Logger) (bool, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ssh", append(sshArgs(address, c.User, keyPath(dir), knownHostsPath(dir)), "jara _link")...)
@@ -136,6 +141,8 @@ func runLink(ctx context.Context, dir string, c Config, address string, sess *se
 	sess.forgetReported()
 	go sess.serveStreams(ctx, session)
 	go ship(ctx, control, logger)
+	current.Store(session)
+	defer current.CompareAndSwap(session, nil)
 	interval := time.Duration(max(welcome.HeartbeatSeconds, 1)) * time.Second
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()

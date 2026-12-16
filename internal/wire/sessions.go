@@ -117,3 +117,25 @@ type AppendParams struct {
 type AppendResult struct {
 	AckedSeq int64 `json:"acked_seq"`
 }
+
+// UI actions a client asks for on a ui stream.
+const (
+	UIWindow     = "window"     // a window on a workspace's session
+	UIWorkspaces = "workspaces" // the workspaces, as JSON, then the stream closes
+)
+
+// UIHeader opens a ui stream: a client's interface using the control plane.
+type UIHeader struct {
+	Type      string `json:"type"` // StreamUI
+	Action    string `json:"action"`
+	Workspace string `json:"workspace,omitempty"`
+	Open      bool   `json:"open,omitempty"` // start the workspace when it is not running
+}
+
+// WorkspaceInfo is a workspace as a client's interface lists it.
+type WorkspaceInfo struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Machine string `json:"machine,omitempty"` // where it runs now
+	Session string `json:"session,omitempty"`
+}

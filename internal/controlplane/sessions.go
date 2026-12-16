@@ -111,6 +111,12 @@ func (s *Server) open(ctx context.Context, name, on string) (WorkspaceStatus, er
 	}
 	if current, err := s.store.Lease(ctx, w.ID); err == nil && current.Active() {
 		if holder := s.linkOf(current.Machine); holder != nil && (on == "" || on == holder.machine.Name || on == holder.machine.ID) {
+			if current, err = s.waitPrepared(ctx, current); err != nil {
+				return WorkspaceStatus{}, err
+			}
+			if !current.Active() {
+				return WorkspaceStatus{}, fmt.Errorf("%s did not start on %s: %s", w.Name, holder.machine.Name, current.Reason)
+			}
 			return s.workspaceStatus(ctx, w)
 		} else if holder != nil {
 			return WorkspaceStatus{}, wire.Errorf(wire.ReasonBusy, "%s runs on %s; stop it first", w.Name, holder.machine.Name)
@@ -275,4 +281,22 @@ func (s *Server) sessionState(ctx context.Context, l *link, st wire.SessionState
 	if err != nil && !errors.Is(err, cpstore.ErrStaleEpoch) {
 		s.log.Printf("%s: release %s: %v", l.machine.Name, st.Workspace, err)
 	}
+}
+
+// waitPrepared waits while another open prepares the lease, as long as its
+// holder stays linked, and returns the lease as it then is.
+func (s *Server) waitPrepared(ctx context.Context, lease cpstore.Lease) (cpstore.Lease, error) {
+	holder := s.linkOf(lease.Machine)
+	for lease.State == cpstore.LeasePreparing && holder != nil && s.linkOf(lease.Machine) == holder {
+		select {
+		case <-ctx.Done():
+			return lease, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+		var err error
+		if lease, err = s.store.Lease(ctx, lease.Workspace); err != nil {
+			return lease, err
+		}
+	}
+	return lease, nil
 }

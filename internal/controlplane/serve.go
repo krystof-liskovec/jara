@@ -63,10 +63,12 @@ type Server struct {
 
 // request is the first line every local connection sends.
 type request struct {
-	Op      string          `json:"op"` // link, join, keys, admin
-	Machine string          `json:"machine,omitempty"`
-	Invite  string          `json:"invite,omitempty"`
-	Admin   json.RawMessage `json:"admin,omitempty"`
+	Op        string          `json:"op"` // link, join, keys, admin, window
+	Machine   string          `json:"machine,omitempty"`
+	Invite    string          `json:"invite,omitempty"`
+	Admin     json.RawMessage `json:"admin,omitempty"`
+	Workspace string          `json:"workspace,omitempty"`
+	Open      bool            `json:"open,omitempty"`
 }
 
 // Serve runs the daemon until ctx ends.
@@ -137,6 +139,8 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 		s.serveKeys(ctx, conn)
 	case "admin":
 		s.serveAdmin(ctx, conn, r.Admin)
+	case "window":
+		s.serveWindow(ctx, conn, r.Workspace, r.Open)
 	default:
 		conn.Close()
 	}

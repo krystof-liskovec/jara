@@ -55,7 +55,15 @@ below.
   audit log. `forward` connects only to loopback unless the machine's
   configuration allows more.
 - `ui` lets a client's interface use the CP: list, open, attach,
-  move. A worker opening `ui` is refused with `not_permitted`.
+  move. A worker opening `ui` is refused with `not_permitted`. The header is
+  `{type, action, workspace, open}`: `workspaces` answers one JSON line with
+  the list and closes; `window` becomes a window on the workspace's session
+  (started first when `open` is set), carried by the CP to a `session`
+  stream. The client's interface reaches the link through the Jara daemon's
+  local socket (`machine.sock` in the machine directory). A failure reaches
+  the window as a `jara/error` line, which the interface shows.
+- Each window is its own `session` stream; the session daemon already sends
+  every window the same notifications, so the CP does not fan out itself.
 
 ## Control channel
 

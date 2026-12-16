@@ -203,8 +203,9 @@ there or it returns home.
 
 ## Access
 
-- `ssh cp`, then `jara connect`: the launcher with projects, conversations,
-  workers and running sessions. A phone uses a connect-only key, as in v1.
+- `ssh cp`, then `jara cp connect`: the launcher with projects, conversations,
+  workers and running sessions. A phone uses a connect-only key, forced to
+  `jara cp connect`.
 - A client reaches everything through its link: attach, start, move,
   `jara shell WORKER`, `jara forward WORKER PORT`. There are no direct
   connections between machines.

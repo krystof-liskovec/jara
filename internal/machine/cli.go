@@ -5,11 +5,16 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
+
+	"krystof.liskovec/jara/internal/controlplane"
+	"krystof.liskovec/jara/internal/wire"
 )
 
 const workerUsage = `jara worker: this machine as a worker of a control plane
@@ -63,7 +68,7 @@ func checkLink(ctx context.Context, c Config) error {
 	logger := log.New(&signalWriter{up: up}, "", 0)
 	result := make(chan error, 1)
 	go func() {
-		_, err := runLink(ctx, Dir(), c, c.Addresses[0], newSessions(Dir(), nil, logger), logger)
+		_, err := runLink(ctx, Dir(), c, c.Addresses[0], newSessions(Dir(), nil, logger), &atomic.Pointer[wire.Session]{}, logger)
 		result <- err
 	}()
 	select {
@@ -120,4 +125,68 @@ func WorkerCommand(args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown command jara worker %s; see jara worker help", args[0])
+}
+
+const clientUsage = `jara client: this workstation as a client of a control plane
+
+  jara join CODE [--name N] [--replace]   join with a code from jara cp invite --client
+  jara client workspaces                  the control plane's workspaces
+  jara client open [WORKSPACE]            a chat window on a workspace, started on a worker
+  jara client status                      what this machine joined
+
+The Jara daemon keeps the link (jara daemon install).
+`
+
+// ClientCommand runs `jara client …`.
+func ClientCommand(args []string) error {
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+		fmt.Print(clientUsage)
+		return nil
+	}
+	dir := Dir()
+	switch args[0] {
+	case "status":
+		return WorkerCommand([]string{"status"})
+	case "workspaces":
+		list, err := Workspaces(dir)
+		if err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			fmt.Println("No workspaces yet.")
+		}
+		for _, w := range list {
+			where := "-"
+			if w.Machine != "" {
+				where = w.Machine
+			}
+			fmt.Printf("%-24s %-16s %s\n", w.Name, where, w.Session)
+		}
+		return nil
+	case "open":
+		if len(args) > 2 {
+			return fmt.Errorf("use jara client open [WORKSPACE]")
+		}
+		workspace := ""
+		if len(args) == 2 {
+			workspace = args[1]
+		} else {
+			list, err := Workspaces(dir)
+			if err != nil {
+				return err
+			}
+			if workspace, err = controlplane.ChooseWorkspace(os.Stdin, os.Stderr, list); err != nil {
+				return err
+			}
+		}
+		if RunWindow == nil {
+			return fmt.Errorf("this build of Jara has no chat interface")
+		}
+		conn, err := Window(dir, workspace, true)
+		if err != nil {
+			return err
+		}
+		return RunWindow(conn, func() (net.Conn, error) { return Window(dir, workspace, false) })
+	}
+	return fmt.Errorf("unknown command jara client %s; see jara client help", args[0])
 }

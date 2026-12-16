@@ -102,7 +102,7 @@ func (s *Server) serveLink(ctx context.Context, conn net.Conn, machineID string)
 	case <-control.Done():
 		return
 	}
-	go s.refuseStreams(l)
+	go s.serveStreams(ctx, l)
 	s.watchLink(ctx, l)
 }
 
@@ -188,18 +188,6 @@ loop:
 	s.log.Printf("%s: offline: %s", l.machine.Name, reason)
 	if err := s.store.LinkDown(context.WithoutCancel(ctx), l.machine.ID, reason); err != nil {
 		s.log.Printf("%s: record offline: %v", l.machine.Name, err)
-	}
-}
-
-// refuseStreams refuses the streams a machine opens: phase 1 serves only
-// the control stream.
-func (s *Server) refuseStreams(l *link) {
-	for {
-		in, err := l.session.Accept()
-		if err != nil {
-			return
-		}
-		in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "%s streams are not served yet", in.Type))
 	}
 }
 

@@ -43,6 +43,13 @@ func localTurn(t *testing.T, w *worker, workspace, thread, prompt string) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
+	windowTurn(t, conn, thread, prompt, true)
+}
+
+// windowTurn runs a turn on a window connection, in conversation thread.
+// greeted says whether jara/ready is still to be read.
+func windowTurn(t *testing.T, conn net.Conn, thread, prompt string, greeted bool) {
+	t.Helper()
 	_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
 	lines := bufio.NewScanner(conn)
 	lines.Buffer(make([]byte, 64<<10), 8<<20)
@@ -60,8 +67,10 @@ func localTurn(t *testing.T, w *worker, workspace, thread, prompt string) {
 			t.Fatal(err)
 		}
 	}
-	if ready := next(); ready["method"] != "jara/ready" {
-		t.Fatalf("first message: %v", ready)
+	if greeted {
+		if ready := next(); ready["method"] != "jara/ready" {
+			t.Fatalf("first message: %v", ready)
+		}
 	}
 	send(map[string]any{"id": "r", "method": "thread/resume", "params": map[string]any{"threadId": thread}})
 	for m := next(); m["id"] != "r"; m = next() {

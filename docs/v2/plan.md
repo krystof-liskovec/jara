@@ -116,6 +116,18 @@ is refused.
 
 ## Phase 3: Event log and the session relay
 
+Status (2026-12-16): done, with two parts moved to later phases. Done:
+event segments and `conversations` in the store, the machine journal and
+`events.append` with epoch fencing, `jara cp conversations` and
+`jara cp conversation ID` with every machine stopped, `jara cp connect`
+(phone keys) and `jara client open|workspaces` through a client's `ui`
+stream. Tests run a turn seen live by a client's and a phone's window,
+v1's chat interface over `jara cp connect`, and a turn journaled while
+the link is down that arrives afterwards. Moved: serving `thread/list` and
+`thread/read` from the CP to the launcher and `/resume` (phase 4, with
+workspace state), and compressing closed segments (phase 7, with
+retention). A client still runs its own workspaces with v1 until phase 4.
+
 - Event segments, `conversations`, `events.append` with acknowledgement and
   idempotency, the machine journal.
 - The session daemon publishes events (a hook in `chat_daemon_*` where items

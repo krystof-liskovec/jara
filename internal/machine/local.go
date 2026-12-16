@@ -1,0 +1,132 @@
+package machine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"time"
+
+	"krystof.liskovec/jara/internal/wire"
+)
+
+// RunWindow runs Jara's chat interface on a window; cmd/jara sets it.
+var RunWindow func(conn net.Conn, reconnect func() (net.Conn, error)) error
+
+func socketPath(dir string) string { return filepath.Join(dir, "machine.sock") }
+
+// localRequest is what a client's interface asks the process holding the
+// link, over socketPath.
+type localRequest struct {
+	Action    string `json:"action"` // wire.UIWindow, wire.UIWorkspaces
+	Workspace string `json:"workspace,omitempty"`
+	Open      bool   `json:"open,omitempty"`
+}
+
+// serveLocal lets this client's interfaces reach the control plane through
+// the link: each request becomes a ui stream.
+func serveLocal(ctx context.Context, dir string, current *atomic.Pointer[wire.Session], logger *log.Logger) {
+	path := socketPath(dir)
+	_ = os.Remove(path)
+	listener, err := net.Listen("unix", path)
+	if err != nil {
+		logger.Printf("serve this client's interfaces: %v", err)
+		return
+	}
+	defer os.Remove(path)
+	_ = os.Chmod(path, 0600)
+	go func() {
+		<-ctx.Done()
+		listener.Close()
+	}()
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		go serveLocalConn(conn, current)
+	}
+}
+
+func serveLocalConn(conn net.Conn, current *atomic.Pointer[wire.Session]) {
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+	line, err := wire.ReadLine(conn)
+	_ = conn.SetReadDeadline(time.Time{})
+	var r localRequest
+	if err != nil || json.Unmarshal(line, &r) != nil {
+		return
+	}
+	fail := func(err error) {
+		_ = wire.WriteJSONLine(conn, map[string]any{"method": "jara/error", "params": map[string]string{"message": err.Error()}})
+	}
+	session := current.Load()
+	if session == nil {
+		fail(fmt.Errorf("this client is not linked to the control plane now"))
+		return
+	}
+	stream, err := session.Open(wire.UIHeader{Type: wire.StreamUI, Action: r.Action, Workspace: r.Workspace, Open: r.Open})
+	if err != nil {
+		fail(err)
+		return
+	}
+	defer stream.Close()
+	done := make(chan struct{}, 2)
+	go func() { _, _ = io.Copy(stream, conn); done <- struct{}{} }()
+	go func() { _, _ = io.Copy(conn, stream); done <- struct{}{} }()
+	<-done
+}
+
+func dialLocal(dir string, r localRequest) (net.Conn, error) {
+	conn, err := net.Dial("unix", socketPath(dir))
+	if err != nil {
+		if _, loadErr := Load(dir); errors.Is(loadErr, ErrNotJoined) {
+			return nil, loadErr
+		}
+		return nil, fmt.Errorf("the Jara daemon is not running, so this client has no link to the control plane (jara daemon install): %w", err)
+	}
+	if err = wire.WriteJSONLine(conn, r); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+// Window opens a window on workspace through this client's link.
+func Window(dir, workspace string, open bool) (net.Conn, error) {
+	return dialLocal(dir, localRequest{Action: wire.UIWindow, Workspace: workspace, Open: open})
+}
+
+// Workspaces lists the control plane's workspaces through this client's link.
+func Workspaces(dir string) ([]wire.WorkspaceInfo, error) {
+	conn, err := dialLocal(dir, localRequest{Action: wire.UIWorkspaces})
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	_ = conn.SetReadDeadline(time.Now().Add(30 * time.Second))
+	line, err := wire.ReadLine(conn)
+	if err != nil {
+		return nil, fmt.Errorf("the control plane did not answer: %w", err)
+	}
+	var failure struct {
+		Method string `json:"method"`
+		Params struct {
+			Message string `json:"message"`
+		} `json:"params"`
+	}
+	if json.Unmarshal(line, &failure) == nil && failure.Method == "jara/error" {
+		return nil, errors.New(failure.Params.Message)
+	}
+	var list []wire.WorkspaceInfo
+	if err = json.Unmarshal(line, &list); err != nil {
+		return nil, fmt.Errorf("invalid answer from the control plane")
+	}
+	return list, nil
+}

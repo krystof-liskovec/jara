@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 	"sync/atomic"
@@ -23,6 +24,9 @@ func (s *Server) attach(ctx context.Context, name string) (net.Conn, error) {
 		return nil, notFound(err, "workspace", name)
 	}
 	lease, err := s.store.Lease(ctx, w.ID)
+	if err == nil {
+		lease, err = s.waitPrepared(ctx, lease)
+	}
 	if err != nil || !lease.Active() {
 		return nil, fmt.Errorf("%s is not running: jara cp open %s", w.Name, w.Name)
 	}
@@ -179,4 +183,108 @@ func runPrompt(ctx context.Context, conn net.Conn, prompt string) (string, error
 			return strings.Join(texts, "\n"), nil
 		}
 	}
+}
+
+// RunWindow runs Jara's chat interface on a window connection; reconnect
+// opens a new one after the session closed it. cmd/jara sets it (package
+// jara has the interface and cannot be imported here).
+var RunWindow func(conn net.Conn, reconnect func() (net.Conn, error)) error
+
+// serveWindow carries conn as a window on workspace's session, starting
+// the workspace first when open is set. A failure reaches the window as
+// jara/error, which the interface shows.
+func (s *Server) serveWindow(ctx context.Context, conn net.Conn, workspace string, open bool) {
+	defer conn.Close()
+	fail := func(err error) {
+		_ = wire.WriteJSONLine(conn, map[string]any{"method": "jara/error", "params": map[string]string{"message": err.Error()}})
+	}
+	if open {
+		if _, err := s.open(ctx, workspace, ""); err != nil {
+			fail(err)
+			return
+		}
+	}
+	stream, err := s.attach(ctx, workspace)
+	if err != nil {
+		fail(err)
+		return
+	}
+	defer stream.Close()
+	done := make(chan struct{}, 2)
+	go func() { _, _ = io.Copy(stream, conn); done <- struct{}{} }()
+	go func() { _, _ = io.Copy(conn, stream); done <- struct{}{} }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+}
+
+// workspaceInfos lists the workspaces for a client's interface.
+func (s *Server) workspaceInfos(ctx context.Context) ([]wire.WorkspaceInfo, error) {
+	list, err := s.store.Workspaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []wire.WorkspaceInfo{}
+	for _, w := range list {
+		status, err := s.workspaceStatus(ctx, w)
+		if err != nil {
+			return nil, err
+		}
+		info := wire.WorkspaceInfo{ID: w.ID, Name: w.Name, Session: status.Session}
+		if status.Lease != nil && status.Lease.Active() {
+			info.Machine = status.Machine
+		}
+		out = append(out, info)
+	}
+	return out, nil
+}
+
+// serveStreams serves the streams a machine opens: a client's ui streams.
+func (s *Server) serveStreams(ctx context.Context, l *link) {
+	for {
+		in, err := l.session.Accept()
+		if err != nil {
+			return
+		}
+		if in.Type != wire.StreamUI || l.machine.Role != "client" {
+			in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "%s streams are not served to a %s", in.Type, l.machine.Role))
+			continue
+		}
+		var h wire.UIHeader
+		if err = in.Decode(&h); err != nil {
+			in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "invalid ui header"))
+			continue
+		}
+		go s.serveUI(ctx, l, in, h)
+	}
+}
+
+func (s *Server) serveUI(ctx context.Context, l *link, in *wire.Incoming, h wire.UIHeader) {
+	switch h.Action {
+	case wire.UIWorkspaces:
+		list, err := s.workspaceInfos(ctx)
+		if err != nil {
+			in.Refuse(wire.Errorf(wire.ReasonUnavailable, "%v", err))
+			return
+		}
+		if in.Accept() == nil {
+			_ = wire.WriteJSONLine(in, list)
+		}
+		in.Close()
+	case wire.UIWindow:
+		if in.Accept() != nil {
+			in.Close()
+			return
+		}
+		s.log.Printf("%s: window on %s", l.machine.Name, h.Workspace)
+		s.serveWindow(ctx, in, h.Workspace, h.Open)
+	default:
+		in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "unknown ui action %q", h.Action))
+	}
+}
+
+// Window connects a command on this host to a window on workspace.
+func Window(home, workspace string, open bool) (net.Conn, error) {
+	return dial(home, request{Op: "window", Workspace: workspace, Open: open})
 }

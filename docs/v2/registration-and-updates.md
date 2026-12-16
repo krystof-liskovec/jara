@@ -105,8 +105,8 @@ Revoking removes the key from `AuthorizedKeysCommand` output at once, closes
 the link, sends `revoked` if possible, and treats the machine as offline for
 failover. A revoked machine must join again with a new code.
 
-Phone keys stay as in v1: `jara cp key add --connect-only FILE` adds a phone
-key forced to `jara connect`.
+Phone keys work as in v1: `jara cp keys add FILE --connect-only` adds a phone
+key forced to `jara cp connect`, a window on a workspace chosen from a list.
 
 ## Releases
 

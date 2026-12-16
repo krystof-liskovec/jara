@@ -38,7 +38,9 @@ type Conversation struct {
 // GapError says which seq the conversation expects next.
 type GapError struct{ Expected int64 }
 
-func (e *GapError) Error() string { return fmt.Sprintf("events out of sequence: expected %d", e.Expected) }
+func (e *GapError) Error() string {
+	return fmt.Sprintf("events out of sequence: expected %d", e.Expected)
+}
 
 // segmentLimit closes a segment once it is this large.
 var segmentLimit int64 = 8 << 20
