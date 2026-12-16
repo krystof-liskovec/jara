@@ -63,6 +63,36 @@ var migrations = []string{
 		expires_at INTEGER NOT NULL DEFAULT 0,
 		updated_at INTEGER NOT NULL
 	);`,
+	// 3: workspaces, where machines keep them, and leases.
+	`CREATE TABLE workspaces (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL UNIQUE,
+		kind TEXT NOT NULL CHECK (kind IN ('git', 'copy')),
+		origin TEXT NOT NULL DEFAULT '',
+		branch TEXT NOT NULL DEFAULT '',
+		home_client TEXT NOT NULL DEFAULT '',
+		labels TEXT NOT NULL DEFAULT '[]',
+		created_at INTEGER NOT NULL,
+		deleted_at INTEGER
+	);
+	CREATE TABLE workspace_paths (
+		workspace TEXT NOT NULL REFERENCES workspaces (id),
+		machine TEXT NOT NULL REFERENCES machines (id),
+		path TEXT NOT NULL,
+		cached_seq INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (workspace, machine)
+	);
+	CREATE TABLE leases (
+		workspace TEXT PRIMARY KEY REFERENCES workspaces (id),
+		machine TEXT NOT NULL REFERENCES machines (id),
+		epoch INTEGER NOT NULL,
+		state TEXT NOT NULL CHECK (state IN ('preparing', 'running', 'draining', 'released', 'lost')),
+		granted_at INTEGER NOT NULL,
+		renewed_at INTEGER NOT NULL,
+		checkpoint_seq INTEGER NOT NULL DEFAULT 0,
+		reason TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX leases_machine ON leases (machine, state);`,
 }
 
 // SchemaVersion is the schema this build writes.
