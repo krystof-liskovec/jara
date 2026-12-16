@@ -20,12 +20,15 @@ import (
 
 // Store is an open control plane store.
 type Store struct {
-	dir    string
-	write  *sql.DB // one connection, used only by the writer goroutine
-	read   *sql.DB
-	ops    chan writeOp
-	done   chan struct{}
-	closed sync.Once
+	dir   string
+	write *sql.DB // one connection, used only by the writer goroutine
+	read  *sql.DB
+	ops   chan writeOp
+	done  chan struct{}
+	// mu guards closing ops: writes send under the read lock, Close
+	// closes under the write lock, so no write sends on a closed channel.
+	mu     sync.RWMutex
+	closed bool
 	now    func() time.Time
 }
 
@@ -87,7 +90,12 @@ func (s *Store) Dir() string { return s.dir }
 // Close stops the writer after the writes already queued and closes the
 // database.
 func (s *Store) Close() error {
-	s.closed.Do(func() { close(s.ops) })
+	s.mu.Lock()
+	if !s.closed {
+		s.closed = true
+		close(s.ops)
+	}
+	s.mu.Unlock()
 	<-s.done
 	return errors.Join(s.read.Close(), s.write.Close())
 }
@@ -95,18 +103,20 @@ func (s *Store) Close() error {
 // Write runs fn in a write transaction and returns once it is committed. fn
 // may be committed together with other writes waiting at the same time; each
 // runs in its own savepoint, so a failing fn rolls back only its own changes.
-func (s *Store) Write(ctx context.Context, fn func(*sql.Tx) error) (err error) {
+func (s *Store) Write(ctx context.Context, fn func(*sql.Tx) error) error {
 	op := writeOp{fn: fn, result: make(chan error, 1)}
-	defer func() {
-		if recover() != nil { // send on a closed channel: the store is closed
-			err = ErrClosed
-		}
-	}()
+	s.mu.RLock()
+	if s.closed {
+		s.mu.RUnlock()
+		return ErrClosed
+	}
 	select {
-	case s.ops <- op:
+	case s.ops <- op: // the writer drains ops until Close, so this ends
 	case <-ctx.Done():
+		s.mu.RUnlock()
 		return ctx.Err()
 	}
+	s.mu.RUnlock()
 	return <-op.result
 }
 
