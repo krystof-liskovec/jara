@@ -81,7 +81,11 @@ def main():
                    "-v", f"{owner}.pub:/run/secrets/authorized_keys:ro", CP_IMAGE)
             port = docker("port", f"{PREFIX}-cp", "22").split(":")[-1]
             wait_for("the control plane answers", lambda: docker("exec", "-u", "cp", f"{PREFIX}-cp", "jara", "cp", "machines", check=False) != "")
-            exercise(owner, port)
+            try:
+                exercise(owner, port)
+            except Exception:
+                dump_logs()
+                raise
     finally:
         names = docker("ps", "-aq", "--filter", f"name={PREFIX}", check=False).split()
         if names:
@@ -90,6 +94,13 @@ def main():
         if volumes:
             docker("volume", "rm", *volumes, check=False)
         docker("network", "rm", PREFIX, check=False)
+
+
+def dump_logs():
+    """Prints the end of each container's log, to see why a check failed."""
+    for name in docker("ps", "-a", "--format", "{{.Names}}", "--filter", f"name={PREFIX}", check=False).split():
+        logs = subprocess.run(["docker", "logs", "--tail", "30", name], text=True, capture_output=True)
+        print(f"--- {name}\n{logs.stdout}{logs.stderr}", file=sys.stderr)
 
 
 def exercise(owner, port):
