@@ -34,10 +34,11 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	if err != nil {
 		return err
 	}
+	sess := newSessions(dir, SessionHost, logger)
 	delay := backoffFirst
 	for attempt := 0; ; attempt++ {
 		address := c.Addresses[attempt%len(c.Addresses)]
-		up, err := runLink(ctx, dir, c, address, logger)
+		up, err := runLink(ctx, dir, c, address, sess, logger)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -66,7 +67,7 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 }
 
 // runLink runs one link and reports whether it came up.
-func runLink(ctx context.Context, dir string, c Config, address string, logger *log.Logger) (bool, error) {
+func runLink(ctx context.Context, dir string, c Config, address string, sess *sessions, logger *log.Logger) (bool, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ssh", append(sshArgs(address, c.User, keyPath(dir), knownHostsPath(dir)), "jara _link")...)
@@ -106,7 +107,7 @@ func runLink(ctx context.Context, dir string, c Config, address string, logger *
 		return false, sshFailed()
 	}
 	revoked := make(chan struct{})
-	control := wire.NewConn(stream, func(_ context.Context, method string, params json.RawMessage, note bool) (any, error) {
+	control := wire.NewConn(stream, func(ctx context.Context, method string, params json.RawMessage, note bool) (any, error) {
 		if method == wire.MethodRevoked && note {
 			select {
 			case <-revoked:
@@ -115,7 +116,10 @@ func runLink(ctx context.Context, dir string, c Config, address string, logger *
 			}
 			return nil, nil
 		}
-		return nil, &wire.Error{Code: wire.CodeMethodNotFound, Message: "unknown method " + method}
+		if note {
+			return nil, nil
+		}
+		return sess.handle(ctx, method, params)
 	})
 	helloCtx, helloDone := context.WithTimeout(ctx, 30*time.Second)
 	var welcome wire.Welcome
@@ -128,9 +132,14 @@ func runLink(ctx context.Context, dir string, c Config, address string, logger *
 		return false, sshFailed()
 	}
 	logger.Printf("linked to the control plane at %s as %s (%s, link %d)", address, c.Name, c.Role, welcome.LinkVersion)
+	sess.reconcile(ctx, welcome.Leases)
+	sess.forgetReported()
+	go sess.serveStreams(ctx, session)
 	interval := time.Duration(max(welcome.HeartbeatSeconds, 1)) * time.Second
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	stateTicker := time.NewTicker(stateInterval)
+	defer stateTicker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -144,8 +153,22 @@ func runLink(ctx context.Context, dir string, c Config, address string, logger *
 			default:
 			}
 			return true, fmt.Errorf("the link closed")
+		case <-stateTicker.C:
+			_, changed := sess.states()
+			for _, st := range changed {
+				if err := control.Notify(wire.MethodSessionState, st); err != nil {
+					return true, fmt.Errorf("report a session state: %w", err)
+				}
+				if st.State == wire.StateEnded {
+					sess.drop(st.Workspace)
+				}
+			}
 		case <-ticker.C:
-			if err := control.Notify(wire.MethodHeartbeat, wire.Heartbeat{Sessions: []wire.SessionState{}}); err != nil {
+			all, _ := sess.states()
+			if all == nil {
+				all = []wire.SessionState{}
+			}
+			if err := control.Notify(wire.MethodHeartbeat, wire.Heartbeat{Sessions: all}); err != nil {
 				return true, fmt.Errorf("send a heartbeat: %w", err)
 			}
 		}

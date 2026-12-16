@@ -98,6 +98,10 @@ The CP answers `welcome`, or an error:
   an offline laptop never loses work to a version change.
 - `leases` lists what the CP believes the machine holds. The machine stops any
   session not listed, after setting its work aside.
+- The machine keeps the highest epoch it saw for each workspace on disk
+  (`leases.json` in its directory), so it refuses a stale epoch after a
+  restart too: `workspace.prepare` below it, and `session.*` or a `session`
+  stream at any epoch but the one it holds.
 
 ### Liveness
 
@@ -110,8 +114,13 @@ The CP answers `welcome`, or an error:
 
 ```json
 {"method":"heartbeat","params":{"load":0.4,"sessions":[
-  {"workspace":"ws-12","epoch":41,"busy":true,"pending":2,"journal_seq":1834}]}}
+  {"workspace":"ws-12","epoch":41,"state":"busy","busy":true,"pending":2,"journal_seq":1834}]}}
 ```
+
+`state` is `idle`, `busy`, `waiting` (for an approval) or `ended`. A machine
+also sends a change at once as a `session.state` notification with the same
+fields; `ended` releases the lease. A session still being prepared (cloning)
+reports nothing.
 
 The CP considers the machine offline after `offline_after_seconds` without a
 heartbeat or the link closing; see failover in the design.
@@ -122,7 +131,7 @@ heartbeat or the link closing; see failover in the design.
 |---|---|---|
 | `lease.claim {workspace, path?}` | client → CP | the user opened a workspace here; result `{epoch}` or `busy {machine, busy}` |
 | `lease.release {workspace, epoch, checkpoint_seq}` | machine → CP | after a final checkpoint |
-| `workspace.prepare {workspace, epoch, checkpoint_seq, path}` | CP → machine | fetch and apply; result `{applied_seq}` |
+| `workspace.prepare {workspace, epoch, name, kind, origin, branch, checkpoint_seq, path}` | CP → machine | fetch and apply; result `{path, applied_seq}` |
 | `session.start {workspace, epoch, conversations, mcp, credentials, env, note?}` | CP → machine | start the session daemon |
 | `session.stop {workspace, epoch, mode}` | CP → machine | `mode`: `release` (idle), `drain` (finish turn, then release), `now` (checkpoint and stop) |
 | `session.checkpoint {workspace, epoch}` | CP → machine | checkpoint now; result `{seq}` |

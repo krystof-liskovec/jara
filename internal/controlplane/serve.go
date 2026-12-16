@@ -55,6 +55,8 @@ type Server struct {
 	log   *log.Logger
 	mu    sync.Mutex
 	links map[string]*link // machine ID → its current link
+	// sessions holds each workspace's last reported session state.
+	sessions map[string]wire.SessionState
 	// keeperMu serializes the Codex token keeper's refreshes.
 	keeperMu sync.Mutex
 }
@@ -89,7 +91,7 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 	if err = store.ResetLinks(ctx); err != nil {
 		return err
 	}
-	s := &Server{store: store, home: home, log: logger, links: map[string]*link{}}
+	s := &Server{store: store, home: home, log: logger, links: map[string]*link{}, sessions: map[string]wire.SessionState{}}
 	_ = os.Remove(socket)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {

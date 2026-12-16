@@ -63,7 +63,7 @@ func checkLink(ctx context.Context, c Config) error {
 	logger := log.New(&signalWriter{up: up}, "", 0)
 	result := make(chan error, 1)
 	go func() {
-		_, err := runLink(ctx, Dir(), c, c.Addresses[0], logger)
+		_, err := runLink(ctx, Dir(), c, c.Addresses[0], newSessions(Dir(), nil, logger), logger)
 		result <- err
 	}()
 	select {

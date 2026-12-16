@@ -79,12 +79,20 @@ func (s *Server) serveLink(ctx context.Context, conn net.Conn, machineID string)
 			return nil, wire.Errorf(wire.ReasonNotPermitted, "say hello first")
 		case method == wire.MethodHeartbeat && note:
 			l.lastBeat.Store(time.Now().UnixNano())
+			var beat wire.Heartbeat
+			if json.Unmarshal(params, &beat) == nil {
+				s.mu.Lock()
+				for _, st := range beat.Sessions {
+					s.sessions[st.Workspace] = st
+				}
+				s.mu.Unlock()
+			}
 			if err := s.store.Seen(ctx, l.machine.ID); err != nil {
 				s.log.Printf("%s: record heartbeat: %v", l.machine.Name, err)
 			}
 			return nil, nil
 		}
-		return nil, &wire.Error{Code: wire.CodeMethodNotFound, Message: "unknown method " + method}
+		return s.machineRequest(ctx, l, method, params, note)
 	})
 	l.control.Store(control)
 	select {
@@ -116,6 +124,14 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 		Agents: h.Agents, Capabilities: h.Capabilities, OS: h.Machine.OS, Arch: h.Machine.Arch}); err != nil {
 		return wire.Welcome{}, wire.Errorf(wire.ReasonUnavailable, "the control plane could not record the link")
 	}
+	held, err := s.store.ActiveLeases(ctx, l.machine.ID)
+	if err != nil {
+		return wire.Welcome{}, wire.Errorf(wire.ReasonUnavailable, "the control plane could not read the leases")
+	}
+	leases := []wire.Lease{}
+	for _, lease := range held {
+		leases = append(leases, wire.Lease{Workspace: lease.Workspace, Epoch: lease.Epoch})
+	}
 	l.lastBeat.Store(time.Now().UnixNano())
 	s.mu.Lock()
 	old := s.links[l.machine.ID]
@@ -133,7 +149,7 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 		HeartbeatSeconds:    int(HeartbeatInterval / time.Second),
 		OfflineAfterSeconds: int(OfflineAfter / time.Second),
 		Release:             wire.Release{Version: buildinfo.Version(), MinLinkVersion: wire.MinLinkVersion},
-		Leases:              []wire.Lease{},
+		Leases:              leases,
 	}, nil
 }
 

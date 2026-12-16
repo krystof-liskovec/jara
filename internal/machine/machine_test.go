@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"krystof.liskovec/jara/internal/agentfake"
 	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/sshkey"
 	"krystof.liskovec/jara/internal/wire"
@@ -22,6 +23,7 @@ import (
 var jaraBinary string
 
 func TestMain(m *testing.M) {
+	agentfake.ServeIfRequested() // as `codex app-server` for the worker's sessions
 	dir, err := os.MkdirTemp("", "jara-machine-test")
 	if err != nil {
 		panic(err)
@@ -44,7 +46,9 @@ for last; do :; done
 case "$last" in
 "jara _join") exec "$JARA_TEST_BIN" _join --home "$JARA_TEST_CP" --invite "$JARA_TEST_INVITE" ;;
 "jara _link") [ -f "$JARA_TEST_CP/down" ] && { echo "ssh: connect to host cp.test: Connection refused" >&2; exit 255; }
-	exec "$JARA_TEST_BIN" _link --home "$JARA_TEST_CP" --machine "$(cat "$JARA_TEST_CP/machine")" ;;
+	key=; prev=; for a; do [ "$prev" = -i ] && key=$a; prev=$a; done
+	id=$(sed -n 's/.*"machine_id": *"\([^"]*\)".*/\1/p' "$(dirname "$key")/config.json")
+	exec "$JARA_TEST_BIN" _link --home "$JARA_TEST_CP" --machine "$id" ;;
 esac
 exit 1
 `

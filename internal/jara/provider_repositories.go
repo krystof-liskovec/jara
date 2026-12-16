@@ -173,6 +173,15 @@ func cloneRepositoryWorkspace(id, name, url string) (Workspace, error) {
 	if err != nil {
 		return Workspace{}, err
 	}
+	return cloneOriginWorkspace(id, name, origin)
+}
+
+// cloneOriginWorkspace is cloneRepositoryWorkspace for an origin already
+// checked.
+func cloneOriginWorkspace(id, name, origin string) (Workspace, error) {
+	if !nameRE.MatchString(id) {
+		return Workspace{}, fmt.Errorf("invalid workspace ID")
+	}
 	unlock, err := lockWorkspace(id)
 	if err != nil {
 		return Workspace{}, err

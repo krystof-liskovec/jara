@@ -92,6 +92,16 @@ Docker: one CP, two workers.
 
 ## Phase 2: Workers run sessions
 
+Status (2026-12-16): done. `jara cp workspaces add NAME ORIGIN`,
+`jara cp open WORKSPACE [--on WORKER] [--prompt TEXT]` and `jara cp stop`
+work; `--prompt` runs one turn through a `session` stream, a minimal window
+until phase 3. Tests in `internal/machine` run real `jara worker run`
+processes with the fake agent: a turn runs, a stopped workspace reopens at
+a new epoch, placement honors labels, and a worker that was away while its
+workspace moved stops its stale session when it links again. Workspaces
+are Git only; `file:///` origins are accepted for the owner's own use and
+for tests. `lease.claim` is served, but no client calls it before phase 4.
+
 - Leases and epochs in the store; `lease.claim`, `lease.release`,
   `session.start`, `session.stop`, `session.state`.
 - The worker starts the v1 session daemon for an assigned workspace and

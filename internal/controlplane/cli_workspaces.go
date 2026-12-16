@@ -1,0 +1,153 @@
+package controlplane
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"text/tabwriter"
+
+	"krystof.liskovec/jara/internal/cpstore"
+)
+
+// workspaceAdmin serves the workspace commands of AdminRequest.
+func (s *Server) workspaceAdmin(ctx context.Context, r AdminRequest, a *AdminAnswer) error {
+	switch r.Command {
+	case "workspace-add":
+		if r.Origin == "" {
+			return fmt.Errorf("a workspace needs a Git origin for now")
+		}
+		w, err := s.store.CreateWorkspace(ctx, cpstore.Workspace{Name: r.Name, Kind: cpstore.KindGit,
+			Origin: r.Origin, Branch: r.Branch, Labels: r.Labels}, "owner")
+		if err != nil {
+			return err
+		}
+		status, err := s.workspaceStatus(ctx, w)
+		a.Workspaces = []WorkspaceStatus{status}
+		return err
+	case "workspaces":
+		list, err := s.store.Workspaces(ctx)
+		if err != nil {
+			return err
+		}
+		for _, w := range list {
+			status, err := s.workspaceStatus(ctx, w)
+			if err != nil {
+				return err
+			}
+			a.Workspaces = append(a.Workspaces, status)
+		}
+		return nil
+	case "open":
+		status, err := s.open(ctx, r.Target, r.On)
+		if err != nil {
+			return err
+		}
+		a.Workspaces = []WorkspaceStatus{status}
+		if r.Prompt == "" {
+			return nil
+		}
+		conn, err := s.attach(ctx, r.Target)
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		a.Reply, err = runPrompt(ctx, conn, r.Prompt)
+		return err
+	case "stop":
+		return s.stop(ctx, r.Target)
+	}
+	return fmt.Errorf("unknown command %q", r.Command)
+}
+
+func workspacesCommand(home string, args []string) error {
+	if len(args) > 0 && args[0] == "add" {
+		f := flag.NewFlagSet("jara cp workspaces add", flag.ContinueOnError)
+		branch := f.String("branch", "", "the branch to work on (default: the origin's)")
+		labels := f.String("labels", "", "comma-separated labels a worker needs to run it")
+		var positional []string
+		rest := args[1:]
+		for len(rest) > 0 {
+			if err := f.Parse(rest); err != nil {
+				return err
+			}
+			if f.NArg() == 0 {
+				break
+			}
+			positional, rest = append(positional, f.Arg(0)), f.Args()[1:]
+		}
+		if len(positional) != 2 {
+			return fmt.Errorf("use jara cp workspaces add NAME ORIGIN [--branch B] [--labels a,b]")
+		}
+		a, err := Admin(home, AdminRequest{Command: "workspace-add", Name: positional[0], Origin: positional[1],
+			Branch: *branch, Labels: splitList(*labels)})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("Added workspace %s (%s).\n", a.Workspaces[0].Name, a.Workspaces[0].ID)
+		return nil
+	}
+	if len(args) != 0 {
+		return fmt.Errorf("use jara cp workspaces, or jara cp workspaces add NAME ORIGIN")
+	}
+	a, err := Admin(home, AdminRequest{Command: "workspaces"})
+	if err != nil {
+		return err
+	}
+	if len(a.Workspaces) == 0 {
+		fmt.Println("No workspaces: jara cp workspaces add NAME ORIGIN")
+		return nil
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+	fmt.Fprintln(w, "NAME\tORIGIN\tLABELS\tMACHINE\tEPOCH\tLEASE\tSESSION")
+	for _, ws := range a.Workspaces {
+		machine, epoch, lease := "-", "-", "-"
+		if ws.Lease != nil {
+			machine, epoch, lease = ws.Machine, fmt.Sprint(ws.Lease.Epoch), ws.Lease.State
+			if ws.Lease.Active() && !ws.Linked {
+				machine += " (away)"
+			}
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", ws.Name, ws.Origin, dash(strings.Join(ws.Labels, ",")),
+			machine, epoch, lease, dash(ws.Session))
+	}
+	return w.Flush()
+}
+
+func openCommand(home string, args []string) error {
+	f := flag.NewFlagSet("jara cp open", flag.ContinueOnError)
+	on := f.String("on", "", "the worker to run it on (default: placement picks)")
+	prompt := f.String("prompt", "", "run one turn with this prompt and print the answer")
+	var name string
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		name, args = args[0], args[1:]
+	}
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	if name == "" && f.NArg() == 1 {
+		name = f.Arg(0)
+	} else if name == "" || f.NArg() != 0 {
+		return fmt.Errorf("use jara cp open WORKSPACE [--on WORKER] [--prompt TEXT]")
+	}
+	a, err := Admin(home, AdminRequest{Command: "open", Target: name, On: *on, Prompt: *prompt})
+	if len(a.Workspaces) == 1 && a.Workspaces[0].Lease != nil {
+		ws := a.Workspaces[0]
+		fmt.Printf("%s runs on %s (epoch %d).\n", ws.Name, ws.Machine, ws.Lease.Epoch)
+	}
+	if err != nil {
+		return err
+	}
+	if a.Reply != "" {
+		fmt.Println(a.Reply)
+	}
+	return nil
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}

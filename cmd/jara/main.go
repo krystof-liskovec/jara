@@ -13,6 +13,7 @@ import (
 )
 
 func main() {
+	machine.SessionHost = jara.WorkerHost{}
 	if err := run(os.Args[1:]); err != nil {
 		if errors.Is(err, jara.ErrUIQuit) {
 			os.Exit(130)

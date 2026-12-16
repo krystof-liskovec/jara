@@ -1,0 +1,290 @@
+package machine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/wire"
+)
+
+// Host runs the workspaces' sessions on this machine. Package jara provides
+// it with v1's session daemon, and cmd/jara sets SessionHost; machine
+// cannot import jara, which imports machine.
+type Host interface {
+	// Prepare makes the workspace ready to run and says where it is.
+	Prepare(ctx context.Context, p wire.PrepareParams) (wire.PrepareResult, error)
+	// Start starts the workspace's session, or keeps a running one.
+	Start(ctx context.Context, p wire.StartParams) error
+	// Stop stops the session (mode: wire.StopNow, …); no session is not an error.
+	Stop(ctx context.Context, workspace, mode string) error
+	// State is the session's state: wire.StateIdle, StateBusy or StateEnded.
+	State(workspace string) string
+	// Attach carries one window on the session until either side ends.
+	Attach(ctx context.Context, workspace string, window io.ReadWriteCloser) error
+}
+
+// SessionHost is this build's Host; nil means the machine runs no sessions.
+var SessionHost Host
+
+// sessions is the machine's side of leases: the epoch it holds for each
+// workspace, kept on disk so a stale epoch is refused after a restart too.
+type sessions struct {
+	dir    string
+	host   Host
+	logger *log.Logger
+	mu     sync.Mutex
+	epochs map[string]int64 // the highest epoch seen per workspace
+	held   map[string]bool  // workspaces whose lease this machine holds
+	// started marks held leases whose session was started: one still
+	// preparing (cloning) has no session yet, which is not an ended one.
+	started map[string]bool
+	last    map[string]string
+}
+
+type leaseFile struct {
+	Epochs map[string]int64 `json:"epochs"`
+	Held   map[string]bool  `json:"held"`
+}
+
+func leasesPath(dir string) string { return filepath.Join(dir, "leases.json") }
+
+func newSessions(dir string, host Host, logger *log.Logger) *sessions {
+	s := &sessions{dir: dir, host: host, logger: logger, epochs: map[string]int64{}, held: map[string]bool{},
+		started: map[string]bool{}, last: map[string]string{}}
+	var saved leaseFile
+	if data, err := os.ReadFile(leasesPath(dir)); err == nil && json.Unmarshal(data, &saved) == nil {
+		for w, e := range saved.Epochs {
+			s.epochs[w] = e
+		}
+		for w, h := range saved.Held {
+			// Held before a restart: started, or it never will be and
+			// reporting it ended releases the lease.
+			s.held[w], s.started[w] = h, h
+		}
+	}
+	return s
+}
+
+// save writes the leases; the caller holds mu.
+func (s *sessions) save() error {
+	return fsutil.WriteJSON(leasesPath(s.dir), leaseFile{Epochs: s.epochs, Held: s.held})
+}
+
+func staleEpoch(workspace string, have, got int64) error {
+	return wire.Errorf(wire.ReasonStaleEpoch, "workspace %s: epoch %d is older than %d", workspace, got, have)
+}
+
+// admit takes a new lease at epoch, refusing an older one.
+func (s *sessions) admit(workspace string, epoch int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if have := s.epochs[workspace]; epoch < have {
+		return staleEpoch(workspace, have, epoch)
+	}
+	s.epochs[workspace], s.held[workspace] = epoch, true
+	delete(s.started, workspace)
+	return s.save()
+}
+
+// current checks that epoch is the lease this machine holds.
+func (s *sessions) current(workspace string, epoch int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if have := s.epochs[workspace]; epoch != have || !s.held[workspace] {
+		if epoch > have {
+			return wire.Errorf(wire.ReasonNotPermitted, "workspace %s: no lease at epoch %d", workspace, epoch)
+		}
+		return staleEpoch(workspace, have, epoch)
+	}
+	return nil
+}
+
+// drop forgets holding workspace's lease; its epoch stays, as a fence.
+func (s *sessions) drop(workspace string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.held, workspace)
+	delete(s.started, workspace)
+	delete(s.last, workspace)
+	if err := s.save(); err != nil {
+		s.logger.Printf("record leases: %v", err)
+	}
+}
+
+// forgetReported makes the next states call report every session, for a
+// new link.
+func (s *sessions) forgetReported() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.last = map[string]string{}
+}
+
+// heldNow lists the held leases.
+func (s *sessions) heldNow() map[string]int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]int64{}
+	for w := range s.held {
+		out[w] = s.epochs[w]
+	}
+	return out
+}
+
+// startedNow lists the held leases whose session was started.
+func (s *sessions) startedNow() map[string]int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]int64{}
+	for w := range s.held {
+		if s.started[w] {
+			out[w] = s.epochs[w]
+		}
+	}
+	return out
+}
+
+func decode[T any](params json.RawMessage) (T, error) {
+	var v T
+	if err := json.Unmarshal(params, &v); err != nil {
+		return v, &wire.Error{Code: wire.CodeInvalidParams, Message: "invalid parameters"}
+	}
+	return v, nil
+}
+
+var errNoHost = wire.Errorf(wire.ReasonNotPermitted, "this build of Jara runs no sessions")
+
+// handle answers the control plane's lease and session requests.
+func (s *sessions) handle(ctx context.Context, method string, params json.RawMessage) (any, error) {
+	if s.host == nil {
+		return nil, errNoHost
+	}
+	switch method {
+	case wire.MethodWorkspacePrepare:
+		p, err := decode[wire.PrepareParams](params)
+		if err != nil {
+			return nil, err
+		}
+		if err = s.admit(p.Workspace, p.Epoch); err != nil {
+			return nil, err
+		}
+		return s.host.Prepare(ctx, p)
+	case wire.MethodSessionStart:
+		p, err := decode[wire.StartParams](params)
+		if err != nil {
+			return nil, err
+		}
+		if err = s.current(p.Workspace, p.Epoch); err != nil {
+			return nil, err
+		}
+		if err = s.host.Start(ctx, p); err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		s.started[p.Workspace] = true
+		s.mu.Unlock()
+		return struct{}{}, nil
+	case wire.MethodSessionStop:
+		p, err := decode[wire.StopParams](params)
+		if err != nil {
+			return nil, err
+		}
+		if err = s.current(p.Workspace, p.Epoch); err != nil {
+			return nil, err
+		}
+		if err = s.host.Stop(ctx, p.Workspace, p.Mode); err != nil {
+			return nil, err
+		}
+		s.drop(p.Workspace)
+		return struct{}{}, nil
+	}
+	return nil, &wire.Error{Code: wire.CodeMethodNotFound, Message: "unknown method " + method}
+}
+
+// reconcile stops the sessions whose leases the control plane no longer
+// gives this machine: they moved, or were stopped, while it was away.
+func (s *sessions) reconcile(ctx context.Context, leases []wire.Lease) {
+	kept := map[string]int64{}
+	for _, l := range leases {
+		kept[l.Workspace] = l.Epoch
+	}
+	for workspace, epoch := range s.heldNow() {
+		if kept[workspace] == epoch {
+			continue
+		}
+		s.logger.Printf("workspace %s: the lease at epoch %d is gone; stopping its session", workspace, epoch)
+		if s.host != nil {
+			if err := s.host.Stop(ctx, workspace, wire.StopNow); err != nil {
+				s.logger.Printf("workspace %s: stop: %v", workspace, err)
+			}
+		}
+		s.drop(workspace)
+	}
+}
+
+// states reports the held sessions, and which changed since the last call.
+func (s *sessions) states() (all, changed []wire.SessionState) {
+	for workspace, epoch := range s.startedNow() {
+		state := wire.StateEnded
+		if s.host != nil {
+			state = s.host.State(workspace)
+		}
+		st := wire.SessionState{Workspace: workspace, Epoch: epoch, State: state, Busy: state == wire.StateBusy}
+		all = append(all, st)
+		s.mu.Lock()
+		if s.last[workspace] != state {
+			s.last[workspace] = state
+			changed = append(changed, st)
+		}
+		s.mu.Unlock()
+	}
+	return all, changed
+}
+
+// serveStreams accepts the control plane's session streams.
+func (s *sessions) serveStreams(ctx context.Context, link *wire.Session) {
+	for {
+		in, err := link.Accept()
+		if err != nil {
+			return
+		}
+		go s.serveStream(ctx, in)
+	}
+}
+
+func (s *sessions) serveStream(ctx context.Context, in *wire.Incoming) {
+	if in.Type != wire.StreamSession {
+		in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "%s streams are not served", in.Type))
+		return
+	}
+	var h wire.SessionHeader
+	if err := in.Decode(&h); err != nil {
+		in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "invalid session header"))
+		return
+	}
+	if s.host == nil {
+		in.Refuse(errNoHost)
+		return
+	}
+	if err := s.current(h.Workspace, h.Epoch); err != nil {
+		in.Refuse(err)
+		return
+	}
+	if err := in.Accept(); err != nil {
+		in.Close()
+		return
+	}
+	if err := s.host.Attach(ctx, h.Workspace, in); err != nil && !errors.Is(err, io.EOF) {
+		s.logger.Printf("workspace %s: window %s: %v", h.Workspace, h.Window, err)
+	}
+}
+
+// stateInterval is how often session states are checked; tests shorten it.
+var stateInterval = time.Second

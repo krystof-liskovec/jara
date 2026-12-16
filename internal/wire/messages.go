@@ -67,6 +67,7 @@ type Welcome struct {
 type SessionState struct {
 	Workspace  string `json:"workspace"`
 	Epoch      int64  `json:"epoch"`
+	State      string `json:"state,omitempty"` // StateIdle, StateBusy, …
 	Busy       bool   `json:"busy"`
 	Pending    int    `json:"pending"`
 	JournalSeq int64  `json:"journal_seq"`

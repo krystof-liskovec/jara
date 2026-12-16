@@ -31,6 +31,9 @@ const cpUsage = `jara cp: the control plane
   jara cp config get|set KEY [VALUE]            address, ssh-user
   jara cp keys [add FILE [--name N] [--connect-only] | remove FINGERPRINT]
   jara cp auth status|codex|claude              the provider logins the control plane holds
+  jara cp workspaces [add NAME ORIGIN [--branch B] [--labels a,b]]
+  jara cp open WORKSPACE [--on WORKER] [--prompt TEXT]   run it on a worker
+  jara cp stop WORKSPACE                        stop its session, release its lease
   jara cp audit                                 the latest audit entries
   jara cp sshd-config                           the sshd settings to install
 `
@@ -68,6 +71,19 @@ func Main(args []string) error {
 		return clientKeysCommand(home, args[1:])
 	case "auth":
 		return authCommand(home, args[1:])
+	case "workspaces":
+		return workspacesCommand(home, args[1:])
+	case "open":
+		return openCommand(home, args[1:])
+	case "stop":
+		if len(args) != 2 {
+			return fmt.Errorf("use jara cp stop WORKSPACE")
+		}
+		if _, err := Admin(home, AdminRequest{Command: "stop", Target: args[1]}); err != nil {
+			return err
+		}
+		fmt.Printf("Stopped %s.\n", args[1])
+		return nil
 	case "audit":
 		a, err := Admin(home, AdminRequest{Command: "audit"})
 		if err != nil {

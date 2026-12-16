@@ -25,6 +25,10 @@ type AdminRequest struct {
 	TTL     int64    `json:"ttl,omitempty"` // seconds
 	Key     string   `json:"key,omitempty"`
 	Value   string   `json:"value,omitempty"`
+	Origin  string   `json:"origin,omitempty"`
+	Branch  string   `json:"branch,omitempty"`
+	On      string   `json:"on,omitempty"` // a machine
+	Prompt  string   `json:"prompt,omitempty"`
 }
 
 // AdminAnswer carries a command's result or error.
@@ -38,6 +42,8 @@ type AdminAnswer struct {
 	Audit       []cpstore.AuditEntry `json:"audit,omitempty"`
 	Credentials []cpstore.Credential `json:"credentials,omitempty"`
 	Value       string               `json:"value,omitempty"`
+	Workspaces  []WorkspaceStatus    `json:"workspaces,omitempty"`
+	Reply       string               `json:"reply,omitempty"` // the agent's answer to a prompt
 }
 
 // MachineStatus is a machine and whether it is linked now.
@@ -144,6 +150,8 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		return err
 	case "credentials", "credential-set", "credential-lease":
 		return s.credentialAdmin(ctx, r, a)
+	case "workspace-add", "workspaces", "open", "stop":
+		return s.workspaceAdmin(ctx, r, a)
 	}
 	return fmt.Errorf("unknown command %q", r.Command)
 }
