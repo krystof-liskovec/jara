@@ -119,6 +119,33 @@ var migrations = []string{
 		sha256 TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (conversation, number)
 	);`,
+	// 5: checkpoints and native session files.
+	`CREATE TABLE checkpoints (
+		workspace TEXT NOT NULL,
+		seq INTEGER NOT NULL,
+		epoch INTEGER NOT NULL,
+		machine TEXT NOT NULL,
+		kind TEXT NOT NULL,
+		ref TEXT NOT NULL,
+		commit_id TEXT NOT NULL,
+		tree TEXT NOT NULL,
+		branch TEXT NOT NULL,
+		head TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (workspace, seq)
+	);
+	CREATE TABLE native_files (
+		workspace TEXT NOT NULL,
+		conversation TEXT NOT NULL,
+		agent TEXT NOT NULL,
+		backend_id TEXT NOT NULL,
+		rel_path TEXT NOT NULL,
+		length INTEGER NOT NULL,
+		epoch INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL,
+		PRIMARY KEY (conversation, agent, backend_id)
+	);
+	CREATE INDEX native_files_workspace ON native_files (workspace);`,
 }
 
 // SchemaVersion is the schema this build writes.

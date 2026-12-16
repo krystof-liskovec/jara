@@ -89,7 +89,7 @@ project toolchains through mise, and editor handling stay as they are.
   thin processes that talk to it over a private Unix socket.
 - **Machines dial out.** Each keeps one SSH connection to the CP, running
   `jara _link`, with streams multiplexed over it: control RPC, session
-  traffic, Git and blob transfer, shells, port forwards. A worker needs no
+  traffic, Git and native file transfer, shells, port forwards. A worker needs no
   sshd and no open port. Its key is `restrict`ed to that command.
 - **The machine side reuses v1.** A session is the v1 session daemon plus the
   agent router, unchanged inside, now started and fenced by the CP.

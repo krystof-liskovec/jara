@@ -37,9 +37,8 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	}
 	sess := newSessions(dir, SessionHost, logger)
 	current := &atomic.Pointer[wire.Session]{}
-	if c.Role == "client" {
-		go serveLocal(ctx, dir, current, logger)
-	}
+	sess.cp = newCheckpointer(dir, current, logger)
+	go serveLocal(ctx, dir, current, logger)
 	delay := backoffFirst
 	for attempt := 0; ; attempt++ {
 		address := c.Addresses[attempt%len(c.Addresses)]
@@ -141,6 +140,7 @@ func runLink(ctx context.Context, dir string, c Config, address string, sess *se
 	sess.forgetReported()
 	go sess.serveStreams(ctx, session)
 	go ship(ctx, control, logger)
+	sess.cp.linked(control)
 	current.Store(session)
 	defer current.CompareAndSwap(session, nil)
 	interval := time.Duration(max(welcome.HeartbeatSeconds, 1)) * time.Second
@@ -162,8 +162,12 @@ func runLink(ctx context.Context, dir string, c Config, address string, sess *se
 			}
 			return true, fmt.Errorf("the link closed")
 		case <-stateTicker.C:
-			_, changed := sess.states()
+			all, changed := sess.states()
+			sess.cp.tick(ctx, all)
 			for _, st := range changed {
+				if st.State == wire.StateEnded {
+					sess.cp.final(ctx, st.Workspace, st.Epoch) // before the lease ends
+				}
 				if err := control.Notify(wire.MethodSessionState, st); err != nil {
 					return true, fmt.Errorf("report a session state: %w", err)
 				}

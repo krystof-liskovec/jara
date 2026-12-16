@@ -48,6 +48,7 @@ type sessions struct {
 	// preparing (cloning) has no session yet, which is not an ended one.
 	started map[string]bool
 	last    map[string]string
+	cp      *checkpointer // nil when checking a link
 }
 
 type leaseFile struct {
@@ -176,7 +177,14 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 		if err = s.admit(p.Workspace, p.Epoch); err != nil {
 			return nil, err
 		}
-		return s.host.Prepare(ctx, p)
+		prepared, err := s.host.Prepare(ctx, p)
+		if err != nil || s.cp == nil {
+			return prepared, err
+		}
+		if err = s.cp.prepare(ctx, p, prepared.Path); err != nil {
+			return nil, err
+		}
+		return prepared, nil
 	case wire.MethodSessionStart:
 		p, err := decode[wire.StartParams](params)
 		if err != nil {
@@ -205,6 +213,9 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 		}
 		if err = s.host.Stop(ctx, p.Workspace, p.Mode); err != nil {
 			return nil, err
+		}
+		if s.cp != nil {
+			s.cp.final(ctx, p.Workspace, p.Epoch)
 		}
 		s.drop(p.Workspace)
 		return struct{}{}, nil

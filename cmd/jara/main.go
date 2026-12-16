@@ -38,6 +38,8 @@ func run(args []string) error {
 			}
 		case "worker":
 			return machine.WorkerCommand(args[1:])
+		case "_git-stream":
+			return machine.GitStream(args[1:])
 		case "client":
 			return machine.ClientCommand(args[1:])
 		case "join":

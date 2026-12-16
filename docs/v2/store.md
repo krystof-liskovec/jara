@@ -11,8 +11,9 @@ What the control plane (CP) keeps and how. Design context:
   events/<conversation>/     append-only event segments
     000001.jsonl.zst           closed segment
     000002.jsonl               open segment
-  blobs/sha256/ab/abcd…      content-addressed blobs (native session files, uploads)
-  git/<workspace>.git        bare mirror per workspace
+  native/<conversation>/     native session files (<agent>-<backend id>.jsonl) and
+                             the router record (record.json), with paths canonical
+  mirrors/<workspace>.git    bare mirror per workspace, with a pre-receive hook
   releases/<version>/        Jara binaries per platform, plus manifest.json
   secret.key                 32-byte key for credentials at rest (0600)
   backups/                   output of jara cp backup
@@ -84,8 +85,8 @@ outside the store, in their own volume (`/var/lib/jara-ssh` in the image).
 | `workspaces` | `id*`, `name`, `kind` (`git`/`copy`), `origin` URL, `branch`, `home_client`, `labels` JSON (placement requirements), `created_at`, `deleted_at` |
 | `workspace_paths` | `workspace*`, `machine*`, `path`, `cached_seq` |
 | `leases` | `workspace*`, `machine`, `epoch`, `state` (`preparing`/`running`/`draining`/`released`/`lost`), `granted_at`, `renewed_at`, `checkpoint_seq`, `reason` |
-| `checkpoints` | `workspace*`, `seq*`, `epoch`, `machine`, `kind`, `ref`, `commit`, `branch`, `head`, `created_at` |
-| `native_files` | `conversation*`, `provider*`, `length`, `sha256`, `chunks` JSON (ordered blob ids), `epoch`, `updated_at` |
+| `checkpoints` | `workspace*`, `seq*`, `epoch`, `machine`, `kind`, `ref`, `commit_id`, `tree`, `branch`, `head`, `created_at` |
+| `native_files` | `workspace`, `conversation*`, `agent*`, `backend_id*`, `rel_path` (a Codex rollout's path under `CODEX_HOME`), `length`, `epoch`, `updated_at` |
 
 - `leases.epoch` only increases. A `released` lease keeps its epoch, so the
   next claim continues the count.
@@ -152,9 +153,8 @@ Defaults:
   as their workspace exists, without thinning. `jara workspace delete`
   removes them after confirmation, as in v1. A conversation can be archived
   (hidden), not partly deleted.
-- **Native files are compacted, not dropped**: the delta chain is merged into
-  one blob once it exceeds 64 chunks; Codex rollouts are large, so blobs are
-  stored zstd-compressed.
+- **Native files are kept whole**, one file per agent session, appended in
+  place; compressing them is left for phase 7.
 - **Checkpoint refs** older than 30 days are thinned to one per day, keeping
   the latest 50, every `final` checkpoint, and every checkpoint a
   conversation's last event points to, so any kept conversation still has

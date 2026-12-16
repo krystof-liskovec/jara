@@ -21,6 +21,12 @@ const (
 	StreamControl = "control"
 	StreamSession = "session"
 	StreamUI      = "ui"
+	// StreamGitUpload and StreamGitReceive carry git upload-pack and
+	// receive-pack on a workspace's mirror; StreamNative carries native
+	// session files (see GitHeader and NativeHeader).
+	StreamGitUpload  = "git-upload"
+	StreamGitReceive = "git-receive"
+	StreamNative     = "native"
 )
 
 const maxHeaderBytes = 64 << 10

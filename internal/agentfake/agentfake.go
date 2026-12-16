@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -195,10 +196,18 @@ func fakeCodex() {
 			if os.Getenv("JARA_FAKE_UNIQUE_THREADS") == "1" { // unique across processes, like real Codex
 				id = fmt.Sprintf("codex-thread-%d-%d", os.Getpid(), threads)
 			}
+			if rollouts() {
+				id = fmt.Sprintf("%08x-0000-4000-8000-%012x", os.Getpid(), threads)
+				appendRollout(id, map[string]any{"type": "session_meta", "cwd": params["cwd"]}, true)
+			}
 			reply(map[string]any{"thread": map[string]any{"id": id, "cwd": params["cwd"], "turns": []any{}}, "model": "gpt-x"})
 		case "thread/resume":
 			if failure := os.Getenv("JARA_FAKE_CODEX_RESUME_ERROR"); failure != "" {
 				_ = out.Encode(map[string]any{"id": m.ID, "error": map[string]any{"code": -32600, "message": failure}})
+				continue
+			}
+			if id, _ := params["threadId"].(string); rollouts() && rolloutPath(id) == "" {
+				_ = out.Encode(map[string]any{"id": m.ID, "error": map[string]any{"code": -32600, "message": "no rollout found for thread id " + id}})
 				continue
 			}
 			reply(map[string]any{"thread": map[string]any{"id": params["threadId"], "turns": []any{}}, "model": "gpt-x"})
@@ -234,6 +243,10 @@ func fakeCodex() {
 				Log("codex-subagent-marker", "forwarded")
 			}
 			thread := params["threadId"]
+			answer := "codex: " + LastLine(text)
+			if id, _ := thread.(string); rollouts() {
+				answer += fmt.Sprintf(" (turn %d)", appendRollout(id, map[string]any{"type": "turn", "text": text}, false))
+			}
 			reply(map[string]any{"turn": map[string]any{"id": "ct"}})
 			if strings.Contains(text, "[slow]") { // a long turn, for runner hand-over tests
 				_ = out.Encode(map[string]any{"method": "turn/started", "params": map[string]any{"threadId": thread, "turn": map[string]any{"id": "ct"}}})
@@ -241,7 +254,7 @@ func fakeCodex() {
 			}
 			for _, n := range []map[string]any{
 				{"method": "turn/started", "params": map[string]any{"threadId": thread, "turn": map[string]any{"id": "ct"}}},
-				{"method": "item/completed", "params": map[string]any{"threadId": thread, "item": map[string]any{"id": "m", "type": "agentMessage", "text": "codex: " + LastLine(text)}}},
+				{"method": "item/completed", "params": map[string]any{"threadId": thread, "item": map[string]any{"id": "m", "type": "agentMessage", "text": answer}}},
 				{"method": "turn/completed", "params": map[string]any{"threadId": thread, "turn": map[string]any{"id": "ct", "status": "completed"}}},
 			} {
 				_ = out.Encode(n)
@@ -250,4 +263,46 @@ func fakeCodex() {
 			_ = out.Encode(map[string]any{"id": m.ID, "error": map[string]any{"message": "unsupported " + m.Method}})
 		}
 	}
+}
+
+// rollouts makes the fake Codex keep rollout files under CODEX_HOME as real
+// Codex does, and refuse to resume a thread whose rollout is missing.
+func rollouts() bool { return os.Getenv("JARA_FAKE_ROLLOUTS") == "1" }
+
+func codexHome() string {
+	if home := os.Getenv("CODEX_HOME"); home != "" {
+		return home
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".codex")
+}
+
+func rolloutPath(id string) string {
+	matches, _ := filepath.Glob(filepath.Join(codexHome(), "sessions", "*", "*", "*", "rollout-*-"+id+".jsonl"))
+	if len(matches) == 0 {
+		return ""
+	}
+	return matches[0]
+}
+
+// appendRollout adds a line to thread id's rollout, creating it when create
+// is set, and returns how many turns it then holds.
+func appendRollout(id string, line map[string]any, create bool) int {
+	path := rolloutPath(id)
+	if path == "" {
+		if !create {
+			return 0
+		}
+		path = filepath.Join(codexHome(), "sessions", "2026", "12", "16", "rollout-2026-12-16T00-00-00-"+id+".jsonl")
+		_ = os.MkdirAll(filepath.Dir(path), 0700)
+	}
+	data, _ := json.Marshal(line)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0600)
+	if err != nil {
+		return 0
+	}
+	_, _ = f.Write(append(data, '\n'))
+	f.Close()
+	all, _ := os.ReadFile(path)
+	return strings.Count(string(all), `"type":"turn"`)
 }

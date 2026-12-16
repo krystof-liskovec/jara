@@ -137,12 +137,16 @@ func (s *Server) open(ctx context.Context, name, on string) (WorkspaceStatus, er
 		return WorkspaceStatus{}, fmt.Errorf("%s on %s: %w", step, target.machine.Name, err)
 	}
 	paths, _ := s.store.WorkspacePaths(ctx, w.ID)
+	from, err := s.latestCheckpoint(ctx, w.ID)
+	if err != nil {
+		return fail("read the latest checkpoint", err)
+	}
 	control := target.control.Load()
 	var prepared wire.PrepareResult
 	callCtx, cancel := context.WithTimeout(ctx, prepareTimeout)
 	err = control.Call(callCtx, wire.MethodWorkspacePrepare, wire.PrepareParams{Workspace: w.ID, Epoch: lease.Epoch,
 		Name: w.Name, Kind: w.Kind, Origin: w.Origin, Branch: w.Branch, CheckpointSeq: lease.CheckpointSeq,
-		Path: paths[target.machine.ID]}, &prepared)
+		Path: paths[target.machine.ID], Checkpoint: from}, &prepared)
 	cancel()
 	if err != nil {
 		return fail("prepare the workspace", err)
@@ -150,12 +154,12 @@ func (s *Server) open(ctx context.Context, name, on string) (WorkspaceStatus, er
 	if err = s.store.SetWorkspacePath(ctx, w.ID, target.machine.ID, prepared.Path); err != nil {
 		return fail("record the workspace path", err)
 	}
-	seqs, err := s.lastSeqs(ctx, w.ID)
+	seqs, latest, err := s.lastSeqs(ctx, w.ID)
 	if err != nil {
 		return fail("read the conversations", err)
 	}
 	callCtx, cancel = context.WithTimeout(ctx, startTimeout)
-	err = control.Call(callCtx, wire.MethodSessionStart, wire.StartParams{Workspace: w.ID, Epoch: lease.Epoch, Conversations: seqs}, nil)
+	err = control.Call(callCtx, wire.MethodSessionStart, wire.StartParams{Workspace: w.ID, Epoch: lease.Epoch, Conversations: seqs, Conversation: latest}, nil)
 	cancel()
 	if err != nil {
 		return fail("start the session", err)
@@ -254,6 +258,8 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 		return wire.ClaimResult{Epoch: lease.Epoch}, nil
 	case method == wire.MethodEventsAppend && !note:
 		return s.appendEvents(ctx, l, params)
+	case method == wire.MethodCheckpointCommit && !note:
+		return s.commitCheckpoint(ctx, l, params)
 	case method == wire.MethodLeaseRelease && !note:
 		var p wire.ReleaseParams
 		if json.Unmarshal(params, &p) != nil {

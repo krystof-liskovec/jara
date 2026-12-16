@@ -39,12 +39,13 @@ type worker struct {
 	dir, data, home, codex string
 	cmd                    *exec.Cmd
 	log                    *syncBuffer
+	env                    []string
 }
 
-// startWorker joins a worker and runs it.
-func startWorker(t *testing.T, cpHome, name string) *worker {
+// startWorker joins a worker and runs it, with env added to its own.
+func startWorker(t *testing.T, cpHome, name string, env ...string) *worker {
 	t.Helper()
-	w := &worker{t: t, cpHome: cpHome, name: name, dir: t.TempDir(), data: t.TempDir(), home: t.TempDir(), log: &syncBuffer{}}
+	w := &worker{t: t, cpHome: cpHome, name: name, dir: t.TempDir(), data: t.TempDir(), home: t.TempDir(), log: &syncBuffer{}, env: env}
 	if _, err := Join(context.Background(), w.dir, inviteCode(t, cpHome, "worker", name), "", false); err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +71,7 @@ func (w *worker) run() {
 	w.cmd.Env = append(os.Environ(), "JARA_MACHINE_HOME="+w.dir, "JARA_DATA="+w.data, "HOME="+w.home,
 		"CODEX_HOME="+filepath.Join(w.home, "codex"), "JARA_CODEX_BIN="+w.codex, "JARA_CODEX_ARGS=[]",
 		"JARA_FAKE_AGENT=1", "JARA_FAKE_LOG="+filepath.Join(w.home, "fake.log"))
+	w.cmd.Env = append(w.cmd.Env, w.env...)
 	w.cmd.Stdout, w.cmd.Stderr = w.log, w.log
 	if err := w.cmd.Start(); err != nil {
 		w.t.Fatal(err)

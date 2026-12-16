@@ -24,9 +24,10 @@ func socketPath(dir string) string { return filepath.Join(dir, "machine.sock") }
 // localRequest is what a client's interface asks the process holding the
 // link, over socketPath.
 type localRequest struct {
-	Action    string `json:"action"` // wire.UIWindow, wire.UIWorkspaces
+	Action    string `json:"action"` // wire.UIWindow, wire.UIWorkspaces, or a git stream type
 	Workspace string `json:"workspace,omitempty"`
 	Open      bool   `json:"open,omitempty"`
+	Epoch     int64  `json:"epoch,omitempty"` // with a git stream type
 }
 
 // serveLocal lets this client's interfaces reach the control plane through
@@ -67,6 +68,10 @@ func serveLocalConn(conn net.Conn, current *atomic.Pointer[wire.Session]) {
 		_ = wire.WriteJSONLine(conn, map[string]any{"method": "jara/error", "params": map[string]string{"message": err.Error()}})
 	}
 	session := current.Load()
+	if r.Action == wire.StreamGitUpload || r.Action == wire.StreamGitReceive {
+		serveLocalGit(conn, session, r)
+		return
+	}
 	if session == nil {
 		fail(fmt.Errorf("this client is not linked to the control plane now"))
 		return

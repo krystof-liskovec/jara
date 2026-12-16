@@ -38,6 +38,8 @@ type PrepareParams struct {
 	Branch        string `json:"branch,omitempty"`
 	CheckpointSeq int64  `json:"checkpoint_seq"`
 	Path          string `json:"path,omitempty"` // where it was kept before, if known
+	// Checkpoint is the one to continue from, when the workspace has one.
+	Checkpoint *Checkpoint `json:"checkpoint,omitempty"`
 }
 
 // PrepareResult says where the workspace is and what it has applied.

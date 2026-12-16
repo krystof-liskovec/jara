@@ -145,6 +145,20 @@ mid-turn loses no acknowledged event.
 
 ## Phase 4: Workspace state on the control plane
 
+Status (2026-12-16): the core is done and meets the criterion below,
+tested with two workers: the fake agent resumes natively from the rollout
+the control plane moved, and edits, an unpublished commit and stale work
+set aside all survive. Done: `internal/checkpoint`, per-workspace mirrors
+with the namespace hook, `git-upload`/`git-receive` over an `ext::`
+transport, the `native` stream with path rewriting and repair,
+`checkpoint.commit`, restore and set-aside in `workspace.prepare`, and the
+turn, periodic, files and final triggers. A session starts in the
+workspace's latest conversation. Native files go over one `native` stream
+instead of `blob-put` and a list in `checkpoint.commit`. Still open:
+copied folders, workspace creation from a client, the CP serving
+`thread/list` and `thread/read` to the launcher (moved here from phase 3),
+and the release trigger (with drains in phase 5).
+
 - Bare mirrors, `git-upload`/`git-receive` streams restricted to a workspace,
   checkpoint commits from a temporary index (`internal/checkpoint`).
 - Native-file deltas as blobs, `checkpoint.commit`, `repair`, path rewriting.

@@ -12,7 +12,7 @@ RUN CGO_ENABLED=0 go build -tags jara_server -trimpath -o /out/jara ./cmd/jara
 
 FROM debian:bookworm-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openssh-server tini ca-certificates \
+ && apt-get install -y --no-install-recommends openssh-server tini ca-certificates git \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 1000 --shell /bin/bash cp \
  && passwd -d cp \

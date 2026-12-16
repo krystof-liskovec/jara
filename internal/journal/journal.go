@@ -269,3 +269,41 @@ func Rewind(root, workspace, conversation string, seq int64) error {
 	}
 	return writeInt(filepath.Join(root, workspace, conversation+".acked"), seq)
 }
+
+// Conversations lists the conversations journaled for workspace here.
+func Conversations(root, workspace string) []string {
+	if !validName(workspace) {
+		return nil
+	}
+	entries, _ := os.ReadDir(filepath.Join(root, workspace))
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		for _, suffix := range []string{".jsonl", ".base"} {
+			if c, ok := strings.CutSuffix(name, suffix); ok && validName(c) && !seen[c] {
+				seen[c] = true
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+// Size is how many bytes workspace's journal holds here; it grows with
+// every event, so a change means the session did something.
+func Size(root, workspace string) int64 {
+	if !validName(workspace) {
+		return 0
+	}
+	entries, _ := os.ReadDir(filepath.Join(root, workspace))
+	var total int64
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".jsonl") {
+			if info, err := e.Info(); err == nil {
+				total += info.Size()
+			}
+		}
+	}
+	return total
+}

@@ -39,7 +39,7 @@ below.
 | `session` | CP | the session daemon's window protocol, byte for byte | all |
 | `git-upload` | machine | `git upload-pack` on the workspace mirror (fetch) | all |
 | `git-receive` | machine | `git receive-pack`, limited to the workspace's ref namespace | all |
-| `blob-put` / `blob-get` | machine | length-prefixed blob bytes plus SHA-256 | all |
+| `native` | machine | conversations' native session files: a JSON batch line, then the bodies | all |
 | `release` | machine | a release artifact | all |
 | `shell` | CP | a pty: resize frames plus bytes | all |
 | `forward` | CP | TCP bytes to `host:port` on the machine | all |
@@ -139,7 +139,7 @@ heartbeat or the link closing; see failover in the design.
 |---|---|---|
 | `lease.claim {workspace, path?}` | client → CP | the user opened a workspace here; result `{epoch}` or `busy {machine, busy}` |
 | `lease.release {workspace, epoch, checkpoint_seq}` | machine → CP | after a final checkpoint |
-| `workspace.prepare {workspace, epoch, name, kind, origin, branch, checkpoint_seq, path}` | CP → machine | fetch and apply; result `{path, applied_seq}` |
+| `workspace.prepare {workspace, epoch, name, kind, origin, branch, checkpoint_seq, path, checkpoint}` | CP → machine | clone, fetch and restore `checkpoint` (the latest), install the native files; result `{path, applied_seq}` |
 | `session.start {workspace, epoch, conversations, mcp, credentials, env, note?}` | CP → machine | start the session daemon |
 | `session.stop {workspace, epoch, mode}` | CP → machine | `mode`: `release` (idle), `drain` (finish turn, then release), `now` (checkpoint and stop) |
 | `session.checkpoint {workspace, epoch}` | CP → machine | checkpoint now; result `{seq}` |
@@ -184,26 +184,47 @@ heartbeat or the link closing; see failover in the design.
 
 ### Checkpoints
 
-1. The machine builds the checkpoint commit locally (temporary index, never the
-   user's), then opens `git-receive` and pushes
-   `refs/jara/<workspace>/checkpoints/<epoch>-<seq>`.
-2. It uploads native session file deltas with `blob-put`: only the bytes added
-   since the CP's copy, zstd-compressed.
-3. It commits:
+1. The machine uploads its conversations' native session files on a
+   `native` stream (`{type, workspace, epoch}`): a batch line listing
+   router records and file pieces, then their bodies. A piece is the whole
+   lines added since the last upload, with the workspace's path replaced by
+   the placeholder `/jara-workspace`, at the offset of the CP's copy, plus
+   that copy's last 64 bytes. The CP stores a piece only when the offset
+   equals its copy's length and the bytes match; otherwise it answers
+   `repair` for that file, and the machine sends the file whole.
+2. It builds the checkpoint commit locally (a temporary index, never the
+   checkout's own; the parent is HEAD, so unpublished commits come along),
+   and pushes it to `refs/jara/<workspace>/checkpoints/<epoch>-<ms>` over a
+   `git-receive` stream. Git runs `jara _git-stream` as an `ext::`
+   transport, which reaches the link through the machine's local socket.
+   A `pre-receive` hook on the mirror refuses refs outside the workspace's
+   namespace.
+3. It commits, unless the working tree and HEAD are unchanged since the last
+   checkpoint:
 
 ```json
 {"id":12,"method":"checkpoint.commit","params":{
-  "workspace":"ws-12","epoch":41,"seq":77,"kind":"turn",
-  "git":{"ref":"refs/jara/ws-12/checkpoints/41-77","commit":"9c1e…","branch":"main","head":"4b2d…"},
-  "native":[{"conversation":"th-…","provider":"claude","offset":182733,
-             "blob":"sha256:…","sha256_after":"…"}]}}
+  "workspace":"w12","epoch":41,"kind":"turn",
+  "ref":"refs/jara/w12/checkpoints/41-1765880000000","commit":"9c1e…",
+  "tree":"77aa…","branch":"main","head":"4b2d…"}}
 ```
 
-The CP checks the epoch, that the ref exists, and that each delta continues
-its copy (`offset` equals its length, and the hash after appending matches).
-A mismatch answers `repair {conversation, from_offset}`, and the machine sends
-from there, as v1 does. Kinds: `turn`, `periodic`, `files` (edits between
-turns), `final`, `offline`.
+The CP checks that the machine holds the lease at the epoch, and that the
+ref names the commit in the mirror; the answer is `{seq}`. Kinds: `turn`
+(the journal grew while idle), `periodic` (every 20 s during a turn),
+`files` (edits between turns, checked every 20 s), `final` (before the lease
+ends), `aside` (stale work kept on the CP, never continued from), and
+`offline` (phase 5).
+
+`workspace.prepare` carries the latest checkpoint. The machine fetches it
+over `git-upload`; if its own checkout holds work the checkpoint lacks
+(edits, or commits it does not contain), it keeps that work under
+`refs/jara/aside/<epoch>-<ms>` and pushes it as an `aside` checkpoint. It
+then checks out the branch at the checkpoint's HEAD and writes the
+checkpoint's tree into the working tree, leaving the changes unstaged. Last,
+it fetches the native files (`native` stream with `get`) and installs them
+at its own path; a conversation whose current agent session did not arrive
+continues from a briefing on its transcript.
 
 ### Offline journal (clients)
 

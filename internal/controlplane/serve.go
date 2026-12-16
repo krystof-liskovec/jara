@@ -59,6 +59,7 @@ type Server struct {
 	sessions map[string]wire.SessionState
 	// keeperMu serializes the Codex token keeper's refreshes.
 	keeperMu sync.Mutex
+	mirrorMu sync.Mutex
 }
 
 // request is the first line every local connection sends.

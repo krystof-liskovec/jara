@@ -51,14 +51,19 @@ func (s *Server) appendEvents(ctx context.Context, l *link, params json.RawMessa
 }
 
 // lastSeqs maps workspace's conversations to their stored last seq.
-func (s *Server) lastSeqs(ctx context.Context, workspace string) (map[string]int64, error) {
+// It also returns the latest conversation, which a started session continues.
+func (s *Server) lastSeqs(ctx context.Context, workspace string) (map[string]int64, string, error) {
 	list, err := s.store.Conversations(ctx, workspace)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	out := map[string]int64{}
 	for _, c := range list {
 		out[c.ID] = c.LastSeq
 	}
-	return out, nil
+	latest := ""
+	if len(list) > 0 {
+		latest = list[0].ID
+	}
+	return out, latest, nil
 }

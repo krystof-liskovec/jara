@@ -8,9 +8,11 @@ import (
 	"io"
 	"net"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
+	"krystof.liskovec/jara/internal/agentrouter"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -53,8 +55,12 @@ func workerOrigin(origin string) (string, error) {
 	return validateRepositoryCloneURL(origin)
 }
 
-// Start starts the workspace's session daemon, or keeps a running one.
+// Start starts the workspace's session daemon, or keeps a running one. The
+// router keeps a record of every conversation, so it can move.
 func (WorkerHost) Start(_ context.Context, p wire.StartParams) error {
+	if err := os.Setenv(agentrouter.PortableThreadsEnv, "1"); err != nil {
+		return err
+	}
 	q := Request{UserInterface: "jara", ID: p.Workspace, Conversation: p.Conversation, Continue: p.Note, Headless: true}
 	if p.Agent != "" {
 		q.Runtime, q.AgentExplicit = p.Agent, true

@@ -247,6 +247,14 @@ func (s *Server) serveStreams(ctx context.Context, l *link) {
 		if err != nil {
 			return
 		}
+		switch in.Type {
+		case wire.StreamGitUpload, wire.StreamGitReceive:
+			go s.serveGit(ctx, l, in)
+			continue
+		case wire.StreamNative:
+			go s.serveNative(ctx, l, in)
+			continue
+		}
 		if in.Type != wire.StreamUI || l.machine.Role != "client" {
 			in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "%s streams are not served to a %s", in.Type, l.machine.Role))
 			continue
