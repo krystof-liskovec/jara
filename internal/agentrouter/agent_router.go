@@ -76,10 +76,6 @@ type agentRouter struct {
 	routedBackends  map[string]bool            // agent threads listed as routed conversations
 }
 
-func runAgentRouter(input io.Reader, output io.Writer, codexCommand []string, defaultAgent string, claudeArgs ...string) error {
-	return runRouter(input, output, codexCommand, defaultAgent, false, claudeArgs...)
-}
-
 // Options configure the router for this host.
 type Options struct {
 	DefaultAgent  string   // agent new conversations start with

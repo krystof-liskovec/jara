@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 )
 
 func WriteJSON(p string, v any) error {
@@ -71,12 +70,8 @@ func writeFileAtomic(p string, data []byte, perm os.FileMode) error {
 	return syncDir(dir)
 }
 
-// syncDir makes a rename in dir durable. Windows cannot sync a directory;
-// its renames are journaled by NTFS.
+// syncDir makes a rename in dir durable.
 func syncDir(dir string) error {
-	if runtime.GOOS == "windows" {
-		return nil
-	}
 	d, err := os.Open(dir)
 	if err != nil {
 		return err

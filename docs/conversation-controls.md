@@ -96,7 +96,8 @@ Prompts typed while a window reconnects wait in that window until it is back.
   also flags the tmux window. `/alerts off` silences this for the session.
 - On phones the layout shrinks its chrome, controls become tap targets, `y`/`n`
   answer approvals, `\` before Enter adds a newline, and `/notify URL` sends
-  push notifications; see [phone access](plain-ssh.md#working-from-a-phone).
+  push notifications. A phone reaches the launcher by SSH to the control plane
+  with a phone key (`jara cp keys add`).
 - `/diff` shows or hides the changes pane. In plain output, which has no
   pane, it lists the uncommitted changes (or, outside Git, the conversation's
   file changes, oldest first).
@@ -146,12 +147,11 @@ Prompts typed while a window reconnects wait in that window until it is back.
   answer: Enter (or tapping an option) chooses the highlighted option and the
   prompt stays in the box, unsent. Highlight "Type your own answer", or clear
   the box and type, to answer with text instead.
-- `/quit` stops an idle persistent session. During an active turn it closes the
-  UI and leaves the agent running until that turn finishes. Use `/stop` to stop
-  immediately and release its workspace lock.
-- `/detach` closes the UI and leaves the remote session running. Reopen the
-  workspace or use `jara connect WORKSPACE_ID` to attach again.
-- `/menu`, or Left on an empty input box, goes back to the `jara connect`
+- `/quit` closes the window. The session keeps running, as with `/detach`. Use
+  `/stop` to end the session; its conversation stays on the control plane.
+- `/detach` closes the window and leaves the session running. Open the
+  workspace again, or pick it in `jara cp connect`, to attach.
+- `/menu`, or Left on an empty input box, goes back to the `jara cp connect`
   launcher the conversation was opened from, leaving the session running as
   `/detach` does. Outside the launcher, Left opens the recent sessions instead.
 

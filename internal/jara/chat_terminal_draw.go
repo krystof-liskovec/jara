@@ -1,5 +1,3 @@
-//go:build linux || darwin
-
 package jara
 
 import (
@@ -43,9 +41,6 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 	u, editor := t.u, t.editor
 	color := os.Getenv("NO_COLOR") == ""
 	composerText, composerCursor := editor.previewText()
-	if u.login.secret != "" {
-		composerText, composerCursor = chatMaskSecret(composerText, composerCursor)
-	}
 	cursorLine, cursorColumn := chatEditorCursorPosition(composerText, composerCursor)
 	u.diff.screenWidth, u.diff.screenHeight = width, height
 	if chatDiffFullScreen(&u.diff, width, height) {
@@ -71,10 +66,6 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 	if agent := u.viewedAgent(); agent != nil {
 		composerTitle = chatAgentComposerLabel(agent)
 	}
-	if u.login.secret != "" {
-		composerTitle = " " + chatSecretLabel(u.login.secret) + " · hidden "
-		vimMode = chatVimOff
-	}
 	frame := renderChatView(chatViewModel{
 		TranscriptLines: transcript, Agents: agentLines, AgentTargets: agentTargets, ComposerTitle: composerTitle,
 		Composer: composerText, CursorByte: composerCursor, VimMode: vimMode, ProjectLocation: u.chatProjectLocation(),
@@ -83,7 +74,7 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 		ActivityFrame: int(now.UnixMilli() / 120), ActivitySeed: u.turnStartedAt.UnixNano(), ActivityHint: chatActivityHint(u),
 		QueuedPrompts: queueLines, QueueEditing: t.queueEditor.active(), QueueEditNumber: queueEditNumber,
 		ControlModel: u.modelControlLabel(), ControlReasoning: u.reasoningControlLabel(), ControlContext: u.contextControlLabel(),
-		ControlHost:       chatControlHost(),
+		ControlHost:       u.machine,
 		ControlAutoOff:    u.manualApprovals,
 		ApprovalPending:   len(u.approvals) > 0,
 		ApprovalCountdown: u.approvalCountdown(now),

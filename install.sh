@@ -19,7 +19,6 @@ build_and_install() {
   install_tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/jara-install.XXXXXX")
   trap 'rm -rf "$install_tmp_dir"' EXIT
   JARA_DEPLOY_BUNDLE_OUTPUT="$install_tmp_dir/deploy_bundle.tar.gz" \
-    JARA_DEPLOY_STAMP_OUTPUT="$install_tmp_dir/build_stamp.json" \
     JARA_DEPLOY_OVERLAY_OUTPUT="$install_tmp_dir/overlay.json" \
     go generate ./internal/jara
   GOBIN="$install_bin_dir" go install -overlay="$install_tmp_dir/overlay.json" ./cmd/jara
@@ -38,8 +37,8 @@ else
   exit 1
 fi
 
-# A running daemon keeps the old binary until it restarts; reload restarts it
-# once no session is busy, and otherwise says what to wait for.
+# A running client daemon keeps the old binary until it restarts; reload
+# restarts it once no session is busy, and otherwise says what to wait for.
 if [ -z "${JARA_INSTALL_NO_RELOAD:-}" ]; then
   "$install_bin_dir/jara" daemon reload || echo 'Could not restart the Jara daemon; run jara daemon reload later.' >&2
 fi

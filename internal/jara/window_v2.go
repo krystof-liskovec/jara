@@ -25,7 +25,7 @@ func RunWindow(conn net.Conn, reconnect func() (net.Conn, error), conversation s
 		conversation = ready.Conversation
 	}
 	options := chatLoopOptions{
-		cwd: ready.CWD, id: conversation, workspaceLabel: ready.Workspace,
+		cwd: ready.CWD, id: conversation, workspaceLabel: ready.Workspace, machine: ready.Machine,
 		persistentSession: true, initialized: ready.Initialized, attachedTurnActive: ready.ActiveTurn, attachedTurn: ready.TurnID,
 		sharedTurnSelection: ready.TurnSelection,
 	}

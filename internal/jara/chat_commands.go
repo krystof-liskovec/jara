@@ -82,9 +82,6 @@ func (u *chatUI) line(line string) (bool, error) {
 		}
 	}
 	line = strings.TrimSpace(line)
-	if took, err := u.takeChatLoginCode(line); took {
-		return false, err
-	}
 	switch {
 	case line == "/quit":
 		return true, u.quitSession()
@@ -93,8 +90,6 @@ func (u *chatUI) line(line string) (bool, error) {
 			return false, err
 		}
 		return true, u.sendPersistentExit("jara/stop")
-	case line == "/remote" || strings.HasPrefix(line, "/remote "):
-		return u.remoteCommand(strings.TrimSpace(strings.TrimPrefix(line, "/remote")))
 	case line == "/detach":
 		if !u.persistentSession {
 			u.print("This conversation cannot be detached from its current session.\nYou> ")
@@ -126,7 +121,6 @@ func (u *chatUI) line(line string) (bool, error) {
 		} else if u.busy {
 			u.setActivityLabel("Thinking")
 		}
-		u.setAgentState(u.currentState())
 		return false, u.c.reply(m.ID, map[string]string{"decision": decision})
 	case line == "/status":
 		u.print("\n" + u.status() + "You> ")
@@ -137,13 +131,6 @@ func (u *chatUI) line(line string) (bool, error) {
 		return false, u.runChatPlanCommand(line)
 	case isChatAutoCommand(line):
 		u.runChatAutoCommand(line)
-		return false, nil
-	case isChatAccountsCommand(line):
-		return false, u.runChatAccountsCommand(line)
-	case isChatLoginCommand(line):
-		return false, u.runChatLoginCommand(line)
-	case isChatUsageCommand(line):
-		u.runChatUsageCommand(line)
 		return false, nil
 	case isChatMCPCommand(line):
 		return false, u.runChatMCPCommand(line)
@@ -312,12 +299,12 @@ func (u *chatUI) sendPersistentExit(method string) error {
 	return u.c.encoder.Encode(map[string]string{"method": method})
 }
 
-// backToMenu leaves this window for the jara connect launcher it was opened
+// backToMenu leaves this window for the jara cp connect launcher it was opened
 // from. A persistent session keeps running, busy or idle, as with /detach;
 // one that lives only in this window ends as with /quit.
 func (u *chatUI) backToMenu(prompt string) (bool, error) {
 	if !launcherBehind.Load() {
-		u.print("This window was not opened from the jara connect launcher; /detach leaves the session running.\n" + prompt)
+		u.print("This window was not opened from the jara cp connect launcher; /detach leaves the session running.\n" + prompt)
 		return false, nil
 	}
 	if u.persistentSession {
@@ -342,9 +329,6 @@ func (u *chatUI) quitSession() error {
 func (u *chatUI) stopIdleSession() error {
 	if !u.persistentSession || u.agentTurnActive() {
 		return nil
-	}
-	if u.thread != "" {
-		markChatFinished(chatPlace.root)
 	}
 	return u.sendPersistentExit("jara/close")
 }
@@ -423,7 +407,6 @@ func (u *chatUI) sendPromptWithQueue(message, queuedPrompt string, images []stri
 	u.cancel = false
 	u.turnStartedAt = time.Now()
 	u.setActivityLabel("Thinking")
-	u.setAgentState("running")
 	params := map[string]any{
 		"threadId": u.thread,
 		"input":    chatPromptInput(message, images),

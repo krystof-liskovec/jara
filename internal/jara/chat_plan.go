@@ -5,12 +5,13 @@ import (
 	"strings"
 	"time"
 
+	"krystof.liskovec/jara/internal/buildinfo"
 	"krystof.liskovec/jara/internal/protocol"
 )
 
 func chatInitializeParams() map[string]any {
 	return map[string]any{
-		"clientInfo":   map[string]string{"name": "jara", "title": "Jara", "version": Version},
+		"clientInfo":   map[string]string{"name": "jara", "title": "Jara", "version": buildinfo.Version()},
 		"capabilities": map[string]bool{"experimentalApi": true},
 	}
 }

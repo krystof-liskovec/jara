@@ -97,15 +97,15 @@ it again to update a unit installed before.
 3. The machine writes its configuration (CP addresses, host keys, machine id,
    role) and starts its link. It checks that the link comes up before
    reporting success.
-4. A client then offers to import v1 data (`jara cp import`). A worker container joins once: its state volume
-   keeps the identity, and a later start ignores `JARA_JOIN_CODE`.
+4. A worker container joins once: its state volume keeps the identity, and a
+   later start ignores `JARA_JOIN_CODE`.
 
 Keeping the link:
 
-- A client: v1's background daemon (`jara daemon install`, a systemd user unit
-  with lingering) keeps the link and runs the client's sessions.
-- A bare-metal worker: `jara worker install` adds a system unit with a
-  dedicated `agent` user, running `jara worker run`.
+- A client: the Jara daemon (`jara daemon install`, a systemd user unit with
+  lingering) keeps the link and starts the client's sessions.
+- A bare-metal worker: `jara worker run` under a service manager, as a
+  dedicated unprivileged user. Jara does not install a unit for it yet.
 - A worker container: the entrypoint runs `jara worker run`, which is the
   supervisor described below.
 
@@ -222,10 +222,9 @@ Not yet:
   platform in the welcome, and announces one published later with
   `release.available`. The client's daemon keeps it in `release.json` in the
   machine directory; the CP never updates a client itself.
-- `jara` offers it when it starts, next to v1's update offer ("no" holds it
-  back for a day), and `jara client update` installs it at once: the binary
+- `jara` offers it when it starts ("no" holds it back for a day), and `jara client update` installs it at once: the binary
   is fetched through the daemon's link, checked (size, SHA-256, reported
-  version) and put in place of the running one, then v1's `jara daemon
+  version) and put in place of the running one, then `jara daemon
   reload` restarts the daemon once no session on it is busy.
 - The CP accepts link versions `MinLinkVersion`–`LinkVersion`; when the
   link version goes up, the previous one stays accepted for at least one

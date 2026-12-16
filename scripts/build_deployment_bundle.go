@@ -1,10 +1,11 @@
+// Command build_deployment_bundle packs the source the installers send to a
+// host (cmd, internal, deploy and the module files) into the archive the CLI
+// embeds. ./install.sh runs it through go generate before it builds Jara.
 package main
 
 import (
 	"archive/tar"
 	"compress/gzip"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -15,7 +16,7 @@ import (
 	"time"
 )
 
-const stampRel = "internal/jara/build_stamp.json"
+const bundleRel = "internal/jara/deploy_bundle.tar.gz"
 
 func main() {
 	if len(os.Args) != 2 {
@@ -25,15 +26,11 @@ func main() {
 	if err != nil {
 		fail(err.Error())
 	}
-	var files []string
-	files = append(files, ".dockerignore", "go.mod", "go.sum", "scripts/build_deployment_bundle.go")
+	files := []string{".dockerignore", "go.mod", "go.sum", "scripts/build_deployment_bundle.go"}
 	for _, dir := range []string{"cmd", "internal", "deploy"} {
 		err = filepath.WalkDir(filepath.Join(root, dir), func(path string, entry fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
+			if walkErr != nil || entry.IsDir() {
 				return walkErr
-			}
-			if entry.IsDir() {
-				return nil
 			}
 			if !entry.Type().IsRegular() {
 				return fmt.Errorf("unsupported non-file deployment asset: %s", path)
@@ -43,10 +40,11 @@ func main() {
 				return e
 			}
 			rel = filepath.ToSlash(rel)
-			if strings.HasSuffix(rel, "_test.go") || rel == "internal/jara/deploy_bundle.tar.gz" || rel == stampRel || rel == "deploy/.jara-native.json" || strings.HasPrefix(rel, "deploy/.jara-update-") || strings.HasPrefix(rel, "deploy/.env") || strings.HasPrefix(rel, "deploy/authorized_keys") {
-				return nil
+			// Local keys and environment files stay on this machine.
+			local := strings.HasPrefix(rel, "deploy/.env") || strings.HasPrefix(rel, "deploy/authorized_keys")
+			if !strings.HasSuffix(rel, "_test.go") && rel != bundleRel && !local {
+				files = append(files, rel)
 			}
-			files = append(files, rel)
 			return nil
 		})
 		if err != nil {
@@ -54,97 +52,22 @@ func main() {
 		}
 	}
 	sort.Strings(files)
-	// The build stamp identifies this source and when it was bundled: the
-	// client embeds it, and so does a host's Jara built from the bundle, so
-	// a client can tell a host runs an older build.
-	source := sha256.New()
-	for _, rel := range files {
-		data, e := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
-		if e != nil {
-			fail(e.Error())
-		}
-		fmt.Fprintf(source, "%s\x00%d\x00", rel, len(data))
-		source.Write(data)
-	}
-	stamp, err := json.Marshal(map[string]any{"time": time.Now().Unix(), "source": hex.EncodeToString(source.Sum(nil))})
-	if err != nil {
-		fail(err.Error())
-	}
-	stampPath := os.Getenv("JARA_DEPLOY_STAMP_OUTPUT")
-	if stampPath == "" {
-		stampPath = filepath.Join(root, filepath.FromSlash(stampRel))
-	}
-	if stampPath, err = filepath.Abs(stampPath); err != nil {
-		fail(err.Error())
-	}
-	if err = os.WriteFile(stampPath, append(stamp, '\n'), 0644); err != nil {
-		fail(err.Error())
-	}
-	files = append(files, stampRel)
-	sort.Strings(files)
 	bundlePath := os.Getenv("JARA_DEPLOY_BUNDLE_OUTPUT")
 	if bundlePath == "" {
-		bundlePath = filepath.Join(root, "internal", "jara", "deploy_bundle.tar.gz")
+		bundlePath = filepath.Join(root, filepath.FromSlash(bundleRel))
 	}
-	bundlePath, err = filepath.Abs(bundlePath)
-	if err != nil {
+	if bundlePath, err = filepath.Abs(bundlePath); err != nil {
 		fail(err.Error())
 	}
-	if err = os.MkdirAll(filepath.Dir(bundlePath), 0700); err != nil {
+	if err = writeBundle(root, files, bundlePath); err != nil {
 		fail(err.Error())
 	}
-	output, err := os.Create(bundlePath)
-	if err != nil {
-		fail(err.Error())
-	}
-	zipper, err := gzip.NewWriterLevel(output, gzip.BestCompression)
-	if err != nil {
-		fail(err.Error())
-	}
-	zipper.Header.ModTime = time.Unix(0, 0)
-	archive := tar.NewWriter(zipper)
-	for _, rel := range files {
-		path := filepath.Join(root, filepath.FromSlash(rel))
-		if rel == stampRel {
-			path = stampPath
-		}
-		data, e := os.ReadFile(path)
-		if e != nil {
-			fail(e.Error())
-		}
-		header := &tar.Header{Name: rel, Mode: 0644, Size: int64(len(data)), ModTime: time.Unix(0, 0), Typeflag: tar.TypeReg, Format: tar.FormatPAX}
-		if e = archive.WriteHeader(header); e != nil {
-			fail(e.Error())
-		}
-		if _, e = archive.Write(data); e != nil {
-			fail(e.Error())
-		}
-	}
-	if err = archive.Close(); err != nil {
-		fail(err.Error())
-	}
-	if err = zipper.Close(); err != nil {
-		fail(err.Error())
-	}
-	if err = output.Close(); err != nil {
-		fail(err.Error())
-	}
+	// install.sh builds with an overlay, so the generated archive never
+	// replaces the committed one in the working tree.
 	if overlayPath := os.Getenv("JARA_DEPLOY_OVERLAY_OUTPUT"); overlayPath != "" {
-		sourcePath, e := filepath.Abs(filepath.Join(root, "internal", "jara", "deploy_bundle.tar.gz"))
-		if e != nil {
-			fail(e.Error())
-		}
-		overlayPath, e = filepath.Abs(overlayPath)
-		if e != nil {
-			fail(e.Error())
-		}
-		stampSource, e := filepath.Abs(filepath.Join(root, filepath.FromSlash(stampRel)))
-		if e != nil {
-			fail(e.Error())
-		}
 		data, e := json.Marshal(struct {
 			Replace map[string]string `json:"Replace"`
-		}{Replace: map[string]string{sourcePath: bundlePath, stampSource: stampPath}})
+		}{Replace: map[string]string{filepath.Join(root, filepath.FromSlash(bundleRel)): bundlePath}})
 		if e != nil {
 			fail(e.Error())
 		}
@@ -152,6 +75,44 @@ func main() {
 			fail(e.Error())
 		}
 	}
+}
+
+// writeBundle writes files as a reproducible gzip'd tar: fixed times and modes.
+func writeBundle(root string, files []string, bundlePath string) error {
+	if err := os.MkdirAll(filepath.Dir(bundlePath), 0700); err != nil {
+		return err
+	}
+	output, err := os.Create(bundlePath)
+	if err != nil {
+		return err
+	}
+	defer output.Close()
+	zipper, err := gzip.NewWriterLevel(output, gzip.BestCompression)
+	if err != nil {
+		return err
+	}
+	zipper.Header.ModTime = time.Unix(0, 0)
+	archive := tar.NewWriter(zipper)
+	for _, rel := range files {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			return err
+		}
+		header := &tar.Header{Name: rel, Mode: 0644, Size: int64(len(data)), ModTime: time.Unix(0, 0), Typeflag: tar.TypeReg, Format: tar.FormatPAX}
+		if err = archive.WriteHeader(header); err != nil {
+			return err
+		}
+		if _, err = archive.Write(data); err != nil {
+			return err
+		}
+	}
+	if err = archive.Close(); err != nil {
+		return err
+	}
+	if err = zipper.Close(); err != nil {
+		return err
+	}
+	return output.Close()
 }
 
 func fail(message string) {

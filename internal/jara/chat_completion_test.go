@@ -2,37 +2,10 @@ package jara
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 
 	"krystof.liskovec/jara/internal/protocol"
 )
-
-func TestChatCompletionCatalogIsTheHelpTable(t *testing.T) {
-	var help []string
-	for _, section := range chatHelpSections {
-		for _, entry := range section.entries {
-			if strings.HasPrefix(entry.command, "/") {
-				help = append(help, entry.command+"|"+entry.about)
-			}
-		}
-	}
-	var catalog []string
-	for _, choice := range chatCompletionCatalog() {
-		if choice.Description == "" {
-			t.Errorf("command %s has no description", choice.Value)
-		}
-		catalog = append(catalog, choice.Value+"|"+choice.Description)
-	}
-	if strings.Join(help, "\n") != strings.Join(catalog, "\n") {
-		t.Fatalf("completion and help differ:\n%v\n%v", catalog, help)
-	}
-	for _, command := range chatCommandCompletions {
-		if command.name == "/model" && !command.arguments || command.name == "/models" && command.arguments {
-			t.Errorf("%s arguments %v", command.name, command.arguments)
-		}
-	}
-}
 
 func TestChatCompletionOffersModelsToDefaultAndFallback(t *testing.T) {
 	context := chatCompletionContext{Models: []chatCompletionOption{{Value: "gpt-6", Description: "GPT-6"}, {Value: "claude/opus", Description: "Claude Opus"}}}

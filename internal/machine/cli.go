@@ -139,9 +139,6 @@ const clientUsage = `jara client: this workstation as a client of a control plan
   jara join CODE [--name N] [--replace]   join with a code from jara cp invite --client
   jara client add [PATH] [--name N] [--labels a,b]
                                           make a folder a workspace, as it is now
-  jara client import [PATH...] [--dry-run]
-                                          bring Jara 1's settings, and its folders (or
-                                          those named) with their conversations, over
   jara client workspaces                  the control plane's workspaces
   jara client open [WORKSPACE] [--on WORKER|here]
                                           a chat window on a workspace; one not running
@@ -180,8 +177,6 @@ func ClientCommand(args []string) error {
 		return Run(ctx, dir, log.New(os.Stderr, "", log.LstdFlags))
 	case "add":
 		return addCommand(dir, args[1:])
-	case "import":
-		return importCommand(dir, args[1:])
 	case "update":
 		return UpdateClient(dir, os.Stdout)
 	case "shell", "forward":
@@ -262,8 +257,5 @@ func addCommand(dir string, args []string) error {
 		return err
 	}
 	fmt.Printf("Added %s from %s. Open it on a worker with: jara client open %s\n", added.Name, added.Path, added.Name)
-	if added.Imported > 0 {
-		fmt.Printf("Its %d earlier conversations came along.\n", added.Imported)
-	}
 	return nil
 }

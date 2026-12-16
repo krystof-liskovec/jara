@@ -1,16 +1,13 @@
 package jara
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -48,43 +45,6 @@ func TestConnectingToAnEndingSessionReturnsWhenItExits(t *testing.T) {
 	}
 	if waited := time.Since(started); waited > 10*time.Second {
 		t.Fatalf("waited %s for a session that had exited", waited)
-	}
-}
-
-func TestHandoffWaitsForTheDaemonGreeting(t *testing.T) {
-	useChatDaemonData(t)
-	workspace, _ := workspacePath("w-1")
-	if err := os.MkdirAll(workspace, 0700); err != nil {
-		t.Fatal(err)
-	}
-	paths := registerChatDaemon(t, "w-1", chatDaemonState{Workspace: "demo", CWD: workspace, CreatedAt: 1_700_000_000_000_000_000})
-	listener, err := net.Listen("unix", paths.socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer listener.Close()
-	received := make(chan string, 1)
-	go func() {
-		conn, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		// Like attach: greet first, and drop a client that already hung up.
-		time.Sleep(50 * time.Millisecond)
-		if _, err := conn.Write([]byte(`{"method":"jara/ready","params":{}}` + "\n")); err != nil {
-			received <- "greeting failed: " + err.Error()
-			return
-		}
-		line, _ := bufio.NewReader(conn).ReadString('\n')
-		received <- strings.TrimSpace(line)
-		_ = os.Remove(paths.pid) // the daemon stops after a handoff
-	}()
-	if err := requestChatDaemonControl(paths, "jara/handoff"); err != nil {
-		t.Fatalf("handoff = %v", err)
-	}
-	if line := <-received; line != `{"method":"jara/handoff"}` {
-		t.Fatalf("daemon received %q", line)
 	}
 }
 

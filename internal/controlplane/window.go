@@ -192,6 +192,10 @@ func runPrompt(ctx context.Context, conn net.Conn, prompt string) (string, error
 // sets it (package jara has the interface and cannot be imported here).
 var RunWindow func(conn net.Conn, reconnect func() (net.Conn, error), conversation string, newConversation bool) error
 
+// LauncherBehind tells the interface whether the launcher shows again when
+// its window ends, so /menu can go back to it; cmd/jara sets it.
+var LauncherBehind = func(bool) {}
+
 // serveWindow carries conn as a window on workspace's session, starting
 // the workspace first as open says, unless it is nil. A failure reaches
 // the window as jara/error, which the interface shows.
@@ -288,7 +292,7 @@ func (s *Server) serveUI(ctx context.Context, l *link, in *wire.Incoming, h wire
 			_ = wire.WriteJSONLine(in, list)
 		}
 		in.Close()
-	case wire.UIAdd, wire.UICommit, wire.UIRelease, wire.UISettings:
+	case wire.UIAdd, wire.UICommit, wire.UIRelease:
 		s.serveClientAdd(ctx, l, in, h)
 	case wire.UIWindow:
 		if in.Accept() != nil {

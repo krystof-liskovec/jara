@@ -34,7 +34,7 @@ const cpUsage = `jara cp: the control plane
   jara cp machines label NAME +a -b             change a machine's labels
   jara cp config get|set KEY [VALUE]            address, ssh-user, git-name, git-email
   jara cp keys [add FILE [--name N] [--connect-only] | remove FINGERPRINT]
-  jara cp auth status|codex|claude              the provider logins the control plane holds
+  jara cp auth status|codex|claude|git HOST|remove NAME   the logins the control plane holds and lends
   jara cp mcp [add|remove NAME …]               MCP servers sessions get
   jara cp workspaces [add NAME ORIGIN [--branch B] [--labels a,b] | delete NAME]
   jara cp open WORKSPACE [--on WORKER] [--prompt TEXT]   run it on a worker

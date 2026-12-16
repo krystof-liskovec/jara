@@ -1,0 +1,35 @@
+package jara
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+)
+
+// ErrNotHere means a command is not one this package runs; cmd/jara then
+// says how to join a control plane.
+var ErrNotHere = errors.New("not a session command")
+
+// Run runs the commands machines start this binary with: a workspace's
+// session daemon, the agent router it runs, and the client's daemon service.
+func Run(args []string) error {
+	if len(args) == 0 {
+		return ErrNotHere
+	}
+	switch args[0] {
+	case "_chat-daemon":
+		var q Request
+		if len(args) != 2 || decode(args[1], &q) != nil {
+			return fmt.Errorf("invalid session daemon invocation")
+		}
+		return runChatDaemon(q)
+	case "_agent-server":
+		return agentServerMain(args[1:])
+	case "daemon":
+		return daemonCommand(args[1:])
+	}
+	return ErrNotHere
+}
+
+// nameRE is what a workspace ID may look like.
+var nameRE = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)

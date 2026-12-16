@@ -20,7 +20,7 @@ import (
 func agentServerCommand(binary string, args []string, defaultAgent string, explicit bool, claudeArgs []string) (string, []string) {
 	self, err := os.Executable()
 	if err != nil {
-		self = jaraBinary
+		self = "jara"
 	}
 	if defaultAgent == "" {
 		defaultAgent = protocol.AgentCodex

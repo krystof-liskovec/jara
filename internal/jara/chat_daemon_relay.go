@@ -33,7 +33,6 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 	clients := newChatDaemonClientHub(requests)
 	router := newChatDaemonClientRouter()
 	preserveDetachedIdle := false
-	releaseWanted := false // a device asked for the workspace while a turn ran
 	serverDone := make(chan error, 1)
 	clientClosed := make(chan chatDaemonClientClosed, 32)
 	accepted := make(chan net.Conn, 16)
@@ -97,18 +96,6 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 		writeState()
 		clients.broadcast(notice, appMessage{Method: "jara/idleCompaction/started"})
 	}
-	// interrupted reports a session stopping without being asked to (a
-	// signal at shutdown or logout, or the agent server exiting) while a turn
-	// runs or work waits, so the work continues elsewhere or later.
-	interrupted := func() {
-		stateMu.Lock()
-		snapshot := state
-		stateMu.Unlock()
-		pendingWork := schedules.hasPending() || crunch.hasPending()
-		if runner.interrupted != nil && (snapshot.ActiveTurn || pendingWork) {
-			runner.interrupted(snapshot, pendingWork)
-		}
-	}
 	isDetachedAndIdle := func() bool {
 		stateMu.Lock()
 		idle := !state.ActiveTurn
@@ -137,19 +124,12 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 			line := append([]byte(nil), scanner.Bytes()...)
 			var message appMessage
 			hasMessage := json.Unmarshal(line, &message) == nil
-			stateMu.Lock()
-			wasActive := state.ActiveTurn
-			stateMu.Unlock()
 			changed := applyChatDaemonEvent(line, &state, &stateMu, &pending, &pendingMu)
 			if changed {
 				writeState()
 				stateMu.Lock()
 				idle := !state.ActiveTurn
-				snapshot := state
 				stateMu.Unlock()
-				if idle && wasActive && runner.turnEnded != nil {
-					runner.turnEnded(snapshot)
-				}
 				if idle {
 					select {
 					case idleSignal <- struct{}{}:
@@ -201,7 +181,7 @@ running:
 		case conn := <-accepted:
 			stateMu.Lock()
 			ready := remoteChatServerReady{
-				CWD: state.CWD, Workspace: state.Workspace, Conversation: state.Conversation,
+				CWD: state.CWD, Workspace: state.Workspace, Conversation: state.Conversation, Machine: state.Machine,
 				Initialized: state.Initialized, ActiveTurn: state.ActiveTurn, TurnID: state.TurnID, TurnSelection: true,
 			}
 			stateMu.Unlock()
@@ -235,17 +215,11 @@ running:
 				idle := !state.ActiveTurn
 				stateMu.Unlock()
 				stoppable := clients.reconnecting()
-				if event.idleClients {
-					stoppable += idleTerminalClients(clients.stayingPIDs())
-				}
 				if idle && clients.count() <= stoppable && !schedules.hasPending() && !crunch.hasPending() {
 					reconnect = true
 					shutdown.Store(true)
 					break running
 				}
-			}
-			if event.release && runner.release != nil {
-				releaseWanted = true // handed over on the next tick when idle
 			}
 			if event.stop {
 				_ = schedules.cancelPending()
@@ -273,19 +247,6 @@ running:
 			stateMu.Lock()
 			snapshot := state
 			stateMu.Unlock()
-			// Hand the workspace to the device that asked for it once the
-			// running turn is done; attached clients reconnect to it.
-			if !snapshot.ActiveTurn && !schedules.running() && !crunch.hasPending() {
-				// One attempt per request: a failed release (it could not save
-				// its checkpoint) leaves the claimant waiting, not a busy loop.
-				release := releaseWanted && runner.release(snapshot)
-				releaseWanted = false
-				if release || runner.handBack != nil && runner.handBack() {
-					reconnect = true
-					shutdown.Store(true)
-					break running
-				}
-			}
 			isScheduleBusy := func() bool {
 				stateMu.Lock()
 				busy := state.ActiveTurn || !state.ThreadLoaded
@@ -319,7 +280,6 @@ running:
 			}
 		case err := <-serverDone:
 			serverExited = true
-			interrupted()
 			if err != nil && !errors.Is(err, io.EOF) {
 				result = fmt.Errorf("Codex app-server stopped: %w", err)
 			}
@@ -329,18 +289,7 @@ running:
 				result = fmt.Errorf("chat session listener stopped: %w", err)
 			}
 			break running
-		case <-runner.lost:
-			// Attached windows reconnect and follow the conversation to the
-			// machine that continues it.
-			fmt.Fprintln(os.Stderr, "The conversation continues on another machine; stopping the local agent.")
-			reconnect = true
-			shutdown.Store(true)
-			break running
 		case <-signals:
-			if runner.signaled != nil {
-				runner.signaled()
-			}
-			interrupted()
 			reconnect = true
 			shutdown.Store(true)
 			break running
@@ -384,19 +333,10 @@ drained:
 	return result
 }
 
-// chatDaemonRunnerHooks connect a daemon running on a local device to the
-// remote host that keeps the shared copy of its workspace and conversation.
+// chatDaemonRunnerHooks say how a session under a control plane lease runs.
 type chatDaemonRunnerHooks struct {
-	turnEnded func(chatDaemonState)      // a turn completed; checkpoint it
-	release   func(chatDaemonState) bool // final checkpoint and lease release
-	lost      <-chan struct{}            // closed when another machine took over
-	handBack  func() bool                // the host: a device waits for the workspace
-	bootstrap string                     // conversation to load without a window
-	keepIdle  bool                       // keep running idle with no window attached
-	signaled  func()                     // a signal stops the session (shutdown, logout)
-	// interrupted runs when the session stops unasked with a turn running
-	// (state.ActiveTurn) or scheduled work waiting (pending).
-	interrupted func(state chatDaemonState, pending bool)
+	bootstrap string // conversation to load without a window
+	keepIdle  bool   // keep running idle with no window attached
 }
 
 // bootstrapChatDaemon starts a session no window has opened yet. Responses

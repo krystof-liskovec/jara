@@ -1,58 +1,35 @@
 # Jara conversation interface
 
-`jara`, `jara new`, `jara resume`, `jara sessions`, and `jara connect` open
-conversations in Jara's interface, the only one Jara has; Codex and Claude
-Code are its [providers](agent-providers.md):
+Every conversation opens in Jara's own interface, on whichever machine runs the
+session; Codex and Claude Code are its providers. A window is one view of a
+session, and a session can have several at once, for example your laptop and
+your phone:
 
 ```sh
-jara new
-jara resume
-jara resume --latest
+jara                     # on a client: the current folder's workspace
+jara new                 # a new conversation there
+jara resume              # pick an earlier one
+jara cp connect          # on the control plane, or from a phone over SSH:
+                         # the launcher, then any workspace on any machine
 ```
 
-For plain SSH, use `jara connect --new WORKSPACE_ID`.
-The client and remote host must both include this feature. Upgrade the host
-with `jara deployment upgrade --remote NAME` after installing a newer client.
+Each workspace runs one session, on the machine holding its lease (a worker,
+or the client the workspace belongs to). Closing a window with `/quit` or
+`/detach`, or losing the connection, leaves the session running; opening the
+workspace again attaches to it. `/stop` ends the session. Its conversation
+stays on the control plane either way, and the next session continues it,
+on whichever machine runs the workspace then.
 
-Jara runs Codex app-server over stdio in a persistent session per workspace.
-Disconnecting SSH leaves it running; reconnect through `jara` or the launcher.
-If Jara reports that a conversation "already has an active writer", another
-Codex process still has it open: close it, or run `codex app-server daemon
-stop` on the host.
+A window reconnects by itself when its connection drops, for example after a
+network change or while the workspace moves to another machine. It shows that it
+is reconnecting, queues prompts typed meanwhile and resumes the conversation.
+If the session was stopped on purpose, with `/stop` from another window, the
+window exits instead.
 
-When the local CLI opens an associated workspace in the Jara interface, the
-Jara conversation UI runs on the client and connects over SSH to Codex
-app-server in the remote workspace. Its session persists if the local CLI
-disconnects, so an active turn keeps running in the background and can be
-resumed by opening the workspace again. Closing the UI with `/quit` during an
-active turn or `/detach` leaves the remote agent running. An SSH disconnect
-does the same if a turn is active. When a disconnected turn finishes, Jara
-stops the app-server and releases the workspace lock; the saved conversation is
-resumed when you open the workspace again. An idle session stops on `/quit`
-or idle Ctrl-C. An SSH disconnect or `/detach` keeps an idle session so a
-client, such as a phone, can reconnect. `/stop` always ends it.
-
-A detached, idle session (no running turn, attached client, or pending
-scheduled prompt or crunch task) does not block other work on the workspace.
-Automatic updates, `jara sync push` (including the push offered when you open the
-workspace), and workspace deletion stop it first, and `jara sync pull` proceeds
-alongside it. The next connection restarts the session on its saved
-conversation. A busy session still blocks these operations.
-
-The local CLI reconnects by itself when its connection to the session drops,
-for example after a network change or when an automatic update stops an idle
-session. It shows that it is reconnecting, queues prompts typed meanwhile and
-resumes the conversation. For this reason, automatic updates are not deferred by
-idle sessions whose attached clients are all local CLIs. If the session was
-stopped on purpose, such as with `/stop` from another client, the CLI exits
-instead. Worktree sessions do not reconnect. `jara connect` on the host
-reconnects the same way and follows the conversation between the host and the
-devices running it.
-
-Sign in using `jara auth codex`. Codex continues to own the agent runtime,
-credentials, sandbox, tools, configuration, and saved conversations. This preview
-uses the app-server shipped with Codex 0.166.0. It adds no inference proxy or
-new authentication flow.
+Machines never sign in to Codex or Claude Code themselves: the control plane
+holds the logins (`jara cp auth`) and lends them to each session; see
+[the design](design.md#credentials-mcp-and-git-identity). Codex continues to own the agent runtime,
+sandbox, tools and saved conversations.
 
 ## Interactive terminal
 
@@ -108,7 +85,7 @@ composer. For Claude Code's default entry, the model control shows the concrete
 model Claude Code reports once it starts.
 
 `/default` opens the same picker, providers first, to set the default model for
-new conversations on this host; `/default ID` or `/default N` sets it directly. The default model
+new conversations on this machine; `/default ID` or `/default N` sets it directly. The default model
 also picks the provider: with a Claude default, new conversations start on
 Claude Code even when the configured agent is Codex. Only an explicit choice
 (`--agent`) overrides it, and
@@ -122,7 +99,7 @@ when the current one reaches its usage limit. `/crunch` and `/goalcrunch`
 switch to it once instead of waiting for the reset, and wait only if the
 fallback reaches its limit too. An ordinary turn that hits the limit is retried
 once on the fallback. `/fallback off` turns it off. Both choices are stored on
-the host in `~/.local/share/jara/models.json`.
+the machine in `~/.local/share/jara/models.json`.
 When Codex is working, an animated activity row shows the latest concise
 progress summary when available; otherwise it reports whether Codex is thinking,
 running a command, applying changes, or waiting for input. The row reads
@@ -134,7 +111,7 @@ details for elapsed time, token progress, and how to interrupt.
 provides them.
 
 Bracketed paste inserts multiline text without submitting it. The composer has
-input history and [Vim editing](tui.md#vim-editing-in-conversations). Text typed while an agent
+input history and Vim editing (Esc, then the usual motions). Text typed while an agent
 is streaming remains a draft if submission is unavailable; control commands such
 as `/cancel`, `/answer`, and `/approve` remain usable during a turn.
 
@@ -151,8 +128,8 @@ cancellation are described in [conversation controls](conversation-controls.md).
 ## Agent activity and detached sessions
 
 Each session reports whether a turn is running, waiting (for approval or an
-answer), or idle; the launcher, `jara ps` and maintenance use it. A detached,
-idle session gives way to updates and file syncs, as described above.
+answer), or idle; the launcher and the control plane use it. A machine is only
+updated once its sessions are idle.
 
 Approval requests show the request details and available file-change data.
 In the full-screen view, Enter or `y` in an empty input box allows the oldest
@@ -178,16 +155,15 @@ that no work started.
 `--enable`, and `--disable` arguments are translated or forwarded to app-server.
 `--dangerously-bypass-approvals-and-sandbox` (alias `--yolo`) selects
 `sandbox_mode="danger-full-access"` and `approval_policy="never"`, preserving
-the flag's meaning for configured host defaults and invocation arguments.
-Other Codex arguments produce an error before a managed terminal is created.
-This also applies to host defaults configured through `jara config codex-args`.
+the flag's meaning for a machine's defaults and invocation arguments.
+Other Codex arguments produce an error before a session starts. A machine's
+defaults come from `JARA_CODEX_ARGS` and `JARA_CLAUDE_ARGS`, JSON arrays.
 
 ## Preview limitations
 
 The plain fallback uses a line-oriented composer. The interactive view styles
 common Markdown headings, lists, and fenced code blocks; it does not render
-HTML or offer secret question entry. Conversations outside registered
-workspaces run directly and do not survive an SSH disconnect.
+HTML or offer secret question entry.
 
 The app-server protocol is experimental. Keep Codex pinned when relying on this
 preview. Offline subprocess tests cover handshake, streamed replies, approval
@@ -226,8 +202,6 @@ checks cover terminal behavior and protocol metadata; physical phone apps and
 live inference remain outside their verified scope.
 
 Reference: [Codex app-server](https://learn.chatgpt.com/docs/app-server).
-Runtime ownership and future adapter requirements are described in
-[agent providers](agent-providers.md).
 
 ## Changes pane and motion
 
@@ -276,8 +250,8 @@ speaks the app-server protocol to the UI:
 - Claude Code conversations are served by driving `claude` in stream-json
   mode.
 
-Start a conversation on Claude Code with `jara new --agent claude`, or switch
-at any time:
+Start a conversation on Claude Code by choosing a Claude model, or switch at
+any time:
 
 - `/model` (F2) lists Codex models followed by Claude Code entries
   (`claude/opus`, `claude/sonnet`, `claude/haiku`, `claude/fable`). F3 offers
@@ -329,9 +303,8 @@ For Claude Code turns:
 
   Time and tokens are tracked as for Codex goals. A message you send while an
   automatic turn runs is queued and goes before the next continuation.
-- Arguments after `--` with `--agent claude` are passed to
-  every Claude Code process the conversation starts, after the
-  `jara config claude-args` defaults.
+- `JARA_CLAUDE_ARGS` on a machine, a JSON array, is passed to every Claude
+  Code process its sessions start.
 
 Conversations that involved Claude Code are kept under
 `~/.local/share/jara/agent-threads/`. They appear in `/resume` and in the

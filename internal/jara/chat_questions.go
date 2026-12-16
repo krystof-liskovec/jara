@@ -83,7 +83,6 @@ func (u *chatUI) handleQuestionRequest(m appMessage) error {
 	request := chatQuestionRequest{message: m, params: params, answers: map[string][]string{}}
 	u.questionRequests = append(u.questionRequests, request)
 	u.setActivityLabel("Waiting for input")
-	u.setAgentState("waiting")
 	if len(u.questionRequests) > 1 {
 		u.print("\n" + chatWrappedLines("", fmt.Sprintf("Another input request is queued (%d pending). Answer the current set first.", len(u.questionRequests)), chatQuestionLineWidth))
 	} else {
@@ -292,7 +291,6 @@ func (u *chatUI) recordQuestionAnswer(questionNumber int, values []string) error
 		return err
 	}
 	u.questionRequests = u.questionRequests[1:]
-	u.setAgentState(u.currentState())
 	if len(u.questionRequests) == 0 && len(u.approvals) == 0 {
 		u.setActivityLabel("Thinking")
 	}

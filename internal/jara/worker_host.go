@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/agentrouter"
-	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -38,7 +37,7 @@ func (WorkerHost) Prepare(_ context.Context, p wire.PrepareParams) (wire.Prepare
 		}
 	}
 	if p.Checkpoint != nil {
-		if existing, err := workspaceInfo(p.Workspace); err == nil && existing.Ready && existing.URL == origin {
+		if existing, ok := loadWorkerWorkspace(p.Workspace); ok && existing.URL == origin {
 			return wire.PrepareResult{Path: existing.Path, AppliedSeq: p.CheckpointSeq}, nil // the checkpoint is restored next
 		}
 		w, err := initMirrorWorkspace(p.Workspace, p.Name, origin)
@@ -84,16 +83,24 @@ func (WorkerHost) Start(_ context.Context, p wire.StartParams) error {
 	if err := writeSessionConfig(p.Workspace, p.Session); err != nil {
 		return err
 	}
-	q := Request{UserInterface: "jara", ID: p.Workspace, Conversation: p.Conversation, Continue: p.Note, Headless: true}
+	w, ok := loadWorkerWorkspace(p.Workspace)
+	if !ok {
+		return fmt.Errorf("workspace %s is not prepared here", p.Workspace)
+	}
+	return startSession(p, w.Path, w.Name)
+}
+
+// startSession starts the workspace's session daemon in root, or keeps a
+// running one.
+func startSession(p wire.StartParams, root, name string) error {
+	q := Request{UserInterface: "jara", ID: p.Workspace, Root: root, Workspace: name, Epoch: p.Epoch,
+		Conversation: p.Conversation, Continue: p.Note, Headless: true}
 	if p.Agent != "" {
 		q.Runtime, q.AgentExplicit = p.Agent, true
 	}
-	conn, managed, err := ensureChatDaemon(q)
+	conn, err := startSessionDaemon(q)
 	if err != nil {
 		return err
-	}
-	if managed {
-		return fmt.Errorf("the workspace already has a session that Jara does not manage")
 	}
 	return conn.Close()
 }
@@ -183,40 +190,4 @@ func pipeWindow(window io.ReadWriteCloser, conn net.Conn) error {
 		return nil
 	}
 	return err
-}
-
-// initMirrorWorkspace makes an empty repository for a workspace whose
-// content comes from its mirror, with origin as its remote when it has one.
-func initMirrorWorkspace(id, name, origin string) (Workspace, error) {
-	if !nameRE.MatchString(id) {
-		return Workspace{}, fmt.Errorf("invalid workspace ID")
-	}
-	unlock, err := lockWorkspace(id)
-	if err != nil {
-		return Workspace{}, err
-	}
-	defer unlock()
-	destination, err := workspacePath(id)
-	if err != nil {
-		return Workspace{}, err
-	}
-	if _, err = os.Lstat(destination); err == nil {
-		return Workspace{}, fmt.Errorf("destination already exists and does not match this workspace: %s", destination)
-	}
-	if err = runGit("", "init", "-q", destination); err != nil {
-		_ = os.RemoveAll(destination)
-		return Workspace{}, err
-	}
-	if origin != "" {
-		if err = runGit(destination, "remote", "add", "origin", origin); err != nil {
-			_ = os.RemoveAll(destination)
-			return Workspace{}, err
-		}
-	}
-	workspace := Workspace{ID: id, Name: name, Path: destination, URL: origin, Created: time.Now().UTC().Format(time.RFC3339), Ready: true}
-	if err = fsutil.WriteJSON(destination+".json", workspace); err != nil {
-		_ = os.RemoveAll(destination)
-		return Workspace{}, err
-	}
-	return workspace, nil
 }

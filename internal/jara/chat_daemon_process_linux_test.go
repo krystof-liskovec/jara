@@ -1,5 +1,3 @@
-//go:build linux
-
 package jara
 
 import (

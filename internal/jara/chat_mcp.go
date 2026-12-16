@@ -2,19 +2,15 @@ package jara
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
 )
 
-// /mcp shows the shared MCP servers, where each runs and, from the agent,
-// which ones this conversation has loaded. /mcp add, where, remove, import
-// and sync change the shared list like jara config mcp does; the change is
-// sent to the remotes in the background, and agents load it when their
-// session starts again.
+// /mcp asks the agent which MCP servers this conversation has loaded. The
+// control plane defines them (jara cp mcp); a session loads them when it
+// starts.
 
 func isChatMCPCommand(line string) bool {
 	return line == "/mcp" || strings.HasPrefix(line, "/mcp ")
@@ -22,63 +18,8 @@ func isChatMCPCommand(line string) bool {
 
 const chatMCPStatusMethod = "mcpServerStatus/list"
 
-func (u *chatUI) runChatMCPCommand(line string) error {
-	args, err := splitChatMCPArgs(strings.TrimSpace(strings.TrimPrefix(line, "/mcp")))
-	if err != nil {
-		u.printRole("system", err.Error()+"\n")
-		return nil
-	}
-	if len(args) == 0 || len(args) == 1 && args[0] == "list" {
-		return u.showChatMCP()
-	}
-	u.runInBackground(func(func(string)) string { return runChatMCPChange(args) })
-	return nil
-}
-
-// runChatMCPChange edits the shared list off the interface's goroutine, as
-// sending it to remotes can take a while.
-func runChatMCPChange(args []string) string {
-	var out strings.Builder
-	c, err := readConfig()
-	if err == nil {
-		err = mcpConfigCommand(&c, args, &out)
-	}
-	text := out.String()
-	if err != nil {
-		text += "Error: " + err.Error() + "\n"
-	} else if args[0] != "where" || len(args) > 1 {
-		text += "Agents load the change when their session starts again; this conversation keeps its servers until then.\n"
-	}
-	return strings.ReplaceAll(text, "jara config mcp", "/mcp")
-}
-
-// showChatMCP lists the shared servers, then asks the agent which servers it
-// has loaded; that answer follows as its own message.
-func (u *chatUI) showChatMCP() error {
-	c, err := readConfig()
-	if err != nil {
-		u.printRole("system", "Could not read Jara's configuration: "+err.Error()+"\n")
-		return nil
-	}
-	place, placeName := chatPlace.remote, chatPlace.remote
-	if place == "" {
-		place, placeName = mcpLocal, "this device"
-	}
-	var b strings.Builder
-	b.WriteString("### Shared MCP servers\n")
-	if len(c.MCPServers) == 0 {
-		b.WriteString("None yet. Add one with `/mcp add NAME --url URL` or `/mcp add NAME -- COMMAND ARGS`, or bring yours over with `/mcp import`.\n")
-	}
-	for _, name := range slices.Sorted(maps.Keys(c.MCPServers)) {
-		server := c.MCPServers[name]
-		line := "- `" + name + "` " + mcpServerSummary(server)
-		if len(server.On) > 0 && !slices.Contains(server.On, place) {
-			line += " · not on " + placeName
-		}
-		b.WriteString(line + "\n")
-	}
-	b.WriteString("\nChange them with `/mcp add`, `/mcp where NAME everywhere|PLACE...`, `/mcp remove NAME` or `/mcp sync`; PLACE is `local` or a remote name.\n")
-	u.printRole("system", b.String())
+func (u *chatUI) runChatMCPCommand(string) error {
+	u.printRole("system", "MCP servers are defined on the control plane: jara cp mcp add|remove NAME [--workspace W]. Sessions load them when they start.\n")
 	if !u.threadReady || u.chatOffline() {
 		return nil
 	}
@@ -150,37 +91,4 @@ func chatCount(count int, noun string) string {
 		return "1 " + noun
 	}
 	return fmt.Sprintf("%d %ss", count, noun)
-}
-
-// splitChatMCPArgs splits a line into words; single or double quotes keep
-// spaces inside one word.
-func splitChatMCPArgs(line string) ([]string, error) {
-	var args []string
-	var word strings.Builder
-	inWord, quote := false, rune(0)
-	for _, r := range line {
-		switch {
-		case quote != 0 && r == quote:
-			quote = 0
-		case quote != 0:
-			word.WriteRune(r)
-		case r == '\'' || r == '"':
-			quote, inWord = r, true
-		case r == ' ' || r == '\t':
-			if inWord {
-				args, inWord = append(args, word.String()), false
-				word.Reset()
-			}
-		default:
-			word.WriteRune(r)
-			inWord = true
-		}
-	}
-	if quote != 0 {
-		return nil, errors.New("A quote is not closed.")
-	}
-	if inWord {
-		args = append(args, word.String())
-	}
-	return args, nil
 }

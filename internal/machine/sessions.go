@@ -381,7 +381,8 @@ func (s *sessions) drain(control *wire.Conn) {
 }
 
 // WatchSleep calls before when the machine is about to sleep or shut down,
-// holding the system back until it returns; cmd/jara sets it to logind's.
+// holding the system back until it returns; cmd/jara sets it to
+// WatchLogindSleep (tests leave it unset, so they take no real locks).
 var WatchSleep func(stop <-chan struct{}, before func(shutdown bool))
 
 // beforeSleep drains the sessions through the link, if one is up.

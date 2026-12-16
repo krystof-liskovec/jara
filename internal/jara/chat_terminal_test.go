@@ -1,5 +1,3 @@
-//go:build linux || darwin
-
 package jara
 
 import (
@@ -321,47 +319,6 @@ func TestCtrlDDetachesOnAnEmptyInputBox(t *testing.T) {
 	term.u.persistentSession, term.u.busy, term.u.turn = true, true, "turn-1"
 	if done := typeChatKeys(t, term, "\x04"); !done || !strings.Contains(wire.String(), `"jara/detach"`) {
 		t.Fatalf("leave during a turn: done %v, wire %s", done, wire.String())
-	}
-}
-
-func TestIdleCtrlCFinishesTheConversation(t *testing.T) {
-	t.Setenv("JARA_DATA", t.TempDir())
-	t.Cleanup(func() { chatPlace = chatPlacement{} })
-	open := func() *chatTerminal {
-		term, _ := newTestChatTerminal(t)
-		term.u.persistentSession, term.u.thread = true, "th"
-		chatPlace = chatPlacement{root: "/work/project", session: "s1"}
-		return term
-	}
-	plain := func() Request {
-		q := Request{}
-		applyChatFinished("/work/project", &q)
-		return q
-	}
-	// Ctrl+C on an idle conversation: the next plain jara starts anew, once.
-	if done := typeChatKeys(t, open(), "\x03"); !done {
-		t.Fatal("idle Ctrl+C keeps the window")
-	}
-	if q := plain(); !q.New {
-		t.Fatal("the next jara resumed the finished conversation")
-	}
-	if q := plain(); q.New {
-		t.Fatal("the marker outlived its first use")
-	}
-	// An explicit resume keeps its choice and clears the marker too.
-	typeChatKeys(t, open(), "\x03")
-	q := Request{ResumeLatest: true}
-	applyChatFinished("/work/project", &q)
-	if q.New || plain().New {
-		t.Fatalf("resume --latest: %+v", q)
-	}
-	// Ctrl+D leaves without finishing; Ctrl+C during a turn only cancels it.
-	typeChatKeys(t, open(), "\x04")
-	busy := open()
-	busy.u.busy, busy.u.turn = true, "turn-1"
-	typeChatKeys(t, busy, "\x03")
-	if plain().New {
-		t.Fatal("Ctrl+D or a cancelled turn finished the conversation")
 	}
 }
 

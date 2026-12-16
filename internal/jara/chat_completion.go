@@ -201,11 +201,3 @@ func argumentOptions(command string, context chatCompletionContext) []chatComple
 		return nil
 	}
 }
-
-func chatCompletionCatalog() []chatCompletionChoice {
-	choices := make([]chatCompletionChoice, 0, len(chatCommandCompletions))
-	for _, command := range chatCommandCompletions {
-		choices = append(choices, chatCompletionChoice{Value: command.name, Description: command.description})
-	}
-	return choices
-}

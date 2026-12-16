@@ -6,37 +6,14 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"sync"
 	"time"
 
 	"krystof.liskovec/jara/internal/protocol"
 )
 
-type chatDiagnosticBuffer struct {
-	mu   sync.Mutex
-	data []byte
-}
-
-func (b *chatDiagnosticBuffer) Write(data []byte) (int, error) {
-	const limit = 32 * 1024
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.data = append(b.data, data...)
-	if len(b.data) > limit {
-		b.data = append([]byte(nil), b.data[len(b.data)-limit:]...)
-	}
-	return len(data), nil
-}
-
-func (b *chatDiagnosticBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return string(append([]byte(nil), b.data...))
-}
-
 type chatLoopOptions struct {
 	cwd, id, workspaceLabel string
-	trackAgentState         bool
+	machine                 string // where the session runs, shown next to the controls
 	persistentSession       bool
 	sharedTurnSelection     bool
 	initialized             bool
@@ -48,14 +25,10 @@ type chatLoopOptions struct {
 	notice                  string          // shown in the transcript once it loads
 }
 
-func chatLoop(c *appConnection, input io.Reader, output io.Writer, cwd, id string) error {
-	return chatLoopWithOptions(c, input, output, chatLoopOptions{cwd: cwd, id: id, trackAgentState: true})
-}
-
 func chatLoopWithOptions(c *appConnection, input io.Reader, output io.Writer, options chatLoopOptions) error {
 	u := &chatUI{
 		c: c, out: output, cwd: options.cwd, thread: options.id, busy: true, startedAt: time.Now(),
-		workspaceLabel: options.workspaceLabel, trackAgentState: options.trackAgentState,
+		workspaceLabel: options.workspaceLabel, machine: options.machine,
 		persistentSession:   options.persistentSession,
 		sharedTurnSelection: options.sharedTurnSelection,
 		connected:           options.initialized,
@@ -77,9 +50,6 @@ func chatLoopWithOptions(c *appConnection, input io.Reader, output io.Writer, op
 			u.c.close() // the caller closes the connection it passed in
 		}
 	}()
-	if u.trackAgentState {
-		defer clearChatAgentState()
-	}
 	if terminalIn, terminalOut, ok := chatInteractiveFiles(input, output); ok {
 		return chatTerminalLoop(u, terminalIn, terminalOut)
 	}
@@ -88,7 +58,6 @@ func chatLoopWithOptions(c *appConnection, input io.Reader, output io.Writer, op
 
 func chatPlainLoop(u *chatUI, input io.Reader, output io.Writer) error {
 	u.out = output
-	u.setAgentState("starting")
 	u.print("Jara conversation · /help for commands · Ctrl-C cancels a turn; while idle it stops the session\n")
 	if err := u.initializeChatServer(); err != nil {
 		return err
@@ -127,8 +96,6 @@ func chatPlainLoop(u *chatUI, input io.Reader, output io.Writer) error {
 			if err := u.acceptReconnect(result); err != nil {
 				return err
 			}
-		case text := <-u.backgroundRuns:
-			u.acceptChatBackground(text)
 		case line := <-lines:
 			quit, err := u.line(line)
 			if err != nil {
@@ -138,7 +105,6 @@ func chatPlainLoop(u *chatUI, input io.Reader, output io.Writer) error {
 				return nil
 			}
 		case err := <-inputErrors:
-			u.setAgentState("idle")
 			return err
 		case <-signals:
 			if u.agentTurnActive() || (u.busy && !u.persistentSession) {

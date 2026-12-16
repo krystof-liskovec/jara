@@ -1,12 +1,14 @@
 package jara
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
-	"runtime"
-	"strconv"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"krystof.liskovec/jara/internal/fsutil"
 )
 
 // The daemon keeps running the binary it started from, so after an install it
@@ -56,31 +58,61 @@ func reloadDaemon() error {
 	}
 }
 
-// daemonReloadBlockers stops idle sessions (clients that reconnect by
-// themselves come back on the new binary) and names the ones still busy.
+// daemonReloadBlockers names the sessions busy with a turn or waiting work:
+// restarting the daemon would hand them over to a worker. Idle ones stop
+// and start again on the new binary when a window opens them.
 func daemonReloadBlockers() []string {
-	release, err := lockLifecycle()
-	if err != nil {
-		return []string{err.Error()}
+	entries, _ := os.ReadDir(filepath.Join(fsutil.DataRoot(), "chat"))
+	var busy []string
+	for _, entry := range entries {
+		id, ok := strings.CutSuffix(entry.Name(), ".sock")
+		if !ok {
+			continue
+		}
+		state, running := readChatDaemonState(id)
+		paths, err := chatDaemonPathSet(id)
+		if running && err == nil && (state.ActiveTurn || chatWorkPending(paths)) {
+			busy = append(busy, state.Workspace+" is working")
+		}
 	}
-	defer release()
-	stopped, err := stopIdleChatDaemonsForUpdate()
-	if err != nil {
-		return []string{err.Error()}
-	}
-	var b updateBlockers
-	if err = workspaceUpdateBlockers(&b); err != nil {
-		return []string{err.Error()}
-	}
-	return append(b.status().Blockers, stopped.Blockers...)
+	return busy
 }
 
 func restartInstalledDaemonService() error {
-	if runtime.GOOS == "darwin" {
-		return runServiceTool("launchctl", "kickstart", "-k", "gui/"+strconv.Itoa(os.Getuid())+"/"+daemonLaunchLabel)
-	}
 	return runServiceTool("systemctl", "--user", "restart", daemonUnitName)
 }
 
 // ReloadDaemon is reloadDaemon for jara client update.
 func ReloadDaemon() error { return reloadDaemon() }
+
+// chatWorkPending reads the saved schedule and crunch stores directly; loading
+// them through their managers would rewrite interrupted jobs.
+func chatWorkPending(paths chatDaemonPaths) bool {
+	var schedules []struct {
+		Status string `json:"status"`
+	}
+	if data, err := os.ReadFile(paths.schedules); err == nil {
+		if json.Unmarshal(data, &schedules) != nil {
+			return true
+		}
+		for _, job := range schedules {
+			if job.Status == "pending" || job.Status == "running" {
+				return true
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return true
+	}
+	var crunch struct {
+		Status string `json:"status"`
+	}
+	if data, err := os.ReadFile(paths.crunch); err == nil {
+		if json.Unmarshal(data, &crunch) != nil {
+			return true
+		}
+		return crunchJobActive(crunch.Status)
+	} else if !os.IsNotExist(err) {
+		return true
+	}
+	return false
+}

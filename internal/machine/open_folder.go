@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"golang.org/x/term"
 
@@ -50,6 +51,14 @@ func OpenFolderCommand(args []string) error {
 		return err
 	}
 	dir := Dir()
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		if installed, updateErr := offerUpdate(dir, os.Stdin, os.Stderr, time.Now()); updateErr != nil {
+			fmt.Fprintln(os.Stderr, "The update failed:", updateErr)
+		} else if installed {
+			fmt.Fprintln(os.Stderr, "Run jara again to use it.")
+			return nil
+		}
+	}
 	added, err := folderWorkspace(dir, cwd, *yes, os.Stdin, os.Stderr)
 	if err != nil {
 		return err
@@ -106,10 +115,12 @@ func folderWorkspace(dir, path string, yes bool, in io.Reader, out io.Writer) (A
 	if err != nil {
 		return Added{}, err
 	}
-	fmt.Fprintf(out, "Added %s as %s", root, added.Name)
-	if added.Imported > 0 {
-		fmt.Fprintf(out, ", with %d earlier conversations", added.Imported)
-	}
-	fmt.Fprintln(out, ".")
+	fmt.Fprintf(out, "Added %s as %s.\n", root, added.Name)
 	return added, nil
+}
+
+// within reports whether path is root or inside it.
+func within(path, root string) bool {
+	rel, err := filepath.Rel(root, path)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../")
 }

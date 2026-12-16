@@ -275,3 +275,7 @@ func (u *chatUI) acceptQueueUpdate(params json.RawMessage) {
 	}
 	u.queuedPrompts = queue
 }
+
+// maxBackgroundPrompt bounds a prompt queued, scheduled or sent to a
+// background task.
+const maxBackgroundPrompt = 64 * 1024

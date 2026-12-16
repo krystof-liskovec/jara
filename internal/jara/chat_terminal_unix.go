@@ -1,5 +1,3 @@
-//go:build linux || darwin
-
 package jara
 
 import (
@@ -127,9 +125,6 @@ func chatTerminalLoop(u *chatUI, input, output *os.File) (returnErr error) {
 			if err = u.acceptReconnect(result); err == nil {
 				err = t.draw()
 			}
-		case text := <-u.backgroundRuns:
-			u.acceptChatBackground(text)
-			err = t.draw()
 		case data := <-inputChunks:
 			for _, event := range t.parser.feed(data) {
 				if done, err = t.handleKey(event); done || err != nil {

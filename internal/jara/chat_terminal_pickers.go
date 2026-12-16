@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"krystof.liskovec/jara/internal/protocol"
 )
@@ -46,7 +47,7 @@ func chatSessionPickerChoices(browser *chatSessionBrowser, selected int) []chatC
 		}
 		choices = append(choices, chatCompletionChoice{
 			Value:       strconv.Itoa(index+1) + ". " + compactChatSessionText(title, chatSessionTitleRunes),
-			Description: "updated " + conversationAge(max(session.Updated, session.Created)),
+			Description: "updated " + chatConversationAge(max(session.Updated, session.Created)),
 			Selected:    index == selected,
 			Index:       index,
 			Total:       len(browser.matches),
@@ -74,18 +75,7 @@ func (p *chatTerminalPicker) sync(u *chatUI) {
 		p.kind, p.selected, u.pickerRequested = "rewind", max(0, len(u.promptLog)-1), ""
 		return
 	}
-	if u.pickerRequested == "remote" { // lists places from the configuration
-		p.kind, p.selected, u.pickerRequested = "remote", max(0, slices.Index(u.remotePlaces, chatPlace.remote)), ""
-		return
-	}
-	if u.pickerRequested == "login" { // its descriptions fill in as the agents answer
-		p.kind, p.selected, p.provider, u.pickerRequested = "login", 0, "", ""
-		if u.chatAgent() == protocol.AgentClaude {
-			p.selected = 1
-		}
-		return
-	}
-	if p.kind == "rewind" || p.kind == "remote" || p.kind == "login" {
+	if p.kind == "rewind" {
 		return
 	}
 	if u.pickerRequested != "" {
@@ -146,13 +136,6 @@ func (p *chatTerminalPicker) listChoices(u *chatUI) []chatCompletionChoice {
 		return chatReasoningPickerChoices(u, p.selected)
 	case "rewind":
 		return chatRewindPickerChoices(u, p.selected)
-	case "remote":
-		return chatRemotePickerChoices(u, p.selected)
-	case "login":
-		if p.provider != "" {
-			return chatLoginMethodChoices(u, p.provider, p.selected)
-		}
-		return chatLoginPickerChoices(u, p.selected)
 	default:
 		return nil
 	}
@@ -175,19 +158,6 @@ func (p *chatTerminalPicker) choose(u *chatUI) error {
 		index := p.selected
 		p.close()
 		return u.rewindTo(index)
-	case "login":
-		if p.provider == "" { // the agent first, then how it signs in
-			p.provider, p.selected = chatLoginAgents[min(p.selected, len(chatLoginAgents)-1)], 0
-			return nil
-		}
-		methods := chatLoginMethods[p.provider]
-		u.pendingLine = "/login " + p.provider + " " + methods[min(p.selected, len(methods)-1)].name
-		p.close()
-	case "remote":
-		if p.selected < len(u.remotePlaces) {
-			u.pendingLine = "/remote " + textOr(u.remotePlaces[p.selected], "here")
-		}
-		p.close()
 	case "model", "default", "fallback":
 		return p.chooseModel(u)
 	case "reasoning":
@@ -279,4 +249,19 @@ func chatPickerErrorText(kind string, err error) string {
 		return ""
 	}
 	return fmt.Sprintf("%s: %s", kind, err.Error())
+}
+
+// chatConversationAge is how long ago a conversation changed, briefly.
+func chatConversationAge(at int64) string {
+	if at == 0 {
+		return "saved"
+	}
+	age := time.Since(time.Unix(at, 0))
+	if age < time.Hour {
+		return "recent"
+	}
+	if age < 24*time.Hour {
+		return fmt.Sprintf("%dh", int(age.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(age.Hours()/24))
 }

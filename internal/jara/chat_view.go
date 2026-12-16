@@ -39,7 +39,7 @@ type chatViewModel struct {
 	ControlReasoning  string
 	ControlContext    string // context meter, "" when unknown
 	ControlAutoOff    bool   // auto mode is off: approvals ask the user
-	ControlHost       string // the remote host running the agent; "" on this device
+	ControlHost       string // the machine running the session
 	ApprovalPending   bool   // show the Allow/Deny row
 	ApprovalCountdown string // auto mode's "Auto-allow in 2:59", if any
 	ScrollOffset      int

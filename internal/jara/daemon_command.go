@@ -7,37 +7,17 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 )
 
 const (
-	daemonUnitName    = "jara.service"
-	daemonLaunchLabel = "jara.daemon"
-	daemonUsage       = "use jara daemon install [--no-linger] | uninstall | status | reload | run"
+	daemonUnitName = "jara.service"
+	daemonUsage    = "use jara daemon install [--no-linger] | uninstall | status | reload | run"
 )
 
-// liveCommand runs the commands about running sessions and the network of
-// devices: jara ps, attach, daemon, device, network and join.
-func liveCommand(c Config, command string, args []string) error {
-	switch command {
-	case "ps":
-		return psCommand(c, args)
-	case "attach":
-		return attachCommand(c, args)
-	case "device":
-		return deviceCommand(c, args)
-	case "network":
-		return networkCommand(c, args)
-	case "join":
-		return joinCommand(c, args)
-	}
-	return daemonCommand(args)
-}
-
-// daemonCommand is `jara daemon`: the per-user service that keeps this
-// device's agent sessions running in the background.
+// daemonCommand is `jara daemon`: the per-user service that keeps a
+// client's link to its control plane.
 func daemonCommand(args []string) error {
 	if len(args) == 0 {
 		return errors.New(daemonUsage)
@@ -47,7 +27,7 @@ func daemonCommand(args []string) error {
 		if len(args) != 1 {
 			return errors.New(daemonUsage)
 		}
-		return runDaemonSupervisor()
+		return runDaemon()
 	case "install":
 		noLinger := len(args) == 2 && args[1] == "--no-linger"
 		if len(args) > 2 || len(args) == 2 && !noLinger {
@@ -79,25 +59,18 @@ func daemonServiceFile() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	switch runtime.GOOS {
-	case "linux":
-		config := os.Getenv("XDG_CONFIG_HOME")
-		if config == "" {
-			config = filepath.Join(home, ".config")
-		}
-		return filepath.Join(config, "systemd", "user", daemonUnitName), nil
-	case "darwin":
-		return filepath.Join(home, "Library", "LaunchAgents", daemonLaunchLabel+".plist"), nil
+	config := os.Getenv("XDG_CONFIG_HOME")
+	if config == "" {
+		config = filepath.Join(home, ".config")
 	}
-	return "", fmt.Errorf("the Jara daemon requires Linux (systemd) or macOS")
+	return filepath.Join(config, "systemd", "user", daemonUnitName), nil
 }
 
 // daemonSystemdUnit stops only the daemon process first (KillMode=mixed):
-// it then stops each session itself, so running work is handed over or
-// recorded before anything is killed.
+// it then hands each session over itself before anything is killed.
 func daemonSystemdUnit(executable string) string {
 	return fmt.Sprintf(`[Unit]
-Description=Jara agent sessions
+Description=Jara client link
 
 [Service]
 Type=simple
@@ -112,32 +85,11 @@ WantedBy=default.target
 `, systemdQuote(executable))
 }
 
-func daemonLaunchAgent(executable, logPath string) string {
-	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>Label</key><string>%s</string>
-	<key>ProgramArguments</key>
-	<array><string>%s</string><string>daemon</string><string>run</string></array>
-	<key>RunAtLoad</key><true/>
-	<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-	<key>ExitTimeOut</key><integer>40</integer>
-	<key>StandardErrorPath</key><string>%s</string>
-</dict>
-</plist>
-`, daemonLaunchLabel, xmlText(executable), xmlText(logPath))
-}
-
 func systemdQuote(path string) string {
 	if !strings.ContainsAny(path, " \t\"'\\") {
 		return path
 	}
 	return strconv.Quote(path)
-}
-
-func xmlText(s string) string {
-	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
 }
 
 func installDaemon(linger bool) error {
@@ -155,21 +107,6 @@ func installDaemon(linger bool) error {
 	if err = os.MkdirAll(filepath.Dir(file), 0755); err != nil {
 		return err
 	}
-	if runtime.GOOS == "darwin" {
-		if err = os.MkdirAll(daemonDir(), 0700); err != nil {
-			return err
-		}
-		if err = os.WriteFile(file, []byte(daemonLaunchAgent(executable, filepath.Join(daemonDir(), "daemon.log"))), 0644); err != nil {
-			return err
-		}
-		domain := "gui/" + strconv.Itoa(os.Getuid())
-		_ = exec.Command("launchctl", "bootout", domain+"/"+daemonLaunchLabel).Run()
-		if err = runServiceTool("launchctl", "bootstrap", domain, file); err != nil {
-			return err
-		}
-		fmt.Println("The Jara daemon runs now and starts when you log in.")
-		return nil
-	}
 	if err = os.WriteFile(file, []byte(daemonSystemdUnit(executable)), 0644); err != nil {
 		return err
 	}
@@ -179,7 +116,7 @@ func installDaemon(linger bool) error {
 	if err = runServiceTool("systemctl", "--user", "enable", "--now", daemonUnitName); err != nil {
 		return err
 	}
-	fmt.Println("The Jara daemon runs now; sessions you open start under it.")
+	fmt.Println("The Jara daemon runs now and keeps this client linked to its control plane.")
 	// A user service runs inside the user's service manager, which logind
 	// starts at the first login and stops after the last logout unless the
 	// user lingers. Lingering makes it a real background service: running
@@ -207,26 +144,20 @@ func uninstallDaemon() error {
 	if err != nil {
 		return err
 	}
-	if runtime.GOOS == "darwin" {
-		_ = exec.Command("launchctl", "bootout", "gui/"+strconv.Itoa(os.Getuid())+"/"+daemonLaunchLabel).Run()
-	} else {
-		_ = exec.Command("systemctl", "--user", "disable", "--now", daemonUnitName).Run()
-	}
+	_ = exec.Command("systemctl", "--user", "disable", "--now", daemonUnitName).Run()
 	if err = os.Remove(file); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if runtime.GOOS == "linux" {
-		_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
-	}
-	fmt.Println("Removed the Jara daemon. Running sessions it started have handed their work over or stopped; jara starts new ones directly.")
+	_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
+	fmt.Println("Removed the Jara daemon; this client's running sessions were handed over to workers.")
 	return nil
 }
 
 func daemonStatus() error {
 	if answer, err := callDaemon(daemonMessage{Op: "ping"}); err == nil {
-		fmt.Printf("The Jara daemon %s is running (pid %d) with %d session(s) it started.\n", answer.Version, answer.PID, answer.Sessions)
+		fmt.Printf("The Jara daemon %s is running (pid %d) .\n", answer.Version, answer.PID)
 	} else {
-		fmt.Println("The Jara daemon is not running; sessions start from your terminal instead.")
+		fmt.Println("The Jara daemon is not running, so this client has no link to its control plane.")
 	}
 	if file, err := daemonServiceFile(); err == nil {
 		if _, statErr := os.Stat(file); statErr == nil {
@@ -235,16 +166,11 @@ func daemonStatus() error {
 			fmt.Println("Not installed; jara daemon install sets it up.")
 		}
 	}
-	if runtime.GOOS == "linux" {
-		switch lingering() {
-		case "yes":
-			fmt.Println("Lingering is on: it runs without a login and starts at boot.")
-		case "no":
-			fmt.Println("Lingering is off: it stops when you log out of every session.")
-		}
-	}
-	if pending := pendingDaemonResumes(); len(pending) > 0 {
-		fmt.Printf("%d interrupted session(s) wait to continue: %s.\n", len(pending), strings.Join(pending, ", "))
+	switch lingering() {
+	case "yes":
+		fmt.Println("Lingering is on: it runs without a login and starts at boot.")
+	case "no":
+		fmt.Println("Lingering is off: it stops when you log out of every session.")
 	}
 	return nil
 }

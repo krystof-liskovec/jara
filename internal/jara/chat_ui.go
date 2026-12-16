@@ -3,8 +3,6 @@ package jara
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -91,45 +89,10 @@ func (u *chatUI) requestTracked(method string, params any, pending chatPending) 
 	u.pending[id] = pending
 	return true, nil
 }
-func (u *chatUI) setAgentState(state string) {
-	if state == "resuming" {
-		state = "starting"
-	}
-	if u.lastAgentState == state {
-		return
-	}
-	u.lastAgentState = state
-	if u.trackAgentState {
-		publishChatAgentState(state)
-	}
-}
-func publishChatAgentState(state string) {
-	if os.Getenv("TMUX") == "" {
-		return
-	}
-	pane := os.Getenv("TMUX_PANE")
-	if pane == "" {
-		return
-	}
-	_ = tmux("set-option", "-t", pane, "@jara_agent_pid", strconv.Itoa(os.Getpid())).Run()
-	_ = tmux("set-option", "-t", pane, "@jara_agent_state", state).Run()
-}
-func clearChatAgentState() {
-	if os.Getenv("TMUX") == "" {
-		return
-	}
-	pane := os.Getenv("TMUX_PANE")
-	if pane == "" {
-		return
-	}
-	_ = tmux("set-option", "-u", "-t", pane, "@jara_agent_state").Run()
-	_ = tmux("set-option", "-u", "-t", pane, "@jara_agent_pid").Run()
-}
 func (u *chatUI) open(id string) error {
 	u.busy = true
 	u.turnStartedAt = time.Time{}
 	u.setActivityLabel("")
-	u.setAgentState("starting")
 	params := map[string]any{"cwd": u.cwd, "approvalsReviewer": u.approvalsReviewer()}
 	method := "thread/start"
 	if id != "" {
@@ -161,7 +124,6 @@ func (u *chatUI) completeChatInitialization(sendNotification bool) error {
 	}
 	if u.resumeAtStart && u.thread == "" {
 		u.busy = false
-		u.setAgentState("idle")
 		u.sessionPickerRequested = chatUIIsInteractive(u) && !u.resumeLatest
 		return u.startChatSessionSearch("")
 	}
@@ -188,13 +150,7 @@ func (u *chatUI) interrupt() error {
 	u.approvals = nil
 	if u.turn != "" {
 		u.cancel = false
-		u.setAgentState("running")
 		return u.request("turn/interrupt", map[string]string{"threadId": u.thread, "turnId": u.turn})
-	}
-	if u.busy {
-		u.setAgentState("running")
-	} else {
-		u.setAgentState("idle")
 	}
 	return nil
 }
@@ -204,7 +160,7 @@ func (u *chatUI) response(m appMessage) error {
 		return nil
 	}
 	delete(u.pending, string(m.ID))
-	if u.acceptChatAgentResponse(m, p) || u.acceptChatLoginResponse(m, p) || u.acceptChatAccountsResponse(m, p) {
+	if u.acceptChatAgentResponse(m, p) {
 		return nil
 	}
 	if (chatGoalRequest(p.method) || p.method == "thread/settings/update") && p.threadID != "" && p.threadID != u.thread {
@@ -329,13 +285,6 @@ func (u *chatUI) response(m appMessage) error {
 		}
 		if u.busy {
 			u.setActivityLabel("Thinking")
-			u.setAgentState("running")
-		} else {
-			u.setAgentState("idle")
-		}
-		// Explicit metadata links this terminal to its saved conversation.
-		if u.trackAgentState && os.Getenv("TMUX") != "" {
-			_ = tmux("set-option", "-t", os.Getenv("TMUX_PANE"), "@jara_codex_thread", u.thread).Run()
 		}
 		if !chatUIIsInteractive(u) {
 			u.print("\nConversation " + u.thread + "\n")
@@ -353,7 +302,6 @@ func (u *chatUI) response(m appMessage) error {
 			}
 			u.afterHistory = ""
 		}
-		u.checkChatSignIn() // advisory: a dropped connection reports itself
 		started, err := u.dispatchQueuedPrompt()
 		if err != nil {
 			return err
@@ -416,7 +364,6 @@ func (u *chatUI) response(m appMessage) error {
 			u.turn = r.Turn.ID
 			u.notePromptTurn(r.Turn.ID)
 			u.turnStartedAt = time.Now()
-			u.setAgentState(u.currentState())
 			if u.cancel {
 				return u.interrupt()
 			}

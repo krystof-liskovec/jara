@@ -13,7 +13,7 @@ func (u *chatUI) event(m appMessage) error {
 	if m.Method == "" {
 		return u.response(m)
 	}
-	if u.routeChatAgentEvent(m) || u.acceptChatLoginEvent(m) || u.acceptChatAccountSwitch(m) {
+	if u.routeChatAgentEvent(m) {
 		return nil
 	}
 	if m.Method == "thread/settings/updated" {
@@ -51,7 +51,6 @@ func (u *chatUI) event(m appMessage) error {
 			}
 			u.alertUser("Approval needed")
 			u.setActivityLabel("Waiting for approval")
-			u.setAgentState("waiting")
 			keys := "Press y"
 			if chatUIIsInteractive(u) {
 				keys = "Press Enter or y" // the full-screen view answers on Enter
@@ -130,7 +129,6 @@ func (u *chatUI) event(m appMessage) error {
 		if u.activityLabel == "" || u.activityLabel == "Starting turn" {
 			u.setActivityLabel("Thinking")
 		}
-		u.setAgentState(u.currentState())
 		if u.cancel {
 			return u.interrupt()
 		}
@@ -198,17 +196,15 @@ func (u *chatUI) event(m appMessage) error {
 		u.approvals = nil
 		u.items = map[string]json.RawMessage{}
 		u.subagentItemDisplays = nil
-		u.setAgentState("idle")
 		if !chatUIIsInteractive(u) || p.Turn.Status != "completed" {
 			u.print("\n[" + p.Turn.Status + "]\n")
 		}
-		if p.Turn.Error != nil && !u.signedOutTurnError(p.Turn.Error.Message) {
+		if p.Turn.Error != nil {
 			u.print(p.Turn.Error.Message + "\n")
 		}
 		if !startedAt.IsZero() {
 			u.print("\nFinished after " + chatElapsedLabel(finishedAt.Sub(startedAt)) + "\n")
 		}
-		u.login.hinted = false
 		if retried, err := u.retryOnFallback(m.Params); retried || err != nil {
 			return err
 		}
@@ -232,9 +228,7 @@ func (u *chatUI) acceptChatErrorEvent(params json.RawMessage) error {
 		WillRetry bool   `json:"willRetry"`
 	}
 	if err := json.Unmarshal(params, &notification); err != nil || !notification.WillRetry {
-		if !u.signedOutTurnError(notification.Error.Message + " " + notification.Message) {
-			u.print("\nCodex: " + string(params) + "\n")
-		}
+		u.print("\nCodex: " + string(params) + "\n")
 		return nil
 	}
 
@@ -252,7 +246,6 @@ func (u *chatUI) acceptChatErrorEvent(params json.RawMessage) error {
 		message = "Network issue: " + message
 	}
 	u.setActivityLabel(activity)
-	u.setAgentState("running")
 	u.printRole("progress", message+"\n")
 	return nil
 }

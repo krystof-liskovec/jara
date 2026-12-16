@@ -228,7 +228,6 @@ func TestWindowAttachedMidTurnCanCancelIt(t *testing.T) {
 	go func() { _ = chatLoopWithOptions(conn, input, io.Discard, options) }()
 
 	session.expect(t, "thread/resume")
-	session.expect(t, chatCodexAccountMethod) // sent once the conversation opened
 	if _, err := io.WriteString(typed, "/cancel\n"); err != nil {
 		t.Fatal(err)
 	}

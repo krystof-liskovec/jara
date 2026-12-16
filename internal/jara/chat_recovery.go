@@ -37,7 +37,6 @@ func (u *chatUI) recoverChatRequest(pending chatPending, detail string) bool {
 		return true
 	case "turn/start":
 		u.resetFailedTurn()
-		u.setAgentState("idle")
 		u.print("\nCould not start turn: " + detail + "\nYou> ")
 		return true
 	case "thread/start", "thread/resume":
@@ -45,7 +44,6 @@ func (u *chatUI) recoverChatRequest(pending chatPending, detail string) bool {
 		if !u.threadReady {
 			u.thread = ""
 		}
-		u.setAgentState("idle")
 		operation := "resume conversation"
 		if pending.method == "thread/start" {
 			operation = "start conversation"

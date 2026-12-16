@@ -289,6 +289,8 @@ func (a LauncherAction) Do(home string) (string, error) {
 			return "", err
 		}
 	}
+	LauncherBehind(true)
+	defer LauncherBehind(false)
 	err := runWindow(func(open bool) (net.Conn, error) {
 		if open {
 			return WindowOn(home, a.Workspace, a.On)

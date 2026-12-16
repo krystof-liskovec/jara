@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -89,16 +88,10 @@ func runChatShellRequest(params json.RawMessage, cwd string) chatShellResult {
 
 func runChatShell(ctx context.Context, cwd, command string) chatShellResult {
 	shell := strings.TrimSpace(os.Getenv("SHELL"))
-	if runtime.GOOS == "windows" {
-		shell = "cmd.exe"
-	} else if shell == "" {
+	if shell == "" {
 		shell = "/bin/sh"
 	}
-	args := []string{"-lc", command}
-	if runtime.GOOS == "windows" {
-		args = []string{"/C", command}
-	}
-	cmd := exec.CommandContext(ctx, shell, args...)
+	cmd := exec.CommandContext(ctx, shell, "-lc", command)
 	cmd.Dir = cwd
 	killChatProcessGroupOnCancel(cmd)
 	// A background child (`cmd &`) keeps the output pipe open; stop waiting

@@ -11,8 +11,7 @@ import (
 )
 
 // ClientHost runs a client's workspaces in the user's own folders, the ones
-// jara client add recorded, with v1's local runner daemon under the
-// control plane's lease. It stops, reports and attaches like WorkerHost.
+// jara client add recorded, with the same session daemon as WorkerHost. It stops, reports and attaches like WorkerHost.
 type ClientHost struct{ WorkerHost }
 
 func (ClientHost) folder(workspace string) (machine.Added, error) {
@@ -48,14 +47,5 @@ func (h ClientHost) Start(_ context.Context, p wire.StartParams) error {
 	if err = writeSessionConfig(p.Workspace, p.Session); err != nil {
 		return err
 	}
-	q := Request{UserInterface: "jara", ID: p.Workspace, Root: f.Path, Runner: "client", Epoch: p.Epoch,
-		Conversation: p.Conversation, Continue: p.Note, Headless: true}
-	if p.Agent != "" {
-		q.Runtime, q.AgentExplicit = p.Agent, true
-	}
-	conn, err := startLocalRunnerDaemon(q)
-	if err != nil {
-		return err
-	}
-	return conn.Close()
+	return startSession(p, f.Path, f.Name)
 }

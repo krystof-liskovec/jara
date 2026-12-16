@@ -32,6 +32,8 @@ esac
 exit 0
 `)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// The stand-in ssh runs the install script here: in a home of its own.
+	t.Setenv("HOME", t.TempDir())
 	return log
 }
 

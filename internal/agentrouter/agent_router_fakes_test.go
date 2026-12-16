@@ -21,6 +21,6 @@ func TestMain(m *testing.M) {
 func startRouterHarness(t *testing.T, defaultAgent string, claudeArgs ...string) *agentfake.Harness {
 	t.Helper()
 	return agentfake.StartHarness(t, func(input io.Reader, output io.Writer) error {
-		return runAgentRouter(input, output, agentfake.CodexCommand(), defaultAgent, claudeArgs...)
+		return runRouter(input, output, agentfake.CodexCommand(), defaultAgent, false, claudeArgs...)
 	})
 }

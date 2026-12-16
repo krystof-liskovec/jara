@@ -22,8 +22,6 @@ type Added struct {
 	Name      string `json:"name"`
 	Path      string `json:"path"`
 	GitDir    string `json:"git_dir,omitempty"`
-	// Imported counts the Jara 1 conversations that came along.
-	Imported int `json:"imported,omitempty"`
 }
 
 func addedPath(dir string) string { return filepath.Join(dir, "workspaces.json") }
@@ -82,11 +80,7 @@ func Add(dir string, o AddOptions) (Added, error) {
 		added.GitDir = filepath.Join(dir, "gitdirs", granted.Workspace+".git")
 		repo.GitDir = added.GitDir
 	}
-	added.Imported, err = importConversations(dir, path, granted)
-	if err == nil {
-		err = upload(dir, repo, granted)
-	}
-	if err != nil {
+	if err = upload(dir, repo, granted); err != nil {
 		var ignored struct{}
 		release := &wire.CheckpointParams{Workspace: granted.Workspace, Epoch: granted.Epoch}
 		_ = uiCall(dir, localRequest{Action: wire.UIRelease, Checkpoint: release}, &ignored)

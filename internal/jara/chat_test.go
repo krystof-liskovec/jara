@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -130,16 +129,6 @@ func TestChatProtocolConversation(t *testing.T) {
 		t.Fatal("chat did not exit")
 	}
 }
-func TestChatOptionsRejectUnsupportedArguments(t *testing.T) {
-	if _, err := chatServerArgs([]string{"--unsupported-jara-option"}); err == nil {
-		t.Fatal("unsupported argument accepted")
-	}
-	got, err := chatServerArgs([]string{"--model", "example", "-c", "sandbox_mode=\"read-only\""})
-	if err != nil || !bytes.Contains([]byte(strings.Join(got, " ")), []byte(`model="example"`)) {
-		t.Fatalf("args: %v, %v", got, err)
-	}
-}
-
 func TestChatUnsupportedRequestPreservesID(t *testing.T) {
 	var wire, output bytes.Buffer
 	c := &appConnection{encoder: json.NewEncoder(&wire)}
@@ -156,21 +145,6 @@ func TestChatUnsupportedRequestPreservesID(t *testing.T) {
 	}
 	if response.ID != "question-1" || response.Error.Code != -32601 {
 		t.Fatalf("unexpected response: %s", wire.String())
-	}
-}
-
-func TestChatFullAccessArguments(t *testing.T) {
-	for _, flag := range []string{"--dangerously-bypass-approvals-and-sandbox", "--yolo"} {
-		t.Run(flag, func(t *testing.T) {
-			got, err := chatServerArgs([]string{flag, "-c", `model_reasoning_effort="high"`})
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := []string{"app-server", "--listen", "stdio://", "-c", `sandbox_mode="danger-full-access"`, "-c", `approval_policy="never"`, "-c", `model_reasoning_effort="high"`}
-			if !reflect.DeepEqual(got, want) {
-				t.Fatalf("got %q, want %q", got, want)
-			}
-		})
 	}
 }
 

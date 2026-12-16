@@ -5,9 +5,9 @@ workers. Read the [agreed design](../design.md) first; the wire format is in
 the [link protocol](link-protocol.md), persistence in the [store](store.md),
 joining and updating in [registration and updates](registration-and-updates.md).
 
-v2 is a big cut-over: no compatibility with v1 hosts or devices, and an
-import command for v1 data. Phases land on `main` in order. Until phase 9
-the v1 commands keep working, and the v2 commands are added beside them.
+v2 is a big cut-over: no compatibility with v1 hosts or devices, and no
+import of v1 data. Phases land on `main` in order. Until phase 9 the v1
+commands kept working beside the v2 ones; phase 9 removed them.
 
 ## Code layout
 
@@ -349,47 +349,33 @@ Left:
 - Live check against the real CLIs (the spikes ran each piece by hand; the
   router's wiring has only met the fake agents).
 
-## Phase 9: Import, cut-over and removal
+## Phase 9: Cut-over and removal
 
-- `jara cp import --from-remote NAME` and `--from-device`: workspaces
-  (mirrors from their checkouts), conversations (from v1 transcripts and
-  native files), MCP servers, Git identity.
-- Remove the v1 code listed above, the v1 commands (`remote`, `runner`,
-  `device`, `network`, standby; v1's `join` is replaced) and their tests.
-- Linux only: remove the macOS and Windows variants (`*_darwin.go`,
-  `*_other.go` where they only serve those systems, launchd support) and
-  their mentions in the installer and docs.
-- Rewrite README and the `docs/` pages for v2; mark the v1 design as
-  historical.
-- Replace `scripts/runner_e2e*` with CP and worker e2e scripts.
+- `jara` in a folder on a client opens the folder's workspace through the
+  control plane (in the folder unless it runs elsewhere now; `--on` moves
+  it). A folder that is not a workspace yet is added once the owner agrees
+  (`--yes`); never the home folder. A machine that never joined points at
+  `jara join` and `jara cp install`.
+- `jara cp install` and `jara worker install` set up the control plane and
+  workers in Docker over SSH, from the source bundle the CLI embeds. The
+  worker image holds the agent CLIs, newest by default, pinnable per install.
+- Remove all v1 code and its tests: remote hosts, devices, the network,
+  runner leases, standby, sync, v1's host deployment and updates, local
+  sessions outside a control plane, delegation, and machine-local logins,
+  MCP lists and Git identity (the CP defines those now).
+- Linux only: no macOS or Windows variants.
+- Rewrite README and `docs/` for v2.
+- Replace the v1 Docker e2e scripts with `scripts/cp_e2e.py`.
 
-Done when a v1 user can import everything into a CP with one command per
-remote and device, and the repository has no v1 coordination code left.
-
-**Progress.** Order: import, cut-over of `jara` in a folder, installers
-adapted from v1's deployment code, then removal, Linux only, docs and e2e.
-- Import done as `jara client import [PATH...] [--dry-run]` on each joined
-  client: v1's shared MCP servers (those limited to some places are named,
-  not imported) and Git identity, never replacing what the CP has; then each
-  folder v1 attached to a remote or ran conversations in (or those named) as a
-  workspace. `jara client add` brings a folder's v1 conversations along:
-  Jara's records, and Codex sessions v1 never recorded, rebuilt from Codex's
-  session files (`item_completed` messages, or older `user_message` and
-  `agent_message`), journaled with their original times and with their native
-  files in the first upload. A v1 remote host imports the same way while
-  joined as a client, then joins again as a worker.
-- Cut-over: on a machine joined as a client, `jara`, `jara open|new|resume`
-  in a folder open the folder's workspace through the control plane (in the
-  folder unless it runs elsewhere now; `--on` moves it). A folder that is not
-  a workspace yet is added, with its v1 conversations, once the owner agrees
-  (`--yes`); never the home folder. A machine that never joined keeps v1's
-  behaviour until v1 is removed.
-- Installers: `jara cp install` and `jara worker install` over SSH, from the
-  source bundle v1's deployment already carries. The worker image now holds
-  the agent CLIs (it had none: only the fake agent had ever run on it);
-  versions default to the newest and can be pinned per install.
-- The machine tests ran in the user's real data folder (no `testenv.Isolate`
-  in their `TestMain`); they are isolated now.
+**Done.** The owner chose a clean start over the planned import of v1 data,
+so there is none (an import was built, then reverted). What v1 had and v2
+does not yet:
+- `/usage` (provider usage limits): it should come back as a CP command.
+- Agent delegation (Codex and Claude asking each other through tmux).
+- Opt-in Docker checks that v1's image had and the worker image does not yet:
+  startup path attacks, concurrent toolchains under mise.
+- The installers are tested against stand-in `ssh` and `docker` only, and
+  the router's lent-login wiring against the fake agents only.
 
 ## Testing
 

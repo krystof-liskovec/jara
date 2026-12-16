@@ -78,8 +78,6 @@ func (s *Server) serveClientAdd(ctx context.Context, l *link, in *wire.Incoming,
 		answer, err = s.addWorkspace(ctx, l, h.Add)
 	case wire.UICommit, wire.UIRelease:
 		answer, err = s.finishAdd(ctx, l, h.Checkpoint, h.Action == wire.UIRelease)
-	case wire.UISettings:
-		answer, err = s.importSettings(ctx, l, h.Settings)
 	}
 	if err != nil {
 		in.Refuse(err)

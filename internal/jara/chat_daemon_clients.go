@@ -106,9 +106,9 @@ func (c *chatDaemonClient) flush() {
 	_ = c.conn.Close()
 }
 
-// chatClientReconnects reports whether the peer is a relay for a client that
-// reconnects by itself; tests replace it.
-var chatClientReconnects = func(conn net.Conn) bool { return reconnectingChatRelay(chatPeerPID(conn)) }
+// chatClientReconnects reports whether the peer reconnects by itself: every
+// window does, through the machine's link; tests replace it.
+var chatClientReconnects = func(net.Conn) bool { return true }
 
 type chatDaemonClientHub struct {
 	mu       sync.Mutex
@@ -121,7 +121,7 @@ func newChatDaemonClientHub(requests *chatDaemonRequestQueue) *chatDaemonClientH
 }
 
 func (h *chatDaemonClientHub) attach(conn net.Conn, ready remoteChatServerReady) (*chatDaemonClient, error) {
-	client := &chatDaemonClient{conn: conn, reconnects: chatClientReconnects(conn), pid: chatPeerPID(conn), onFail: h.drop}
+	client := &chatDaemonClient{conn: conn, reconnects: chatClientReconnects(conn), onFail: h.drop}
 	// The client is not registered yet, so nothing else writes to it; the
 	// hub lock is not held while a slow connection takes the ready line.
 	_ = conn.SetWriteDeadline(time.Now().Add(chatDaemonClientWriteTimeout))

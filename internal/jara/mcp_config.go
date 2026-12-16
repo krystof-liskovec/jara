@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -55,20 +54,6 @@ func loadMCPServers() (mcpServers, error) {
 		servers = mcpServers{}
 	}
 	return servers, validateMCPServers(servers)
-}
-
-func saveMCPServers(servers mcpServers) error {
-	if err := validateMCPServers(servers); err != nil {
-		return err
-	}
-	if len(servers) == 0 {
-		err := os.Remove(mcpConfigPath())
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	return fsutil.WriteJSON(mcpConfigPath(), servers)
 }
 
 // mcpLaunchArgs returns the arguments that give an agent Jara's MCP servers.
@@ -182,25 +167,4 @@ func nonNilSlice(s []string) []string {
 		return []string{}
 	}
 	return s
-}
-
-// mcpRPC serves mcp-set on the host: clients send it their share of the
-// shared list.
-func mcpRPC(action string, input io.Reader) error {
-	switch action {
-	case "set":
-		raw, err := io.ReadAll(io.LimitReader(input, 1<<20+1))
-		if err != nil {
-			return err
-		}
-		if len(raw) > 1<<20 {
-			return fmt.Errorf("MCP server list exceeds 1 MiB")
-		}
-		servers := mcpServers{}
-		if err = json.Unmarshal(raw, &servers); err != nil {
-			return fmt.Errorf("MCP server list must be a JSON object of servers: %w", err)
-		}
-		return saveMCPServers(servers)
-	}
-	return fmt.Errorf("unknown MCP operation")
 }

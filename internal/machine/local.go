@@ -38,15 +38,7 @@ type localRequest struct {
 	// Add and Checkpoint go into the ui header (see wire.UIHeader).
 	Add        *wire.AddParams        `json:"add,omitempty"`
 	Checkpoint *wire.CheckpointParams `json:"checkpoint,omitempty"`
-	// Settings go into the ui header with wire.UISettings.
-	Settings *wire.SessionConfig `json:"settings,omitempty"`
-	// Root is the folder whose conversations uiNative uploads.
-	Root string `json:"root,omitempty"`
 }
-
-// uiNative asks the process holding the link to upload the native files of
-// the conversations journaled for Workspace, under its lease Epoch.
-const uiNative = "native"
 
 // serveLocal lets this client's interfaces reach the control plane through
 // the link: each request becomes a ui stream.
@@ -98,14 +90,6 @@ func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[
 		sess.lendCredential(ctx, conn, *r.Credential)
 		return
 	}
-	if r.Action == uiNative && sess != nil {
-		if err = sess.cp.sendNative(r.Workspace, r.Epoch, r.Root); err != nil {
-			fail(err)
-			return
-		}
-		_ = wire.WriteJSONLine(conn, map[string]any{})
-		return
-	}
 	if r.Action == wire.StreamShell || r.Action == wire.StreamForward {
 		serveLocalAccess(conn, session, r)
 		return
@@ -121,7 +105,7 @@ func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[
 		return
 	}
 	stream, err := session.Open(wire.UIHeader{Type: wire.StreamUI, Action: r.Action, Workspace: r.Workspace, Open: r.Open, On: r.On, Prefer: r.Prefer,
-		Add: r.Add, Checkpoint: r.Checkpoint, Settings: r.Settings})
+		Add: r.Add, Checkpoint: r.Checkpoint})
 	if err != nil {
 		fail(err)
 		return

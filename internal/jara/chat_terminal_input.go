@@ -1,5 +1,3 @@
-//go:build linux || darwin
-
 package jara
 
 import (
@@ -72,15 +70,12 @@ func (t *chatTerminal) handleKey(event chatTerminalKeyEvent) (done bool, err err
 		t.openPicker("reasoning")
 		return false, nil
 	case chatEditorToggleVim:
-		if u.login.secret == "" {
-			t.dirty = true
-			return false, u.runChatVimCommand("")
-		}
-		return false, nil
+		t.dirty = true
+		return false, u.runChatVimCommand("")
 	}
 	chatTerminalAttachImages(u, input)
 	menuOpen := t.picker.active() || t.sessionPicker || t.queueEditor.active()
-	normalTextKey := t.editor.vim == chatVimNormal && u.login.secret == "" && input.Key == chatEditorText
+	normalTextKey := t.editor.vim == chatVimNormal && input.Key == chatEditorText
 	if !normalTextKey {
 		if answer := chatApprovalKey(u, t.editor, *input); answer != "" && !(menuOpen && input.Key == chatEditorEnter) {
 			t.dirty = true
@@ -118,9 +113,8 @@ func (t *chatTerminal) handleKey(event chatTerminalKeyEvent) (done bool, err err
 		t.dirty = true
 		return false, nil
 	}
-	t.editor.private = u.login.secret != ""
 	result := t.editor.Apply(*input)
-	if result.Changed && !t.editor.private {
+	if result.Changed {
 		u.noteChatComposer(t.editor.Text(), t.editor.CursorByte())
 	}
 	if result.LimitReached || event.limitReached {
@@ -158,10 +152,6 @@ func (t *chatTerminal) handleEscape(input chatEditorInput, stops bool) error {
 		u.diff.hideOnScreen()
 		return nil
 	case t.handlePickerKey(input) || t.handleSessionPickerKey(input):
-		return nil
-	case u.login.secret != "":
-		t.editor.SetText("")
-		u.stopSecretEntry("Sign-in cancelled.")
 		return nil
 	case t.editor.vimEscape():
 		u.noteChatComposer(t.editor.Text(), t.editor.CursorByte())
@@ -302,10 +292,6 @@ func (t *chatTerminal) submit(value string) (done bool, err error) {
 	if t.queueEditor.active() {
 		t.queueEditor.save(u, editor, value)
 		return false, nil
-	}
-	if u.login.secret != "" { // a key or token goes to the sign-in, never to an agent
-		_, err := u.line(value)
-		return false, err
 	}
 	if sent, err := t.submitToAgent(value); sent || err != nil {
 		return false, err

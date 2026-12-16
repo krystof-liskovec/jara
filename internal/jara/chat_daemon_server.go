@@ -4,15 +4,23 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
-	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/agentrouter"
+	"krystof.liskovec/jara/internal/machine"
+	"krystof.liskovec/jara/internal/protocol"
 )
 
+// runChatDaemon is `jara _chat-daemon`: a workspace's session under a
+// control plane lease, on a worker or in a client's folder. It runs the
+// agent router over the machine's Codex and Claude Code CLIs in q.Root, and
+// serves windows on its socket. The control plane continues interrupted work
+// elsewhere, so the session keeps nothing to resume itself.
 func runChatDaemon(q Request) error {
-	if q.UserInterface != "jara" || !nameRE.MatchString(q.ID) {
-		return fmt.Errorf("invalid persistent Jara session request")
+	if q.UserInterface != "jara" || !nameRE.MatchString(q.ID) || !filepath.IsAbs(q.Root) {
+		return fmt.Errorf("invalid session request")
 	}
 	paths, err := chatDaemonPathSet(q.ID)
 	if err != nil {
@@ -25,84 +33,12 @@ func runChatDaemon(q Request) error {
 		return err
 	}
 	defer removeChatDaemonPID(paths, os.Getpid())
-	unlock, err := lockWorkspace(q.ID)
+	if info, statErr := os.Lstat(q.Root); statErr != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("the workspace's folder is unavailable: %s", q.Root)
+	}
+	server, err := sessionAgentServer(q, q.Root)
 	if err != nil {
 		return err
-	}
-	defer unlock()
-	lockOwner, err := markChatDaemonWorkspaceLock(q.ID)
-	if err != nil {
-		return err
-	}
-	defer os.Remove(lockOwner)
-	if err = recoverChatDaemonWorkspaceMetadata(q.ID, paths); err != nil {
-		return fmt.Errorf("recover workspace metadata: %w", err)
-	}
-	workspace, err := workspaceInfo(q.ID)
-	if err != nil {
-		return err
-	}
-	if !workspace.Ready {
-		return fmt.Errorf("workspace initialization is unfinished; retry the original local --clone/--copy command")
-	}
-	expected, _ := workspacePath(q.ID)
-	if filepath.Clean(workspace.Path) != filepath.Clean(expected) {
-		return fmt.Errorf("workspace metadata path does not match its ID")
-	}
-	if info, statErr := os.Lstat(workspace.Path); statErr != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("remote workspace is unavailable: %s", workspace.Path)
-	}
-	schedules, err := newChatScheduleManager(paths.schedules)
-	if err != nil {
-		return fmt.Errorf("load scheduled prompts: %w", err)
-	}
-	crunch, err := newChatCrunchManager(paths.crunch)
-	if err != nil {
-		return fmt.Errorf("load crunch task: %w", err)
-	}
-	if q.Continue != "" && q.Conversation != "" {
-		// A turn interrupted elsewhere continues first (a v2 failover).
-		if _, err = schedules.add(q.Conversation, q.Continue, time.Now().Add(time.Second)); err != nil {
-			return err
-		}
-	}
-	active, err := activeSessions()
-	if err != nil {
-		return err
-	}
-	for _, session := range active {
-		if session.Workspace == q.ID && !session.ChatDaemon {
-			return fmt.Errorf("workspace already has a remote-managed session")
-		}
-	}
-	cwd, err := chatDaemonWorkingDirectory(q, workspace)
-	if err != nil {
-		return err
-	}
-	if err = prepareToolsQuiet(cwd); err != nil {
-		return err
-	}
-	codexArgs, err := configuredCodexArgs(q.CodexArgs)
-	if err != nil {
-		return err
-	}
-	provider, err := resolveChatRuntime(defaultChatRuntime)
-	if err != nil {
-		return err
-	}
-	binary, args, err := provider.command(codexArgs)
-	if err != nil {
-		return err
-	}
-	binary, args = agentServerCommand(binary, args, q.Runtime, q.AgentExplicit, q.AgentArgs)
-	server := projectToolCommand(cwd, append([]string{binary}, args...)...)
-	isolatePersistentChatProcess(server)
-	runner, err := hubRunnerDaemon(q, server, schedules)
-	if err != nil {
-		return err
-	}
-	if q.Headless && q.Continue != "" && q.Conversation != "" && runner.bootstrap == "" {
-		runner.bootstrap = q.Conversation // load it, so the continuation can start without a window
 	}
 	input, err := server.StdinPipe()
 	if err != nil {
@@ -116,32 +52,80 @@ func runChatDaemon(q Request) error {
 	server.Stderr = os.Stderr
 	if err = server.Start(); err != nil {
 		input.Close()
-		return fmt.Errorf("start remote Codex app-server: %w", err)
+		return fmt.Errorf("start the agent router: %w", err)
 	}
+	stopServer := func() { input.Close(); killPersistentChatProcess(server); _ = server.Wait() }
+	_ = os.Remove(paths.socket)
 	listener, err := net.Listen("unix", paths.socket)
 	if err != nil {
-		input.Close()
-		killPersistentChatProcess(server)
-		_ = server.Wait()
+		stopServer()
 		return err
 	}
-	if err = os.Chmod(paths.socket, 0600); err != nil {
-		listener.Close()
-		input.Close()
-		killPersistentChatProcess(server)
-		_ = server.Wait()
-		return err
-	}
-	defer listener.Close()
 	defer os.Remove(paths.socket)
-	state := chatDaemonState{WorkspaceID: q.ID, Workspace: workspace.Name, CWD: cwd, Conversation: q.Conversation, PID: os.Getpid(), CreatedAt: time.Now().UnixNano()}
-	if err = writeChatDaemonState(paths, state); err != nil {
-		input.Close()
-		killPersistentChatProcess(server)
-		_ = server.Wait()
-		return err
+	fail := func(err error) error { listener.Close(); stopServer(); return err }
+	if err = os.Chmod(paths.socket, 0600); err != nil {
+		return fail(err)
 	}
-	return serveChatDaemon(listener, server, input, output, paths, schedules, crunch, &state, runner)
+	schedules, err := newChatScheduleManager(paths.schedules)
+	if err != nil {
+		return fail(fmt.Errorf("load scheduled prompts: %w", err))
+	}
+	crunch, err := newChatCrunchManager(paths.crunch)
+	if err != nil {
+		return fail(fmt.Errorf("load crunch task: %w", err))
+	}
+	if q.Continue != "" && q.Conversation != "" {
+		// A turn interrupted elsewhere continues first (a failover).
+		if _, err = schedules.add(q.Conversation, q.Continue, time.Now().Add(time.Second)); err != nil {
+			return fail(err)
+		}
+	}
+	name := q.Workspace
+	if name == "" {
+		name = filepath.Base(q.Root)
+	}
+	state := chatDaemonState{WorkspaceID: q.ID, Workspace: name, CWD: q.Root, Conversation: q.Conversation, PID: os.Getpid(), CreatedAt: time.Now().UnixNano()}
+	if joined, loadErr := machine.Load(machine.Dir()); loadErr == nil {
+		state.Machine = joined.Name
+	}
+	if err = writeChatDaemonState(paths, state); err != nil {
+		return fail(err)
+	}
+	hooks := chatDaemonRunnerHooks{keepIdle: true}
+	if q.Headless {
+		hooks.bootstrap = q.Conversation // load it, so a continuation starts without a window
+	}
+	return serveChatDaemon(listener, server, input, output, paths, schedules, crunch, &state, hooks)
+}
+
+// sessionAgentServer starts Jara's agent router over this machine's Codex
+// app-server, with Claude Code when it is installed.
+func sessionAgentServer(q Request, cwd string) (*exec.Cmd, error) {
+	codex, err := exec.LookPath(protocol.CodexExecutable())
+	if err != nil {
+		return nil, fmt.Errorf("Jara needs the Codex CLI on PATH (Claude Code runs through it too); install it: %w", err)
+	}
+	codexArgs, err := configuredCodexArgs(q.CodexArgs)
+	if err != nil {
+		return nil, err
+	}
+	runtime := codexChatRuntime
+	runtime.binary = codex
+	binary, args, err := runtime.command(codexArgs)
+	if err != nil {
+		return nil, err
+	}
+	binary, args = agentServerCommand(binary, args, q.Runtime, q.AgentExplicit, q.AgentArgs)
+	server := exec.Command(binary, args...)
+	server.Dir = cwd
+	server.Env = append(os.Environ(), agentrouter.PortableThreadsEnv+"=1")
+	if os.Getenv("JARA_CLAUDE_BIN") == "" {
+		if claude, lookErr := exec.LookPath("claude"); lookErr == nil {
+			server.Env = append(server.Env, "JARA_CLAUDE_BIN="+claude)
+		}
+	}
+	isolatePersistentChatProcess(server)
+	return server, nil
 }
 
 func waitForChatDaemonPID(paths chatDaemonPaths) error {
@@ -154,53 +138,5 @@ func waitForChatDaemonPID(paths chatDaemonPaths) error {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	return fmt.Errorf("persistent Jara session launcher did not register its process")
-}
-
-func markChatDaemonWorkspaceLock(id string) (string, error) {
-	workspace, err := workspacePath(id)
-	if err != nil {
-		return "", err
-	}
-	path := filepath.Join(workspace+".lock", "chat-daemon.pid")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return "", err
-	}
-	if _, err = fmt.Fprintln(file, os.Getpid()); err != nil {
-		_ = file.Close()
-		_ = os.Remove(path)
-		return "", err
-	}
-	if err = file.Close(); err != nil {
-		_ = os.Remove(path)
-		return "", err
-	}
-	return path, nil
-}
-
-func chatDaemonWorkingDirectory(q Request, workspace Workspace) (string, error) {
-	cwd := workspace.Path
-	if q.Worktree {
-		name := worktreeName(workspace, q.ID)
-		cwd = filepath.Join(fsutil.DataRoot(), "worktrees", name)
-		if err := os.MkdirAll(filepath.Dir(cwd), 0700); err != nil {
-			return "", err
-		}
-		if err := runGit(workspace.Path, "worktree", "add", "-b", name, cwd, "HEAD"); err != nil {
-			return "", fmt.Errorf("create remote worktree: %w", err)
-		}
-	}
-	if q.Subdir != "" && q.Subdir != "." {
-		var err error
-		cwd, err = safePath(cwd, q.Subdir)
-		if err != nil {
-			return "", err
-		}
-	}
-	info, err := os.Lstat(cwd)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return "", fmt.Errorf("remote working directory is unavailable: %s", cwd)
-	}
-	return cwd, nil
+	return fmt.Errorf("the session's launcher did not register its process")
 }

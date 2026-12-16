@@ -1,5 +1,3 @@
-//go:build linux
-
 package jara
 
 import (
@@ -8,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -69,14 +68,28 @@ func TestDaemonReloadRestartsAnIdleDaemon(t *testing.T) {
 	}
 }
 
-func TestDaemonReloadWaitsForBusyWorkspaces(t *testing.T) {
+func TestDaemonReloadWaitsForBusySessions(t *testing.T) {
 	_, restarts := fakeDaemonForReload(t)
-	locks := filepath.Join(os.Getenv("JARA_DATA"), "workspaces")
-	if err := os.MkdirAll(filepath.Join(locks, "w-0123456789abcdef.lock"), 0700); err != nil {
+	// A session daemon mid-turn: this test process stands in for it.
+	paths, err := chatDaemonPathSet("w-busy")
+	if err != nil {
 		t.Fatal(err)
 	}
+	pid := os.Getpid()
+	state := chatDaemonState{WorkspaceID: "w-busy", Workspace: "demo", ActiveTurn: true, PID: pid}
+	if err = writeChatDaemonState(paths, state); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []struct {
+		path string
+		data string
+	}{{paths.pid, strconv.Itoa(pid) + "\n"}, {paths.socket, ""}} {
+		if err = os.WriteFile(file.path, []byte(file.data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	out, err := captureStdout(t, reloadDaemon)
-	if err != nil || restarts.Load() != 0 || !strings.Contains(out, "until its sessions are idle") || !strings.Contains(out, "w-0123456789abcdef") {
+	if err != nil || restarts.Load() != 0 || !strings.Contains(out, "until its sessions are idle") || !strings.Contains(out, "demo is working") {
 		t.Fatalf("reload while busy: err %v, %d restarts, output %q", err, restarts.Load(), out)
 	}
 }

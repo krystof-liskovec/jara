@@ -2,478 +2,138 @@
 
 **Just Another Remote Agent**
 
-Jara is a conversation interface for coding agents, in any folder on your machine:
-streamed replies, saved sessions, multiline prompts, explicit approvals and
-questions, and agent activity tracking ([conversation interface](docs/conversation-interface.md)).
-Codex and Claude Code are its providers ([providers](docs/agent-providers.md)): a
-new conversation starts on your default one, and `/model` switches between them
-mid-conversation. Each agent CLI owns inference, its authentication, and tools.
-Nothing else is needed: no server, SSH or Docker.
+Jara runs coding agents (Codex and Claude Code) for you on a small swarm of
+machines, and keeps every conversation in one place. Start a turn on your
+laptop, close the lid, and a server finishes it. Open the laptop again and the
+workspace comes back to your folder. Follow along from your phone over SSH
+at any point.
 
-Optionally attach a remote host (Docker, Compose, or [installed directly](docs/direct-host.md), over standard OpenSSH) for
-[device handoffs](docs/local-runner.md): the host keeps a shared copy, continues
-a turn when your laptop sleeps, and lets a phone or another computer follow the
-conversation. Hosts also offer SFTP, VS Code Remote SSH and port forwarding.
+- **The control plane** holds the truth: workspaces, conversations,
+  checkpoints, the provider logins, MCP servers, and the list of machines. It
+  never runs an agent. It is the only thing you reach over SSH.
+- **Workers** are servers. They run sessions the control plane gives them and
+  listen to nothing else; you reach them through the control plane.
+- **Clients** are workstations. They run sessions in your own folders, open
+  chat windows on any workspace, and keep working offline, uploading
+  afterwards.
 
-On hosts, `JARA_CODEX_ARGS` sets Codex startup arguments (none by default).
-Delegated agent tasks run in tmux sessions there; `JARA_MAX_SESSIONS` caps them
-(500), and detached ones expire 24 hours after their last attachment unless an
-agent is verifiably active (`JARA_SESSION_IDLE_TIMEOUT`, `0` disables).
+The conversation interface is the same everywhere: streamed replies, approvals
+and questions, queued and scheduled prompts, and `/model` to switch between
+Codex and Claude Code mid-conversation
+([conversation interface](docs/conversation-interface.md),
+[controls](docs/conversation-controls.md)).
 
-**Security status:** a focused review found a startup privilege escalation,
-which has been fixed and regression tested. Treat this as a development prototype
-until remaining items in the [security review](docs/security-review.md) are
-addressed; the optional privileged Docker sidecar is for trusted workloads.
+Linux only. The design and its reasoning are in [docs/design.md](docs/design.md);
+the protocol, store and update specifications are under [docs/v2](docs/v2).
 
-## Build the client
+## Install the CLI
 
-Requires Go 1.27.3+ or Docker (the installer uses Go 1.27.3 if needed). Remotes
-also need `ssh`, and Git locally for repository discovery and cloning unpublished commits.
+Requires Go 1.27.3+ or Docker (the installer then builds in Docker).
 
 ```sh
 ./install.sh
 ```
 
-This installs `jara` into `~/.local/bin` without modifying your shell `PATH`, and
-embeds a fresh deployment bundle without modifying the checked-in archive. If the
-[background daemon](docs/local-runner.md#background-daemon) runs, it restarts
-it on the new binary once no session is busy (`jara daemon reload`).
+This installs `jara` into `~/.local/bin` and embeds the source bundle the
+installers below send to a host. If the client daemon runs, it restarts on the
+new binary once no session is busy.
 
-## Use it on this device
+## Set up a control plane
 
-Install the Codex CLI (and Claude Code if you like) and sign in with each CLI as
-usual. Then, in any project folder:
+On any Linux host with Docker that your machines can reach over SSH:
 
 ```sh
-jara               # open or continue this folder's conversation
-jara new           # a new conversation;  jara resume  picks an earlier one
-jara new --agent claude   # start it on Claude Code; /model switches inside
+jara cp install admin@cp.lan [--port 2222]
 ```
 
-The session keeps running when you close the window; `jara` or `jara attach` reattaches, `jara ps` lists running sessions on every machine, `jara daemon install` keeps them in a [background service](docs/local-runner.md#background-daemon), and devices that allow it, or join with a code, form a [network](docs/network.md).
-`jara setup` checks the installed CLIs. Without Codex, Claude Code opens in its
-own terminal. A folder stays local until you attach it to a remote.
-
-## Add a remote host
-
-Run `jara setup` and choose `remote` to reuse a saved remote, connect to a Jara
-server (enter its SSH address and key), deploy a new Linux Docker host, or
-install Jara directly on a machine without Docker (`jara remote install NAME
---host HOST`; see [direct install](docs/direct-host.md)). Setup
-also offers to register Docker host access for upgrades; rerun it with the same
-remote name to add that later. Deployments need Docker and `tar` on the host; the
-guide can generate a service key or reuse yours, transfers the source bundled in
-the CLI, and runs native `docker build`/`docker run`. Docker installation and
-firewall rules remain host-specific; see [host setup](#deploy-on-a-linux-docker-host).
-Debian/Ubuntu AppArmor defaults are detected and handled for Codex's sandbox.
-For a noninteractive client setup, use:
+It builds the control plane's image there, starts it, authorizes your SSH key
+as the owner's, and prints the host key and a first invite code for this
+workstation. Everything else is done on the control plane, as its `cp` user:
 
 ```sh
-jara remote add work --host my-agent-alias
-jara auth codex --remote work
-jara auth claude --remote work   # optional: paste a token from `claude setup-token`
+ssh -p 2222 cp@cp.lan
+jara cp auth codex          # sign the control plane in (device code)
+jara cp auth claude         # store a claude setup-token
+jara cp auth git github.com # a token for HTTPS Git hosts
+jara cp config set git-name "Your Name"
+jara cp config set git-email you@example.com
+jara cp mcp add NAME …      # MCP servers every session gets
 ```
 
-Configure commit name/email separately with [Git identity settings](docs/git-identity.md).
+Machines never sign in themselves: the control plane lends each session the
+login it needs and keeps refreshing it.
 
-Attach a folder with `jara --remote work` (a Git repository reuses a checkout or
-clones it; a non-Git folder needs `--copy`). The agent keeps running on your device
-and the host receives its conversations, including earlier local ones; see
-[device handoffs](docs/local-runner.md). After that, `jara` in the folder uses the remote.
-Without an SSH alias, pass `--port`, `--user` and `--identity` to `remote add`.
-`jara menu` covers workspaces, remotes, credentials and a GitLab/Gitea repository
-browser; `jara clone URL` clones remotely and opens the conversation.
-
-Use `jara workspace list [--remote NAME]` to inspect stored workspaces and
-`jara workspace delete ID [--remote NAME]` to permanently remove one. Deletion
-asks for confirmation and refuses workspaces with running sessions. The same is
-in `jara menu` (*Delete a remote project*) and on each project's last row in the
-`jara connect` launcher.
-
-`jara deployment uninstall work` stops a guided deployment and removes its files,
-keeping workspace data, Codex login and Git credentials in Docker volumes (local
-workspace links stay for redeployment). `--volumes` also deletes that data and the
-host key; verify the new fingerprint after reinstalling. Uninstall asks before
-removing a Jara-generated local key pair. `jara remote remove NAME` forgets a remote.
-
-The client also builds for macOS, where terminal and editor behavior is unvalidated.
-
-## Deploy on a Linux Docker host
-
-For manual deployments, check out this repository on the host and use Docker
-Compose. The guided `jara setup` path uses native Docker commands instead.
+## Join this workstation as a client
 
 ```sh
-~/.local/bin/jara environment --out deploy/.env
-# Put your PUBLIC SSH key(s) in deploy/authorized_keys.
-docker compose --env-file deploy/.env -f deploy/compose.yaml up -d --build
+jara join jara2.…           # the code jara cp install printed
+jara daemon install         # keep the link in a user service
 ```
 
-Without `--codex-version`, Jara resolves npm's latest stable Codex release and
-records that exact version in `deploy/.env`. Rebuilds stay pinned to that version;
-use the host updater to select a newer one.
-Pass `--codex-version VERSION` when you want a specific release. Resolving latest
-requires network access to the npm registry.
-
-The generated configuration binds SSH to host loopback on port 2222. To connect
-directly from another machine, set `JARA_SSH_BIND` to the host's reachable interface
-address and allow that port, or use an existing SSH jump host/tunnel. Guided host
-deployment defaults to `0.0.0.0` so the service can be reached remotely; restrict
-port 2222 with the host firewall to the networks you trust.
-
-Jara's menus ask the connected terminal for its background color (OSC 11) to
-match its theme, including over plain SSH. If the terminal does not answer, they
-use `#262626`; `JARA_TMUX_BACKGROUND` remains available as an optional override.
-
-Print the host fingerprint through your trusted host access:
+Then, in any project folder:
 
 ```sh
-docker compose --env-file deploy/.env -f deploy/compose.yaml exec agent \
-  ssh-keygen -lf /var/lib/jara/ssh/ssh_host_ed25519_key.pub
+jara client add             # the folder becomes a workspace, as it is now
+jara                        # a chat window on it, running here
+jara new                    # a new conversation;  jara resume  picks one
+jara --on build-1           # run it on a worker instead
 ```
 
-Verify it against the first connection prompt. Host keys and `/home/agent` live in
-named volumes. Rebuilds preserve files and conversation history; processes stop
-when their container stops. Do not use `down -v` if you want to retain this data.
+A Git checkout keeps its branch, unpublished commits and uncommitted edits; a
+plain folder gets a Git directory Jara keeps outside it. When the workspace
+returns from a worker, your branch is fast-forwarded only if you have not moved
+it; otherwise the worker's work is kept on a `jara/aside-…` branch.
 
-For multiple containers, use distinct Compose project names (`-p personal`,
-`-p work`) and SSH ports. Each project gets separate volumes and host keys.
-Set `AUTHORIZED_KEYS_FILE` to select a different public-key file per environment.
-Agents run as `agent`, without sudo or access to the host Docker socket.
-Optional [Docker-in-Docker support](docs/docker.md) adds a separate rootless
-daemon per environment, Docker Compose and Buildx. Enable it with
-`jara environment --docker` and the documented Compose overlay.
-The Docker deployment uses a scoped seccomp profile and permits the nested mount
-namespace setup Codex needs for its workspace sandbox. Codex permissions follow
-its configuration and any explicitly supplied startup arguments. See
-[verification and sandbox details](docs/verification.md).
-
-## Plain SSH and phones
-
-Connect from Termius or another SSH client as `agent`, then run `jara connect` for
-the workspace/running-session browser. No Jara installation is needed on the phone.
-Set Termius's host Startup Command to `jara connect` to open it on connection.
-It starts new conversations, opens sessions on linked devices, hops to other
-hosts, and adapts to terminal size with single-key selection and paging.
-See [phone setup, keys and direct workspace commands](docs/plain-ssh.md).
-
-## Register and connect
+## Add workers
 
 ```sh
-jara remote add work --host example.org --port 2222 --user agent --identity /path/to/key
-jara remote list
-jara remote use work   # rank several: jara remote order work backup; standby: jara remote standby backup
-jara doctor
-jara auth codex
+ssh -p 2222 cp@cp.lan jara cp invite --worker --name build-1 [--labels gpu]
+jara worker install admin@build-1.lan --code jara2.…
 ```
 
-Existing SSH aliases and jump hosts work: `--host my-agent-alias`. `JARA_SSH_CONFIG`
-selects an alternative OpenSSH configuration file. The default configuration is
-`jara/config.json` in the OS user configuration directory; `JARA_CONFIG`
-overrides it.
-For a guided deployment, use `jara key install --remote work --public-key ~/.ssh/phone.pub`
-after generating the pair with `jara keygen --out ~/.ssh/phone`. Manual Compose
-deployments still use `deploy/authorized_keys`. Guided keys can be listed and
-removed with `jara key list` and `jara key remove --fingerprint SHA256:...`.
-Passphrase setup is handled by OpenSSH.
-Commands that update the configuration at the same time keep each other's changes;
-only the same setting changed both ways fails, asking you to retry. An interrupted
-update leaves no lock behind (a `config.json.lock` directory from an older Jara can be
-removed).
+The worker runs in Docker with Codex, Claude Code and mise, and no sshd. A bare
+metal worker runs `jara join CODE` and then `jara worker run` under systemd.
+Give a worker container `--stop-timeout 30` so it can hand its sessions over
+when it stops; the installer does.
 
-From a repository:
+## Phones and other windows
+
+Add a phone's key on the control plane with `jara cp keys add FILE
+--connect-only`. Its SSH session then opens the launcher: every workspace, its
+conversations, and the machines, with start, open, move and stop.
+
+## What happens when a machine goes away
+
+- A worker or client that shuts down or sleeps hands its sessions over within
+  seconds; one that loses power is replaced after 30 seconds of silence. The
+  turn continues on another worker in the same agent session, and queued and
+  scheduled prompts move with it.
+- Failover only ever targets workers. A client's workspace goes back to the
+  client when it returns and the session is idle.
+- A client without the control plane keeps working. Its turns upload when it
+  is back; if the workspace moved meanwhile, they are stored as a fork instead.
+
+## Updates
+
+`jara cp upgrade VERSION BINARY` upgrades the control plane, rolling back if
+the new version does not come up. It then publishes itself as a release:
+workers update one at a time, each after its turns finish, and clients are
+offered the update when `jara` starts (`jara client update` installs it now).
+
+## Other commands
+
+`jara cp`, `jara client` and `jara worker` alone list their commands. Among
+them: `jara client shell WORKER` and `jara client forward WORKER PORT` reach a
+worker through the control plane, and `jara cp audit` shows who did what.
+
+## Development
 
 ```sh
-jara                 # Offer an existing checkout or clone, subsequently reopen
-jara --clone         # Skip workspace discovery and clone confirmation
-jara resume --latest   # Resume the latest conversation
-jara --remote work   # Select and remember this remote for this checkout
-jara new --worktree  # Additional session in a separate Git worktree
+go test ./...                 # fake agents; no network or logins
+staticcheck ./...
+python3 scripts/cp_e2e.py     # a control plane, workers and a client in Docker
 ```
 
-Cloning reproduces the local branch and commit, including unpublished history via
-a Git bundle. Private repositories need remote Git credentials; run
-`jara auth git --remote NAME` before cloning to import or enter them. Local
-working edits are not part of the Git bundle. Before starting a session, Jara
-asks whether to sync local changes that have not already been transferred.
-Ignored files remain excluded. If local deletions are pending, the prompt says
-that accepting will also remove those files remotely. Launching from a
-repository subdirectory preserves that relative path.
-
-From another folder:
-
-```sh
-jara --copy          # Initial file copy, then open the conversation
-jara                 # Reopen the associated copied workspace
-jara sessions        # The remote's launcher: projects and conversations
-```
-
-`/detach` leaves the session running; disconnecting SSH does too. Opening the
-folder again reconnects to it rather than starting a duplicate, and several
-windows can follow the same conversation. `jara new` starts another
-conversation in the same files.
-
-## Additional Codex arguments
-
-Guided setup can save default Codex arguments on the Jara host, one argument per
-prompt. You can inspect, replace, or clear them later. Upgrade existing guided
-deployments once with `jara deployment upgrade NAME` to add this host setting:
-
-```sh
-jara config codex-args show --remote jellyfish
-jara config codex-args set --remote jellyfish -- --model gpt-6.1-sol
-jara config codex-args clear --remote jellyfish
-```
-
-Arguments are stored in the host's persistent Jara data. `set` replaces the
-host's saved defaults; `clear` returns to the deployment default. The settings
-apply when a new Codex process starts. Existing sessions keep their arguments.
-
-For manual deployments, `JARA_CODEX_ARGS` in the host deployment env file
-remains the default source. It accepts a JSON array of literal arguments. For
-example, to explicitly enable YOLO mode:
-
-```dotenv
-JARA_CODEX_ARGS='["--dangerously-bypass-approvals-and-sandbox"]'
-```
-
-The default is `[]`. The array is validated at startup and is available to both
-client connections and plain SSH `jara connect`. Values are never evaluated as
-shell commands.
-
-The client can also forward arguments for the current invocation:
-
-```sh
-jara -- --dangerously-bypass-approvals-and-sandbox
-jara --codex-arg=--model --codex-arg=gpt-6.1-sol
-jara new -- --model gpt-6.1-sol -c 'model_reasoning_effort="high"'
-```
-
-Saved host arguments replace the deployment default, followed by repeatable
-`--codex-arg` values and then tokens after `--`. Codex handles validation and
-duplicate options. They apply when a session starts; reconnecting to a running
-session keeps its arguments, so end it with `/quit` and reopen to change them.
-Plain SSH also supports `jara connect WORKSPACE_ID -- CODEX_ARGS...`.
-
-Opting into `--dangerously-bypass-approvals-and-sandbox` removes Codex's approval
-prompts and workspace sandbox. Codex can then access other workspaces and
-credentials available to the container's `agent` account. See the
-[security review](docs/security-review.md).
-
-## Paste images
-
-Press **Ctrl+V** with an image on the clipboard, or paste an image file's path,
-to attach it to a prompt; see [conversation controls](docs/conversation-controls.md).
-
-## Multiple Node and Go versions
-
-Projects can select independent toolchains in one container using `mise.toml`:
-
-```toml
-[tools]
-node = "20.20.0"
-go = "1.26.0"
-```
-
-Another project can select different versions and run concurrently. Jara installs
-missing versions before starting Codex, with a persistent shared installation
-cache. `.nvmrc`, `.node-version`, `.go-version` and supported `go.mod`/`go.work`
-directives also work. Codex's own launcher keeps its fixed image Node runtime.
-
-Use `jara tools` to inspect a workspace's selected versions and `jara tools install`
-to prepare them without opening Codex. [Project toolchain details](docs/project-toolchains.md)
-cover SSH/editor behavior, version-file semantics and deployment.
-
-## Transfer changes explicitly
-
-```sh
-jara sync push
-jara sync pull
-jara sync push --force  # Explicitly choose source on conflicts / override busy guard
-jara sync push --delete # Propagate deletions of previously synchronized files
-jara sync push --include-ignored # Explicitly include Git-ignored files
-```
-
-Reopening never automatically synchronizes or switches branches. Git commits
-transfer first by fast-forward, then only uncommitted edits as files
-([details](docs/design.md#repository-and-transfer-behavior)). Transfer tracks
-content hashes and previous endpoint states. Conflicts abort before writes;
-destination-only changes and files are preserved. Transfers into an active
-Jara-managed workspace need an explicit override; an idle, detached Jara chat
-session is stopped instead and resumes later. Editor writes are not locked:
-avoid editing the destination during transfer.
-
-Sync hashes a metadata manifest for every eligible file on each side, then sends
-content only for files selected by the sync plan; scanning still hashes every
-eligible file. Older hosts send full snapshots and sync commits as files until
-`jara deployment upgrade`. Current protocol limits: 64 MiB of changed file
-content per sync, held in memory; regular files and internal relative symlinks;
-no empty directory replication, Git index transfer, submodule transfer, or Git
-LFS object management. A failed I/O operation can leave earlier individual file
-updates in place; each regular file replacement is atomic, the batch is not.
-
-Git repositories use `git ls-files --cached --others --exclude-standard`.
-`.jaraignore` supports `*`, `?`, `**`, root anchoring, directory
-prefixes, comments, and ordered `!` exceptions. It is a documented subset of
-gitignore syntax (no bracket patterns or escaped whitespace). In non-Git folders,
-all regular files are eligible unless excluded; exclude credentials and generated
-directories explicitly. `.git` metadata is never copied.
-
-## Editors
-
-```sh
-jara config set editor code
-jara config set editor nvim --remote work
-jara edit
-jara edit --editor vim
-```
-
-VS Code needs its local `code` command and Remote SSH extension. Jara generates
-`~/.ssh/jara_config` and adds an Include to `~/.ssh/config`. Vim/Neovim must be
-selected in the environment build and run remotely.
-Import a configuration directory with conflict protection:
-
-```sh
-jara editor import nvim --source /path/to/nvim-config --remote work
-jara editor import vim --source /path/to/vim-config --remote work
-```
-
-Neovim configuration goes to `~/.config/nvim`; Vim configuration goes to `~/.vim`
-(use a `vimrc` file there). Plugins and their dependencies are not installed
-automatically. Missing editor binaries produce host setup instructions.
-
-Other local editors can use an explicit argument array; no shell interpolation:
-
-```sh
-jara config set editor-command custom '["my-editor","--ssh","{ssh_alias}","{remote_path}"]'
-jara config set editor custom
-```
-
-## Port forwarding
-
-```sh
-jara forward 3000,8000-8002
-jara reverse 5432,7000-7002
-jara tunnel --forward 3000,8000-8002 --reverse 5432,7000-7002
-jara forward 8080 --target 127.0.0.1:3000
-```
-
-Each port forwards to the same port on `127.0.0.1` at the other end by default.
-Comma lists and inclusive ranges work on `forward` and `reverse`; `tunnel` starts
-both directions in one SSH connection. Repeat `--forward` or `--reverse` as
-needed. `--forward-target` and `--reverse-target` set a common destination for
-that direction; `--target` does the same for `jara forward` or `jara reverse`.
-Each direction accepts at most 256 ports. Jara defaults listeners
-to loopback, and the SSH server enforces loopback for reverse listeners too. To
-allow other hosts to reach reverse listeners, set
-`JARA_GATEWAY_PORTS=clientspecified` in the host environment file and recreate
-the container; then pass `--remote-bind` explicitly. `--local-bind` controls
-laptop-side forward listeners. Ctrl-C closes all tunnels without stopping Codex.
-
-## Optional tools and provider tokens
-
-```sh
-jara environment --go-version 1.27.3 \
-  --node-version 22.22.0 --vim --nvim --glab-version 1.126.0 \
-  --tea-version 0.16.0 --out deploy/.env
-```
-
-Existing output files are never overwritten. Host owners update the saved file
-and rebuild. Application/tool versions are recorded; Debian package repositories
-are not snapshot-pinned, so builds are not byte-for-byte reproducible.
-
-Optional automatic Codex updates run on the Docker host. Guided deployments use
-native Docker and need no Compose plugin; run the command from the bundled
-deployment directory:
-
-```sh
-cd ~/.jara-deploy-personal
-jara host update --project jara-personal --check
-```
-
-New guided deployments use `~/.jara-deploy-NAME`. Existing deployments keep
-their recorded directory; upgrade and uninstall continue to support it.
-
-Existing Compose deployments can continue to use:
-
-```sh
-jara host update --project jara-personal --compose deploy/compose.yaml \
-  --env-file deploy/.env --check
-```
-
-Omit `--check` to apply an available stable update. The updater builds and tests a
-candidate, defers while terminals or SSH connections are open, blocks new Jara
-operations during replacement, and records the successful exact version in the
-env file. [Enable the optional hourly timer](docs/automatic-updates.md) to automate
-this. No timer is enabled by default.
-
-To update Jara itself on a host created by guided setup, run this from the local
-client after installing the newer CLI:
-
-```sh
-jara deployment upgrade work
-```
-
-It transfers the source embedded in the CLI, builds and validates a replacement
-with Docker on the host, defers while the environment is in use, and rolls back
-if the new container fails. The host needs no Git, Compose, or Jara installation.
-Workspace data and the Codex version pin are preserved. After a successful
-upgrade, Jara asks whether to remove the previous image used for rollback.
-
-To clone a private repository and push from the remote container, run this from
-the checkout before cloning:
-
-```sh
-jara auth git --remote work
-```
-
-Jara imports the current checkout's local Git credential when available, or asks
-for a username and hidden token. Guided setup offers this before an initial
-clone. HTTPS and standard SSH origins are supported; SSH origins are converted
-to HTTPS for the remote workspace, leaving the local origin unchanged. Custom SSH
-aliases or ports need an HTTPS origin.
-The token is stored in the remote's persistent home with mode `0600` and is shared
-by repositories on that Git instance. Its provider permissions determine which
-repositories it can access, and processes running as the container's `agent`
-account can use it. Use a least-privilege token. To supply it from a secure file
-instead of the prompt, use:
-
-```sh
-jara auth git --remote work --username USER --token-stdin < /secure/git-token
-```
-
-Provider CLI tokens can also be configured explicitly through stdin rather than
-command arguments:
-
-```sh
-jara auth gitlab --host gitlab.example.org --token-stdin < /secure/gitlab-token
-jara auth gitea --url https://gitea.example.org --token-stdin < /secure/gitea-token
-```
-
-Alternatively set `GITLAB_TOKEN_FILE` / `GITEA_TOKEN_FILE` on the Compose host to
-absolute token-file paths, and set `GITLAB_HOST` / `GITEA_URL`. Startup configures
-the selected provider CLI and HTTPS Git credential helper. Install that CLI in
-the image first. Tokens are stored by the provider in the persistent agent home;
-they are not build arguments or image-layer inputs. Repeated startup with the
-same token is skipped; a new token replaces the Tea login Jara manages for that
-instance.
-Jara also stores the token with permissions 0600 for repository API browsing.
-
-## Status and verification
-
-Native conversation migration is **unavailable**, with an explicit error and no
-source changes. See [migration findings](docs/migration.md). No summary fallback
-is substituted automatically.
-
-Run `go test -shuffle=on ./...`, `go vet ./...`, and `staticcheck ./...` for local checks, and the tests again after a Codex upgrade
-(they check its app-server protocol). Shuffling catches tests that depend on what an earlier test left behind; a failure prints
-the `-test.shuffle` seed that reproduces it. Use `go test -race -shuffle=on ./...` when a C compiler is available. Container build and transport test commands are in the [verification guide](docs/verification.md#repeat-the-tests).
-
-The transport test (`scripts/e2e.py`) uses temporary keys and a fake Codex
-app-server behind Jara's interface; `scripts/toolchains_e2e.py` runs the actual
-Compose deployment with real Codex processes and project toolchains. Neither
-needs credentials or inference.
-
-One authorized live turn has also been verified; see the [verification report](docs/verification.md)
-for the exact scope and the sandbox issue it exposed. [Agreed design](docs/design.md)
-distinguishes the target behavior from remaining implementation work.
+Tests never touch your real Jara, Codex or Claude data. Two opt-in tests use
+the installed CLIs: `JARA_REAL_CODEX_TEST=1` and `JARA_REAL_CLAUDE_TEST=1`; see
+the [conversation interface](docs/conversation-interface.md#preview-limitations).

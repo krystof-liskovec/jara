@@ -34,29 +34,6 @@ type appConnection struct {
 	closed   sync.Once
 }
 
-func startChatServer(binary string, args []string, stderr io.Writer) (*appConnection, error) {
-	return startChatServerCommand(exec.Command(binary, args...), stderr)
-}
-
-func startChatServerCommand(cmd *exec.Cmd, stderr io.Writer) (*appConnection, error) {
-	cmd.Stderr = stderr
-	isolateChatProcess(cmd)
-	input, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	output, err := cmd.StdoutPipe()
-	if err != nil {
-		input.Close()
-		return nil, err
-	}
-	if err = cmd.Start(); err != nil {
-		input.Close()
-		return nil, err
-	}
-	return newAppConnection(cmd, input, output), nil
-}
-
 func startChatConnection(connection io.ReadWriteCloser) *appConnection {
 	return newAppConnection(nil, connection, connection)
 }

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -38,7 +37,9 @@ type chatDaemonState struct {
 	// ClientPIDs are the processes of the other attached clients (0 when unknown).
 	ClientPIDs []int `json:"client_pids,omitempty"`
 	PID        int   `json:"pid"`
-	CreatedAt  int64 `json:"created_at"`
+	// Machine is the name this machine joined its control plane with.
+	Machine   string `json:"machine,omitempty"`
+	CreatedAt int64  `json:"created_at"`
 	// opened lists the conversations windows opened in this session.
 	opened map[string]bool
 }
@@ -106,166 +107,71 @@ func chatDaemonRunning(id string) bool {
 	return err == nil && chatDaemonPID(paths) != 0
 }
 
-func validateExistingChatDaemonRequest(request Request) error {
-	if request.Worktree {
-		return fmt.Errorf("close the persistent Jara session before starting a separate worktree session")
-	}
-	state, ok := readChatDaemonState(request.ID)
-	if request.New && ok && state.ActiveTurn {
-		return fmt.Errorf("a turn is already running in this workspace; wait for it to finish before starting another")
-	}
-	return nil
-}
-
-func recoverChatDaemonWorkspaceLock(id string) error {
-	workspace, err := workspacePath(id)
-	if err != nil {
-		return err
-	}
-	gate, err := lockLifecycle()
-	if err != nil {
-		return err
-	}
-	defer gate()
-	lock := workspace + ".lock"
-	recovered, err := recoverWorkspaceLock(lock)
-	if err != nil {
-		return err
-	}
-	if !recovered {
-		return fmt.Errorf("workspace operation is active or its lock is too recent to recover: %s", lock)
-	}
-	return nil
-}
-
-func chatDaemonSessions() []Session {
-	dir := filepath.Join(fsutil.DataRoot(), "chat")
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	var out []Session
-	for _, entry := range entries {
-		if !strings.HasSuffix(entry.Name(), ".json") {
-			continue
-		}
-		id := strings.TrimSuffix(entry.Name(), ".json")
-		state, ok := readChatDaemonState(id)
-		if !ok {
-			continue
-		}
-		name := "jara-chat-" + strings.TrimPrefix(id, "w-")
-		if len(name) > 24 {
-			name = name[:24]
-		}
-		activity := "idle"
-		if state.ActiveTurn {
-			activity = "running"
-		}
-		attached := state.AttachedClients
-		if attached == 0 && state.Attached {
-			attached = 1
-		}
-		session := Session{Name: name, Workspace: id, ChatDaemon: true, CreatedAt: state.CreatedAt, Conversation: state.Conversation, Attached: attached, AgentState: activity}
-		if info, err := entry.Info(); err == nil {
-			session.LastAttach = info.ModTime().Unix() // the state file changes on attach and turn events
-		}
-		out = append(out, session)
-	}
-	return out
-}
-
-func ensureChatDaemon(q Request) (net.Conn, bool, error) {
+// startSessionDaemon starts the workspace's session daemon unless one runs,
+// and connects to it. A start directory serializes concurrent starts.
+func startSessionDaemon(q Request) (net.Conn, error) {
 	paths, err := chatDaemonPathSet(q.ID)
 	if err != nil {
-		return nil, false, err
-	}
-	if conn, dialErr := net.DialTimeout("unix", paths.socket, 250*time.Millisecond); dialErr == nil {
-		if err = validateExistingChatDaemonRequest(q); err != nil {
-			_ = conn.Close()
-			return nil, false, err
-		}
-		return conn, false, nil
+		return nil, err
 	}
 	deadline := time.Now().Add(chatDaemonStartupTimeout)
 	for time.Now().Before(deadline) {
 		if conn, dialErr := net.DialTimeout("unix", paths.socket, 250*time.Millisecond); dialErr == nil {
-			if err = validateExistingChatDaemonRequest(q); err != nil {
-				_ = conn.Close()
-				return nil, false, err
-			}
-			return conn, false, nil
+			return conn, nil
 		}
-		pid := chatDaemonPID(paths)
-		if pid == 0 {
+		if chatDaemonPID(paths) == 0 {
 			if err = os.Mkdir(paths.start, 0700); err == nil {
-				conn, managed, startErr := startChatDaemon(q, paths)
+				conn, startErr := spawnSessionDaemon(q, paths)
 				_ = os.Remove(paths.start)
-				return conn, managed, startErr
+				return conn, startErr
 			} else if !os.IsExist(err) {
-				return nil, false, err
+				return nil, err
 			} else if info, statErr := os.Stat(paths.start); statErr == nil && time.Since(info.ModTime()) > time.Minute {
 				_ = os.Remove(paths.start)
 			}
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if log, readErr := os.ReadFile(paths.log); readErr == nil && len(log) > 0 {
-		return nil, false, fmt.Errorf("remote chat service did not start: %s", strings.TrimSpace(string(log)))
-	}
-	return nil, false, fmt.Errorf("remote chat service did not become ready")
+	return nil, fmt.Errorf("the session did not become ready")
 }
 
-func startChatDaemon(q Request, paths chatDaemonPaths) (net.Conn, bool, error) {
-	if err := recoverChatDaemonWorkspaceLock(q.ID); err != nil {
-		return nil, false, err
-	}
-	active, err := activeSessions()
-	if err != nil {
-		return nil, false, err
-	}
-	for _, session := range active {
-		if session.Workspace == q.ID && !session.ChatDaemon {
-			return nil, true, nil
-		}
-	}
-	if q.Conversation == "" && !q.New && !q.Resume && !q.ResumeLatest {
+func spawnSessionDaemon(q Request, paths chatDaemonPaths) (net.Conn, error) {
+	if q.Conversation == "" && !q.New {
 		var previous chatDaemonState
 		if data, readErr := os.ReadFile(paths.state); readErr == nil && json.Unmarshal(data, &previous) == nil && previous.WorkspaceID == q.ID {
 			q.Conversation = previous.Conversation
 		}
 	}
-	if err = os.Remove(paths.socket); err != nil && !os.IsNotExist(err) {
-		return nil, false, err
-	}
-	if err = os.Remove(paths.log); err != nil && !os.IsNotExist(err) {
-		return nil, false, err
+	for _, stale := range []string{paths.socket, paths.log} {
+		if err := os.Remove(stale); err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
 	}
 	pid, err := startChatDaemonProcess(q, paths.log)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err = fsutil.WritePrivateFile(paths.pid, []byte(strconv.Itoa(pid)+"\n")); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	deadline := time.Now().Add(chatDaemonStartupTimeout)
 	for time.Now().Before(deadline) {
 		if conn, dialErr := net.DialTimeout("unix", paths.socket, 250*time.Millisecond); dialErr == nil {
-			return conn, false, nil
+			return conn, nil
 		}
 		if chatDaemonPID(paths) == 0 {
 			// The process drops its PID file before its error reaches the log.
 			for wait := 0; wait < 10; wait++ {
 				if log, readErr := os.ReadFile(paths.log); readErr == nil && len(log) > 0 {
-					return nil, false, fmt.Errorf("remote chat service failed: %s", strings.TrimSpace(string(log)))
+					return nil, fmt.Errorf("the session failed: %s", strings.TrimSpace(string(log)))
 				}
 				time.Sleep(50 * time.Millisecond)
 			}
-			return nil, false, fmt.Errorf("remote chat service exited during startup")
+			return nil, fmt.Errorf("the session exited while starting")
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return nil, false, fmt.Errorf("remote chat service startup timed out")
+	return nil, fmt.Errorf("the session's start timed out")
 }
 
 // errChatDaemonStopped means the session's process exited while a client
@@ -293,36 +199,6 @@ func connectExistingChatDaemon(id string) (net.Conn, error) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	return nil, fmt.Errorf("persistent Jara session did not accept a connection")
-}
-
-func proxyChatDaemon(conn net.Conn) error {
-	defer conn.Close()
-	input := make(chan error, 1)
-	output := make(chan error, 1)
-	go func() {
-		_, err := io.Copy(conn, os.Stdin)
-		input <- err
-	}()
-	go func() {
-		_, err := io.Copy(os.Stdout, conn)
-		output <- err
-	}()
-	var err error
-	select {
-	case err = <-output:
-		// The session closed this client (for example, it handed the
-		// workspace to another machine). Exit now so the client sees the end
-		// instead of waiting for input that will not come.
-	case err = <-input:
-		_ = conn.Close()
-		if other := <-output; err == nil {
-			err = other
-		}
-	}
-	if err != nil && !strings.Contains(err.Error(), "closed network connection") {
-		return err
-	}
-	return nil
 }
 
 func writeChatDaemonReady(conn net.Conn, ready remoteChatServerReady) error {

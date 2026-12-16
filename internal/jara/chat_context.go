@@ -87,7 +87,6 @@ func (u *chatUI) runChatCompactCommand(args string) error {
 	u.busy, u.cancel = true, false
 	u.turnStartedAt = time.Now()
 	u.setActivityLabel("Compacting context")
-	u.setAgentState("running")
 	return u.requestWithAction("thread/compact/start", map[string]string{"threadId": u.thread}, "")
 }
 
@@ -102,7 +101,6 @@ func (u *chatUI) failChatCompact(message string) {
 	u.busy = false
 	u.turnStartedAt = time.Time{}
 	u.setActivityLabel("")
-	u.setAgentState("idle")
 	u.printRole("system", "Could not compact the conversation: "+chatText(message)+"\n")
 }
 

@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"testing"
 	"time"
+
+	"krystof.liskovec/jara/internal/buildinfo"
 )
 
 func TestInstalledCodexAppServerMetadataSmoke(t *testing.T) {
@@ -29,7 +31,7 @@ func TestInstalledCodexAppServerMetadataSmoke(t *testing.T) {
 	t.Cleanup(connection.close)
 
 	initialize, err := requestInstalledCodex(ctx, connection, "initialize", map[string]any{
-		"clientInfo": map[string]string{"name": "jara-smoke-test", "title": "Jara smoke test", "version": Version},
+		"clientInfo": map[string]string{"name": "jara-smoke-test", "title": "Jara smoke test", "version": buildinfo.Version()},
 	})
 	if err != nil {
 		t.Fatal(err)

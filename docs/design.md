@@ -2,8 +2,8 @@
 
 Confirmed by the project owner on 2026-12-16. This replaces the peer-to-peer
 design of 2026-10-30 (remote hosts, devices, runner leases and standby hosts),
-which stays in Git history. Until the [cut-over](v2/plan.md) the other
-documents in `docs/` describe the current (v1) implementation.
+which stays in Git history with its implementation. v1 was removed at the
+[cut-over](v2/plan.md#phase-9-cut-over-and-removal).
 
 Specifications: [implementation plan](v2/plan.md),
 [link protocol](v2/link-protocol.md), [control plane store](v2/store.md),
@@ -40,8 +40,8 @@ place, and the rest of the system executes.
 6. The CP holds the **provider credentials** (Codex, Claude Code) and lends them
    to machines.
 7. **Single user** per CP for now.
-8. **Big cut-over**: v2 does not interoperate with v1. An import command brings
-   v1 workspaces and conversations in.
+8. **Big cut-over**: v2 does not interoperate with v1 and imports nothing from
+   it; v1's code is removed (decided 2026-12-16).
 9. Registration keeps v1's **one-time invite code**, issued by the CP.
 10. A CP update **rolls out to its workers automatically**. Clients update
     themselves, offered on start.

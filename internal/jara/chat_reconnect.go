@@ -75,14 +75,6 @@ func (u *chatUI) connectionLost(cause error) bool {
 	return true
 }
 
-// moveConnection moves the window to another place's session: connect opens
-// it now, and later reconnects use later. The old connection was told to
-// hand over.
-func (u *chatUI) moveConnection(connect, later chatReconnector, label, message, notice string) {
-	u.reconnect, u.moveNotice = later, notice
-	u.startReconnect(connect, label, message)
-}
-
 // startReconnect leaves the current connection and connects again with
 // connect, retrying with backoff.
 func (u *chatUI) startReconnect(connect chatReconnector, label, message string) {
@@ -95,7 +87,6 @@ func (u *chatUI) startReconnect(connect chatReconnector, label, message string) 
 	u.items = map[string]json.RawMessage{}
 	u.chatTurnState = chatTurnState{busy: true}
 	u.setActivityLabel(label)
-	u.setAgentState("starting")
 	u.printRole("system", message)
 	u.reconnectRuns = make(chan chatReconnectResult, 1)
 	u.reconnectStop = make(chan struct{})
@@ -172,7 +163,6 @@ func (u *chatUI) acceptReconnect(result chatReconnectResult) error {
 	}
 	u.reconnectRuns, u.reconnectStop = nil, nil
 	u.c = result.conn
-	noteChatRunner(result.ready)
 	u.connected = result.ready.Initialized
 	u.attachedTurnActive = result.ready.ActiveTurn
 	if u.attachedTurnActive {
