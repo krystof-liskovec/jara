@@ -57,6 +57,9 @@ type sessions struct {
 	// offline marks held leases whose session ran while the client was not
 	// linked; the control plane decides on them when it links again.
 	offline map[string]bool
+	// pending are workspaces this client added while offline, which the
+	// control plane learns of at the next link (registerPending).
+	pending map[string]wire.AddParams
 	// started marks held leases whose session was started: one still
 	// preparing (cloning) has no session yet, which is not an ended one.
 	started map[string]bool
@@ -68,16 +71,17 @@ type sessions struct {
 }
 
 type leaseFile struct {
-	Epochs  map[string]int64 `json:"epochs"`
-	Held    map[string]bool  `json:"held"`
-	Offline map[string]bool  `json:"offline,omitempty"`
+	Epochs  map[string]int64          `json:"epochs"`
+	Held    map[string]bool           `json:"held"`
+	Offline map[string]bool           `json:"offline,omitempty"`
+	Pending map[string]wire.AddParams `json:"pending,omitempty"`
 }
 
 func leasesPath(dir string) string { return filepath.Join(dir, "leases.json") }
 
 func newSessions(dir string, host Host, logger *log.Logger) *sessions {
 	s := &sessions{dir: dir, host: host, logger: logger, epochs: map[string]int64{}, held: map[string]bool{}, offline: map[string]bool{},
-		started: map[string]bool{}, last: map[string]string{}, sleeping: make(chan chan struct{})}
+		pending: map[string]wire.AddParams{}, started: map[string]bool{}, last: map[string]string{}, sleeping: make(chan chan struct{})}
 	var saved leaseFile
 	if data, err := os.ReadFile(leasesPath(dir)); err == nil && json.Unmarshal(data, &saved) == nil {
 		for w, e := range saved.Epochs {
@@ -85,6 +89,9 @@ func newSessions(dir string, host Host, logger *log.Logger) *sessions {
 		}
 		for w, o := range saved.Offline {
 			s.offline[w] = o
+		}
+		for w, p := range saved.Pending {
+			s.pending[w] = p
 		}
 		for w, h := range saved.Held {
 			// Held before a restart: started, or it never will be and
@@ -97,7 +104,7 @@ func newSessions(dir string, host Host, logger *log.Logger) *sessions {
 
 // save writes the leases; the caller holds mu.
 func (s *sessions) save() error {
-	return fsutil.WriteJSON(leasesPath(s.dir), leaseFile{Epochs: s.epochs, Held: s.held, Offline: s.offline})
+	return fsutil.WriteJSON(leasesPath(s.dir), leaseFile{Epochs: s.epochs, Held: s.held, Offline: s.offline, Pending: s.pending})
 }
 
 func staleEpoch(workspace string, have, got int64) error {

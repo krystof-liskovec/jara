@@ -22,6 +22,9 @@ type Added struct {
 	Name      string `json:"name"`
 	Path      string `json:"path"`
 	GitDir    string `json:"git_dir,omitempty"`
+	// Offline: added without the control plane, which learns of it at the
+	// next link; until then it runs only here.
+	Offline bool `json:"-"`
 }
 
 func addedPath(dir string) string { return filepath.Join(dir, "workspaces.json") }
@@ -80,6 +83,21 @@ func Add(dir string, o AddOptions) (Added, error) {
 		added.GitDir = filepath.Join(dir, "gitdirs", granted.Workspace+".git")
 		repo.GitDir = added.GitDir
 	}
+	if granted.Offline {
+		// Uploaded at the next link (registerPending); it runs here meanwhile.
+		if repo.GitDir != "" {
+			if err = repo.Init(); err == nil {
+				err = repo.Base("main")
+			}
+			if err != nil {
+				return Added{}, err
+			}
+		}
+		list := folders(dir)
+		list[added.Workspace] = added
+		added.Offline = true
+		return added, writeFolders(dir, list)
+	}
 	if err = upload(dir, repo, granted); err != nil {
 		var ignored struct{}
 		release := &wire.CheckpointParams{Workspace: granted.Workspace, Epoch: granted.Epoch}
@@ -88,7 +106,11 @@ func Add(dir string, o AddOptions) (Added, error) {
 	}
 	list := folders(dir)
 	list[added.Workspace] = added
-	return added, fsutil.WriteJSON(addedPath(dir), list)
+	return added, writeFolders(dir, list)
+}
+
+func writeFolders(dir string, list map[string]Added) error {
+	return fsutil.WriteJSON(addedPath(dir), list)
 }
 
 // folders lists this client's folders by workspace.

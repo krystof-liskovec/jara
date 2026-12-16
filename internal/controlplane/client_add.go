@@ -17,9 +17,27 @@ func (s *Server) addWorkspace(ctx context.Context, l *link, p *wire.AddParams) (
 	if p == nil {
 		return wire.AddResult{}, fmt.Errorf("nothing to add")
 	}
-	w, err := s.store.CreateWorkspace(ctx, cpstore.Workspace{Name: p.Name, Kind: p.Kind, Origin: p.Origin, Branch: p.Branch,
+	if p.ID != "" {
+		// Added offline: told again after a link that broke, it continues.
+		if w, err := s.store.Workspace(ctx, p.ID); err == nil {
+			if w.ID != p.ID || !s.unfinished(ctx, w, l) {
+				return wire.AddResult{}, fmt.Errorf("workspace %s exists", p.ID)
+			}
+			if lease, err := s.store.Lease(ctx, w.ID); err == nil && lease.Machine == l.machine.ID {
+				return wire.AddResult{Workspace: w.ID, Name: w.Name, Epoch: lease.Epoch}, nil
+			}
+		}
+	}
+	w, err := s.store.CreateWorkspace(ctx, cpstore.Workspace{ID: p.ID, Name: p.Name, Kind: p.Kind, Origin: p.Origin, Branch: p.Branch,
 		HomeClient: l.machine.ID, Labels: p.Labels}, l.machine.Name)
-	if errors.Is(err, cpstore.ErrExists) {
+	if errors.Is(err, cpstore.ErrExists) && p.ID != "" {
+		// Someone took the name while the client was offline: it gets the next.
+		var name string
+		if name, err = s.freeName(ctx, p.Name); err == nil {
+			w, err = s.store.CreateWorkspace(ctx, cpstore.Workspace{ID: p.ID, Name: name, Kind: p.Kind, Origin: p.Origin, Branch: p.Branch,
+				HomeClient: l.machine.ID, Labels: p.Labels}, l.machine.Name)
+		}
+	} else if errors.Is(err, cpstore.ErrExists) {
 		if w, err = s.store.Workspace(ctx, p.Name); err == nil && !s.unfinished(ctx, w, l) {
 			err = fmt.Errorf("a workspace named %s already exists", p.Name)
 		}

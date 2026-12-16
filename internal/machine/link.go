@@ -190,10 +190,11 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	sess.reconcile(ctx, welcome.Leases, sess.resumeOffline(ctx, control))
 	sess.forgetReported()
 	go sess.serveStreams(ctx, session)
-	go ship(ctx, control, logger)
+	go ship(ctx, control, logger, sess.isPending)
 	sess.cp.linked(control)
 	current.Store(session)
 	defer current.CompareAndSwap(session, nil)
+	go sess.registerPending(ctx, control)
 	interval := time.Duration(max(welcome.HeartbeatSeconds, 1)) * time.Second
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()

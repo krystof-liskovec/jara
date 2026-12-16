@@ -227,8 +227,9 @@ at the final checkpoint, and `workspace.prepare` installs the CP's copy
 before the next session starts, replacing anything an earlier lease left.
 Sessions report what still waits (`pending`); a machine lost or drained
 with waiting work fails over like one in a turn. Test: a prompt scheduled
-on a worker that dies runs on the next one. Open: workspaces added offline.
-Moving v1 conversations was dropped with v1 itself. Later (2026-12-16): the
+on a worker that dies runs on the next one. Moving v1 conversations was
+dropped with v1 itself. Later (2026-12-16): a folder added offline runs on
+the client and is added on the CP with its ID at the next link. Later (2026-12-16): the
 windows on the workspace and the user of the machine that worked offline
 are told about a fork (`session.notice`).
 

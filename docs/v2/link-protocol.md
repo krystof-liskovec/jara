@@ -282,6 +282,14 @@ like one in a turn.
   released): the lease runs again and the client becomes the workspace's
   home. Otherwise the answer carries the current epoch; the client stops
   the session, and `reconcile` drops the lease.
+- A folder added while offline gets its workspace ID on the client
+  (`w` and 12 hex digits) and runs at epoch 1. At the next link, before its
+  events ship, the client adds it with that ID (the `add` ui action with
+  `id`): the CP creates the workspace with it, or answers the lease it
+  already granted when asked again, and takes the next free name if the
+  folder's was taken meanwhile. The client then uploads the folder as the
+  first checkpoint, as for any add, and `lease.resume`s a session that runs
+  on it.
 - The machine sends refused events to `events.fork`. The CP checks in the
   audit log that the machine was granted that epoch, and stores the events,
   with their seqs, in the conversation `<parent>.fork-<machine>-<epoch>`,

@@ -262,6 +262,11 @@ func addCommand(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	if added.Offline {
+		fmt.Printf("Added %s from %s while offline: it runs here (jara client open %s) and reaches the control plane at the next link.\n",
+			added.Name, added.Path, added.Name)
+		return nil
+	}
 	fmt.Printf("Added %s from %s. Open it on a worker with: jara client open %s\n", added.Name, added.Path, added.Name)
 	return nil
 }

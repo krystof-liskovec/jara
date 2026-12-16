@@ -202,7 +202,8 @@ there or it returns home.
   share. The windows on the workspace and the client's user are told. The
   folder's own work is set aside on a `jara/aside-<time>` branch,
   and in the mirror, when the workspace next runs there. The CP's line
-  stays authoritative. Workspaces cannot be added offline.
+  stays authoritative. A folder added offline runs on the client and is
+  added on the CP, under the ID the client gave it, at the next link.
 - Credentials leased before going offline remain usable until they expire.
 
 ## Access

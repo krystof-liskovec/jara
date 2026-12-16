@@ -171,6 +171,9 @@ const OnHere = "."
 
 // AddParams is a workspace a client adds.
 type AddParams struct {
+	// ID is set by a client that added the folder while offline: the ID it
+	// gave the workspace then, which its sessions and journal already use.
+	ID     string   `json:"id,omitempty"`
 	Name   string   `json:"name"`
 	Kind   string   `json:"kind"` // "git" or "copy"
 	Origin string   `json:"origin,omitempty"`
@@ -183,6 +186,9 @@ type AddResult struct {
 	Workspace string `json:"workspace"`
 	Name      string `json:"name"`
 	Epoch     int64  `json:"epoch"`
+	// Offline: the client added it without the control plane, which it
+	// tells at its next link (AddParams.ID).
+	Offline bool `json:"offline,omitempty"`
 }
 
 // WorkspaceInfo is a workspace as a client's interface lists it.

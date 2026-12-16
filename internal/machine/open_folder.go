@@ -117,6 +117,10 @@ func folderWorkspace(dir, path string, yes bool, in io.Reader, out io.Writer) (A
 	if err != nil {
 		return Added{}, err
 	}
+	if added.Offline {
+		fmt.Fprintf(out, "Added %s as %s while offline; the control plane learns of it at the next link.\n", root, added.Name)
+		return added, nil
+	}
 	fmt.Fprintf(out, "Added %s as %s.\n", root, added.Name)
 	return added, nil
 }

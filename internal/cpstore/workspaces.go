@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 )
 
 // Workspace kinds.
@@ -25,6 +26,13 @@ type Workspace struct {
 	Labels     []string `json:"labels,omitempty"` // placement requirements
 	CreatedAt  int64    `json:"created_at"`
 }
+
+// WorkspaceIDRE matches the IDs workspaces get, which a client also gives
+// one it adds while offline.
+var WorkspaceIDRE = regexp.MustCompile(`^w[0-9a-f]{12}$`)
+
+// NewWorkspaceID makes a workspace ID.
+func NewWorkspaceID() string { return newID("w") }
 
 // ErrExists is returned when a name is already taken.
 var ErrExists = errors.New("already exists")
@@ -52,7 +60,13 @@ func (s *Store) CreateWorkspace(ctx context.Context, w Workspace, actor string) 
 	if w.Labels == nil {
 		w.Labels = []string{}
 	}
-	w.ID, w.CreatedAt = newID("w"), s.unix()
+	switch {
+	case w.ID == "":
+		w.ID = newID("w")
+	case !WorkspaceIDRE.MatchString(w.ID):
+		return w, fmt.Errorf("invalid workspace ID %q", w.ID)
+	}
+	w.CreatedAt = s.unix()
 	err := s.Write(ctx, func(tx *sql.Tx) error {
 		var taken int
 		if err := tx.QueryRow(`SELECT count(*) FROM workspaces WHERE name = ? AND deleted_at IS NULL`, w.Name).Scan(&taken); err != nil {

@@ -18,12 +18,12 @@ const shipBatch = 500
 
 // ship sends the journal's unacknowledged events until ctx ends: what a
 // session wrote while the link was down goes first, as one queue.
-func ship(ctx context.Context, control *wire.Conn, logger *log.Logger) {
+func ship(ctx context.Context, control *wire.Conn, logger *log.Logger, waiting func(workspace string) bool) {
 	root := journal.Root()
 	ticker := time.NewTicker(shipInterval)
 	defer ticker.Stop()
 	for {
-		for shipOnce(ctx, control, root, logger) {
+		for shipOnce(ctx, control, root, logger, waiting) {
 		}
 		select {
 		case <-ctx.Done():
@@ -36,13 +36,17 @@ func ship(ctx context.Context, control *wire.Conn, logger *log.Logger) {
 }
 
 // shipOnce sends one round of batches and reports whether more may wait.
-func shipOnce(ctx context.Context, control *wire.Conn, root string, logger *log.Logger) bool {
+// A workspace waiting (added offline, not yet told) is left for later.
+func shipOnce(ctx context.Context, control *wire.Conn, root string, logger *log.Logger, waiting func(string) bool) bool {
 	batches, err := journal.Pending(root, shipBatch)
 	if err != nil {
 		logger.Printf("read the journal: %v", err)
 	}
 	more := false
 	for _, b := range batches {
+		if waiting(b.Workspace) {
+			continue
+		}
 		var result wire.AppendResult
 		callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		err = control.Call(callCtx, wire.MethodEventsAppend, wire.AppendParams{Workspace: b.Workspace, Epoch: b.Epoch,

@@ -96,13 +96,19 @@ func latestConversation(workspace string) string {
 func (s *sessions) resumeOffline(ctx context.Context, control *wire.Conn) map[string]int64 {
 	s.mu.Lock()
 	pending := map[string]int64{}
+	kept := map[string]int64{}
 	for workspace := range s.offline {
-		if s.held[workspace] {
+		if _, added := s.pending[workspace]; s.held[workspace] && !added {
 			pending[workspace] = s.epochs[workspace]
 		}
 	}
+	// Added offline: unknown to the control plane until registerPending.
+	for workspace := range s.pending {
+		if s.held[workspace] {
+			kept[workspace] = s.epochs[workspace]
+		}
+	}
 	s.mu.Unlock()
-	kept := map[string]int64{}
 	for workspace, epoch := range pending {
 		var result wire.ResumeResult
 		callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)

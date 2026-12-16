@@ -115,8 +115,9 @@ it (`jara cp workspaces branch NAME` does the same).
   scheduled prompts move with it.
 - Failover only ever targets workers. A client's workspace goes back to the
   client when it returns and the session is idle.
-- A client without the control plane keeps working. Its turns upload when it
-  is back; if the workspace moved meanwhile, they are stored as a fork instead.
+- A client without the control plane keeps working, also on folders added
+  meanwhile. Its turns upload when it is back; if the workspace moved
+  meanwhile, they are stored as a fork instead, and you are told.
 
 ## Updates
 
