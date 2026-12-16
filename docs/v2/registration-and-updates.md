@@ -101,7 +101,7 @@ Keeping the link:
   with lingering) keeps the link and runs the client's sessions.
 - A bare-metal worker: `jara worker install` adds a system unit with a
   dedicated `agent` user, running `jara worker run`.
-- A worker container: the entrypoint runs `jara worker run` under the
+- A worker container: the entrypoint runs `jara worker run`, which is the
   supervisor described below.
 
 ## Managing machines
@@ -123,15 +123,27 @@ key forced to `jara cp connect`, a window on a workspace chosen from a list.
 
 ## Releases
 
-A release is the Jara binary for linux amd64 and arm64 (one binary serves
-every role) plus pinned Codex and Claude Code versions. The CP stores it under `releases/<version>/` with a manifest of
-SHA-256 sums.
+A release is the Jara binary for linux amd64 and arm64; one binary serves
+every role. A release build names its version
+(`-ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=VERSION"`,
+or `--build-arg JARA_RELEASE=VERSION` for `deploy/worker/Dockerfile`).
 
+```sh
+jara cp release publish VERSION BINARY [--arch amd64|arm64]
+jara cp releases                 # releases, and each worker's update
+jara cp release retry            # resume a rollout a failed update stopped
+```
+
+- `publish` copies the binary to `releases/<version>/jara-linux-<arch>` and
+  records its SHA-256 and size. A binary for the control plane's own
+  architecture must report VERSION (`jara _version`). The release published
+  last is the newest.
 - Machines fetch artifacts over their link (`release` stream). The link
   authenticates the CP through its pinned host key, so a matching SHA-256 from
   the manifest is enough to trust an artifact.
-- A machine reports its Jara and agent versions in `hello` and in heartbeats,
-  so the CP always knows who is outdated.
+- A machine reports its Jara and agent versions in `hello`, so the CP always
+  knows who is outdated.
+- Not yet: pinned Codex and Claude Code versions as part of a release.
 
 ## Updating the control plane
 
@@ -151,39 +163,36 @@ jara cp upgrade                  # from the owner's machine, over the saved host
 When the CP has a release newer than a worker, it updates it with no
 action from the owner:
 
-1. **Pick one worker** at a time (configurable: `jara cp config set
-   update.parallel 2`), preferring idle ones. Workers stay in the swarm while
-   they wait.
-2. **Drain**: no new placements; idle sessions are moved to another worker;
-   busy sessions finish their turn, then move. With no other worker able to
-   take them, it waits for them to become idle and runs them again on the
-   updated worker afterwards. Draining gives up after an hour and retries
-   later (`--force` moves busy sessions at a checkpoint).
-3. **Install**: `worker.update`. The worker downloads the artifacts, checks
-   their sums, installs the binary and the pinned agent CLIs next to the old
-   ones, and restarts into the new binary.
-4. **Verify**: the worker must reconnect with the new version and pass its
-   self-check (agent CLIs start, a fake-agent session round trip) within five
+1. **Pick one worker** at a time, preferring the one with the fewest leases.
+   Workers stay in the swarm while they wait.
+2. **Drain**: nothing new is placed on it. Busy sessions (a turn running, or
+   queued, scheduled or `/crunch` work waiting) finish first; idle ones are
+   stopped and their leases released, so their next open places them on
+   another worker. Draining gives up after an hour and tries again later.
+3. **Install**: `worker.update`. The worker downloads the artifact, checks
+   its size, its SHA-256 and that it reports the version, installs it under
+   `versions/<version>/` in its machine directory, and exits for its
+   supervisor to start the new version.
+4. **Verify**: the worker must link again with the new version within five
    minutes.
-5. **Undrain**, or **roll back** to the previous version on failure, mark the
-   update `failed`, and stop the rollout for the owner to look at.
+5. **Done**, or **failed**: a version that stops before it ever linked is
+   rolled back by the supervisor to the previous one; the CP marks the update
+   `failed` and stops the rollout until `jara cp release retry`.
 
-How a worker installs:
+`jara worker run` is the supervisor: it runs the installed version, or itself
+when none is installed (`versions/current`, `previous`, `confirmed`), restarts
+it with backoff when it stops, and ends when the machine is no longer joined
+(revoked). This works the same on bare metal (a system unit runs
+`jara worker run`) and in a container (the entrypoint execs it under `tini`),
+and needs no Docker socket.
 
-- **Bare metal**: replaces its own binary atomically (rename) and lets systemd
-  restart it, as v1's direct-host updater does; agent CLIs are installed under
-  the Jara-managed prefix.
-- **Docker, binary and agent CLIs**: the container runs a small supervisor
-  (`jara worker supervise`, PID 1 under `tini`). Binaries and agent CLIs live
-  in the persistent state volume under `versions/<version>/`; the supervisor
-  restarts the worker on the new one. This needs no Docker socket and covers
-  almost every release.
-- **Docker, image changes** (base image, OS packages): when a release needs a
-  newer image, the worker reports `image_outdated`. A host-side updater, a
-  systemd timer next to Docker like v1's `jara-codex-update`, asks the CP for
-  the target image and runs v1's candidate build, smoke test, replace and roll
-  back. Without it, the CP shows the worker as needing an image update and
-  keeps it on the last release its image supports.
+Not yet:
+
+- **Image changes** (base image, OS packages): a host-side updater, a systemd
+  timer next to Docker like v1's `jara-codex-update`, that rebuilds the
+  worker image with v1's candidate build, smoke test, replace and roll back.
+- A self-check beyond linking (agent CLIs start, a fake-agent round trip),
+  `update.parallel`, and `--force` for workers whose turns never end.
 
 ## Clients
 

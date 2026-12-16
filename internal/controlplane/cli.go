@@ -37,6 +37,9 @@ const cpUsage = `jara cp: the control plane
   jara cp connect [WORKSPACE]                   a chat window on a workspace (phone keys run this)
   jara cp conversations [WORKSPACE]             conversations the control plane holds
   jara cp conversation ID [--json]              one conversation's transcript
+  jara cp releases                              releases, and the workers' updates to them
+  jara cp release publish VERSION BINARY [--arch amd64|arm64]   workers update to it one at a time
+  jara cp release retry                         resume a rollout a failed update stopped
   jara cp audit                                 the latest audit entries
   jara cp sshd-config                           the sshd settings to install
 `
@@ -84,6 +87,10 @@ func Main(args []string) error {
 		return conversationsCommand(home, args[1:])
 	case "conversation":
 		return conversationCommand(home, args[1:])
+	case "releases":
+		return releasesCommand(home, args[1:])
+	case "release":
+		return releaseCommand(home, args[1:])
 	case "stop":
 		if len(args) != 2 {
 			return fmt.Errorf("use jara cp stop WORKSPACE")

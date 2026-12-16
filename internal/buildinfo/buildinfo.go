@@ -1,5 +1,5 @@
-// Package buildinfo names the build of this binary for the link: until v2
-// publishes numbered releases, a build is named by its Git revision.
+// Package buildinfo names the build of this binary for the link: a release
+// build by its version, any other by its Git revision.
 package buildinfo
 
 import (
@@ -7,7 +7,14 @@ import (
 	"sync"
 )
 
+// release is a published release's version, set when it is built:
+// go build -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=2.0.1".
+var release string
+
 var version = sync.OnceValue(func() string {
+	if release != "" {
+		return release
+	}
 	info, ok := debug.ReadBuildInfo()
 	if !ok {
 		return "dev"

@@ -1,0 +1,146 @@
+package controlplane
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/wire"
+)
+
+// releaseAdmin publishes and lists releases: release-publish copies the
+// binary at r.Value as release r.Target's artifact for linux and the
+// architecture r.Key (default: this machine's).
+func (s *Server) releaseAdmin(ctx context.Context, r AdminRequest, a *AdminAnswer) error {
+	switch r.Command {
+	case "releases":
+		releases, err := s.store.Releases(ctx)
+		a.Releases = releases
+		if err == nil {
+			a.Updates, err = s.store.Updates(ctx)
+		}
+		return err
+	case "release-publish":
+		arch := r.Key
+		if arch == "" {
+			arch = runtime.GOARCH
+		}
+		if arch != "amd64" && arch != "arm64" {
+			return fmt.Errorf("unsupported architecture %q: amd64 or arm64", arch)
+		}
+		if !cpstore.VersionRE.MatchString(r.Target) {
+			return fmt.Errorf("invalid version %q", r.Target)
+		}
+		if arch == runtime.GOARCH && runtime.GOOS == "linux" {
+			ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			out, err := exec.CommandContext(ctx, r.Value, "_version").Output()
+			cancel()
+			if err != nil || strings.TrimSpace(string(out)) != r.Target {
+				return fmt.Errorf("%s does not report version %s (%q, %v); build it with -ldflags \"-X krystof.liskovec/jara/internal/buildinfo.release=%s\"",
+					r.Value, r.Target, strings.TrimSpace(string(out)), err, r.Target)
+			}
+		}
+		artifact := cpstore.Artifact{Name: "jara-linux-" + arch, OS: "linux", Arch: arch}
+		var err error
+		if artifact.SHA256, artifact.Size, err = copyArtifact(r.Value, filepath.Join(s.store.ReleaseDir(r.Target), artifact.Name)); err != nil {
+			return err
+		}
+		if err = s.store.AddArtifact(ctx, r.Target, artifact, "owner"); err != nil {
+			return err
+		}
+		s.log.Printf("release %s published for linux/%s", r.Target, arch)
+		return nil
+	case "release-retry":
+		releases, err := s.store.Releases(ctx)
+		if err != nil || len(releases) == 0 {
+			return errors.Join(err, errors.New("no releases published"))
+		}
+		n, err := s.store.RetryUpdates(ctx, releases[0].Version)
+		a.Value = fmt.Sprintf("Retrying %s on %d worker(s) whose update failed.", releases[0].Version, n)
+		return err
+	}
+	return fmt.Errorf("unknown command %q", r.Command)
+}
+
+// copyArtifact copies src to dst, returning its SHA-256 and size.
+func copyArtifact(src, dst string) (string, int64, error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return "", 0, err
+	}
+	defer in.Close()
+	if err = os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+		return "", 0, err
+	}
+	tmp := dst + ".tmp"
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	if err != nil {
+		return "", 0, err
+	}
+	sum := sha256.New()
+	size, err := io.Copy(io.MultiWriter(out, sum), in)
+	if err == nil {
+		err = out.Sync()
+	}
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp, dst)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return "", 0, err
+	}
+	return hex.EncodeToString(sum.Sum(nil)), size, nil
+}
+
+// serveRelease sends a machine one artifact of a release.
+func (s *Server) serveRelease(ctx context.Context, l *link, in *wire.Incoming) {
+	var h wire.ReleaseHeader
+	if err := in.Decode(&h); err != nil || !cpstore.VersionRE.MatchString(h.Version) {
+		in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "invalid release header"))
+		return
+	}
+	releases, err := s.store.Releases(ctx)
+	if err != nil {
+		in.Refuse(wire.Errorf(wire.ReasonUnavailable, "read the releases: %v", err))
+		return
+	}
+	for _, r := range releases {
+		if r.Version != h.Version {
+			continue
+		}
+		for _, a := range r.Artifacts {
+			if a.Name != h.Name {
+				continue
+			}
+			f, err := os.Open(filepath.Join(s.store.ReleaseDir(r.Version), a.Name))
+			if err != nil {
+				in.Refuse(wire.Errorf(wire.ReasonUnavailable, "open the artifact: %v", err))
+				return
+			}
+			defer f.Close()
+			if in.Accept() != nil {
+				in.Close()
+				return
+			}
+			if _, err = io.Copy(in, f); err != nil {
+				s.log.Printf("%s: send release %s: %v", l.machine.Name, h.Version, err)
+			}
+			in.Close()
+			return
+		}
+	}
+	in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "release %s has no artifact %s", h.Version, h.Name))
+}

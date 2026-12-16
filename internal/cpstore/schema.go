@@ -156,6 +156,19 @@ var migrations = []string{
 		epoch INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL
 	);`,
+	// 8: releases, and where each machine's update to one stands.
+	`CREATE TABLE releases (
+		version TEXT PRIMARY KEY,
+		published_at INTEGER NOT NULL,
+		manifest TEXT NOT NULL
+	);
+	CREATE TABLE machine_updates (
+		machine TEXT PRIMARY KEY REFERENCES machines (id),
+		version TEXT NOT NULL,
+		state TEXT NOT NULL CHECK (state IN ('draining', 'installing', 'done', 'failed')),
+		reason TEXT NOT NULL DEFAULT '',
+		updated_at INTEGER NOT NULL
+	);`,
 }
 
 // SchemaVersion is the schema this build writes.

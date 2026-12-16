@@ -279,7 +279,7 @@ like one in a turn.
 | `credential.lease {provider, workspace, epoch}` | machine → CP | result `{material, expires_at, version}` |
 | `credential.renew {lease}` | machine → CP | before `expires_at`; also when the CLI reports an auth failure |
 | `release.available` (notification) | CP → machine | a new version exists |
-| `worker.update {version, artifacts:[{name, sha256, size}]}` | CP → worker | fetch with `release`, verify, install, restart, reconnect |
+| `worker.update {version, name, sha256, size}` | CP → worker | fetch the artifact on a `release` stream (header `{type, version, name}`), check its size and SHA-256 and that it reports `version`, answer, then exit for the supervisor to start it |
 
 ## Errors
 

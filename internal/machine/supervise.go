@@ -1,0 +1,109 @@
+package machine
+
+import (
+	"context"
+	"errors"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+
+	"krystof.liskovec/jara/internal/fsutil"
+)
+
+// A worker runs under a supervisor (jara worker run), which starts the
+// release installed in the machine directory, or itself:
+//
+//	versions/<version>/jara   an installed release
+//	versions/current          the version to run ("" or missing: itself)
+//	versions/previous         the version to go back to
+//	versions/confirmed        the last version that linked to the CP
+//
+// A worker that installed an update exits with exitUpdated; the supervisor
+// starts the new version. One that exits before it ever linked is rolled
+// back to the previous version.
+const (
+	exitUpdated   = 75
+	supervisedEnv = "JARA_SUPERVISED"
+)
+
+func versionsDir(dir string) string { return filepath.Join(dir, "versions") }
+
+func readVersion(dir, name string) string {
+	data, _ := os.ReadFile(filepath.Join(versionsDir(dir), name))
+	return strings.TrimSpace(string(data))
+}
+
+func writeVersion(dir, name, version string) error {
+	return fsutil.WritePrivateFile(filepath.Join(versionsDir(dir), name), []byte(version+"\n"))
+}
+
+// Supervise runs the worker until ctx ends, then stops it with SIGTERM,
+// which drains it.
+func Supervise(ctx context.Context, dir string, logger *log.Logger) error {
+	runtime.LockOSThread() // the child's death signal follows this thread
+	defer runtime.UnlockOSThread()
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	backoff := time.Second
+	for {
+		version := readVersion(dir, "current")
+		binary := self
+		if version != "" {
+			binary = filepath.Join(versionsDir(dir), version, "jara")
+		}
+		trial := version != "" && readVersion(dir, "confirmed") != version
+		cmd := exec.Command(binary, "worker", "run", "--serve")
+		cmd.Env = append(os.Environ(), supervisedEnv+"=1")
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+		started := time.Now()
+		if err = cmd.Start(); err == nil {
+			stop := context.AfterFunc(ctx, func() { _ = cmd.Process.Signal(syscall.SIGTERM) })
+			err = cmd.Wait()
+			stop()
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == exitUpdated {
+			logger.Printf("restarting into %s", readVersion(dir, "current"))
+			continue
+		}
+		if _, loadErr := Load(dir); errors.Is(loadErr, ErrNotJoined) {
+			return err // revoked, or left: nothing to keep running
+		}
+		if trial && readVersion(dir, "confirmed") != version {
+			previous := readVersion(dir, "previous")
+			logger.Printf("version %s stopped before it linked (%v); going back to %s", version, err, orSelf(previous))
+			if err = writeVersion(dir, "current", previous); err != nil {
+				return err
+			}
+			continue
+		}
+		if time.Since(started) > time.Minute {
+			backoff = time.Second
+		}
+		logger.Printf("the worker stopped (%v); restarting in %s", err, backoff)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(backoff):
+		}
+		backoff = min(backoff*2, time.Minute)
+	}
+}
+
+func orSelf(version string) string {
+	if version == "" {
+		return "the installed binary"
+	}
+	return version
+}

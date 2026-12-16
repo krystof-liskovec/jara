@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"krystof.liskovec/jara/internal/buildinfo"
 	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/jara"
 	"krystof.liskovec/jara/internal/machine"
@@ -40,6 +41,9 @@ func run(args []string) error {
 			}
 		case "worker":
 			return machine.WorkerCommand(args[1:])
+		case "_version": // what an update checks a downloaded binary with
+			fmt.Println(buildinfo.Version())
+			return nil
 		case "_git-stream":
 			return machine.GitStream(args[1:])
 		case "client":

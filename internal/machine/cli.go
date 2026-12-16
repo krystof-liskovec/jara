@@ -20,7 +20,8 @@ import (
 const workerUsage = `jara worker: this machine as a worker of a control plane
 
   jara join CODE [--name N] [--replace]   join with a code from jara cp invite
-  jara worker run                         keep the link to the control plane
+  jara worker run                         keep the link to the control plane, and run
+                                          the release it updates to
   jara worker status                      what this machine joined
 `
 
@@ -114,7 +115,11 @@ func WorkerCommand(args []string) error {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return Run(ctx, Dir(), log.New(os.Stderr, "", log.LstdFlags))
+		logger := log.New(os.Stderr, "", log.LstdFlags)
+		if len(args) > 1 && args[1] == "--serve" { // under the supervisor
+			return Run(ctx, Dir(), logger)
+		}
+		return Supervise(ctx, Dir(), logger)
 	case "status":
 		c, err := Load(Dir())
 		if err != nil {

@@ -66,6 +66,8 @@ type Server struct {
 	// homing holds the workspaces returning home now, and when a failed
 	// return may be tried again.
 	homing map[string]time.Time
+	// rollout is the worker being updated now, if any.
+	rollout *rollout
 }
 
 // request is the first line every local connection sends.
@@ -116,6 +118,7 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 		listener.Close()
 	}()
 	go s.homeLoop(ctx)
+	go s.updateLoop(ctx)
 	logger.Printf("control plane serving in %s", home)
 	for {
 		conn, err := listener.Accept()

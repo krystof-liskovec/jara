@@ -132,8 +132,11 @@ Only `jara cp serve` reads the key.
 
 | Table | Columns |
 |---|---|
-| `releases` | `version*`, `published_at`, `link_version`, `manifest` JSON (artifacts with platform, sha256, size), `agents` JSON (pinned Codex and Claude Code versions) |
-| `machine_updates` | `machine*`, `target*`, `state` (`waiting`/`draining`/`installing`/`verifying`/`done`/`failed`/`rolled_back`), `started_at`, `finished_at`, `attempts`, `error` |
+| `releases` | `version*`, `published_at`, `manifest` JSON (artifacts: name, os, arch, sha256, size) |
+| `machine_updates` | `machine*`, `version`, `state` (`draining`/`installing`/`done`/`failed`), `reason`, `updated_at` |
+
+Migration 8. The newest release is the one published last. Pinned agent CLI
+versions are not part of a release yet (see the plan, phase 6).
 
 ## Retention
 

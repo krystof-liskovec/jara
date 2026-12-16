@@ -258,6 +258,16 @@ Done when publishing a release updates two workers one after the
 other without interrupting a running turn, a failed verification rolls back
 and stops the rollout, and an N−1 client still uploads its journal.
 
+Progress (2026-12-16): releases (`jara cp release publish`, `jara cp
+releases`, `retry`), the `release` stream, `worker.update` and the rolling
+update are done; `jara worker run` is the supervisor (no separate
+`supervise` command). Tested: an idle worker updates first while a turn runs
+on the other, which updates once the turn ends without the turn moving; a
+release whose binary dies at start is rolled back and stops the rollout; in
+Docker, three workers update inside their running containers. Open: the
+client update offer, `upgrade_required`, `jara cp upgrade`, the host-side
+image updater, pinned agent CLI versions.
+
 ## Phase 7: Access
 
 - The launcher on the CP lists projects, conversations, machines and running

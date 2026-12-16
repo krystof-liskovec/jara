@@ -27,6 +27,8 @@ const (
 	StreamGitUpload  = "git-upload"
 	StreamGitReceive = "git-receive"
 	StreamNative     = "native"
+	// StreamRelease carries one artifact of a release (see ReleaseHeader).
+	StreamRelease = "release"
 )
 
 const maxHeaderBytes = 64 << 10

@@ -184,6 +184,12 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 		return nil, errNoHost
 	}
 	switch method {
+	case wire.MethodWorkerUpdate:
+		p, err := decode[wire.UpdateParams](params)
+		if err != nil {
+			return nil, err
+		}
+		return struct{}{}, s.update(ctx, p)
 	case wire.MethodWorkspacePrepare:
 		p, err := decode[wire.PrepareParams](params)
 		if err != nil {

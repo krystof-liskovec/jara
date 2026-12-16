@@ -20,6 +20,7 @@ type link struct {
 	lastBeat atomic.Int64
 	reason   atomic.Value // why the control plane ended it
 	draining atomic.Bool  // shutting down: nothing more is placed on it
+	since    time.Time    // when the link came up
 }
 
 func (l *link) end(reason string) {
@@ -62,7 +63,7 @@ func (s *Server) serveLink(ctx context.Context, conn net.Conn, machineID string)
 	if err = in.Accept(); err != nil {
 		return
 	}
-	l := &link{machine: machine, session: session}
+	l := &link{machine: machine, session: session, since: time.Now()}
 	hello := make(chan struct{})
 	var helloOnce atomic.Bool
 	control := wire.NewConn(in, func(ctx context.Context, method string, params json.RawMessage, note bool) (any, error) {

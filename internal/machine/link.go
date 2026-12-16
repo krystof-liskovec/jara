@@ -148,6 +148,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 		return false, sshFailed()
 	}
 	logger.Printf("linked to the control plane at %s as %s (%s, link %d)", address, c.Name, c.Role, welcome.LinkVersion)
+	confirmVersion(dir)
 	sess.reconcile(ctx, welcome.Leases, sess.resumeOffline(ctx, control))
 	sess.forgetReported()
 	go sess.serveStreams(ctx, session)

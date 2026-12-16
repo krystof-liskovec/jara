@@ -33,19 +33,21 @@ type AdminRequest struct {
 
 // AdminAnswer carries a command's result or error.
 type AdminAnswer struct {
-	Error         string                 `json:"error,omitempty"`
-	Code          string                 `json:"code,omitempty"`
-	Invite        *cpstore.Invite        `json:"invite,omitempty"`
-	Invites       []cpstore.Invite       `json:"invites,omitempty"`
-	Machines      []MachineStatus        `json:"machines,omitempty"`
-	Keys          []cpstore.ClientKey    `json:"keys,omitempty"`
-	Audit         []cpstore.AuditEntry   `json:"audit,omitempty"`
-	Credentials   []cpstore.Credential   `json:"credentials,omitempty"`
-	Value         string                 `json:"value,omitempty"`
-	Workspaces    []WorkspaceStatus      `json:"workspaces,omitempty"`
-	Reply         string                 `json:"reply,omitempty"` // the agent's answer to a prompt
-	Conversations []cpstore.Conversation `json:"conversations,omitempty"`
-	Events        []cpstore.Event        `json:"events,omitempty"`
+	Error         string                  `json:"error,omitempty"`
+	Code          string                  `json:"code,omitempty"`
+	Invite        *cpstore.Invite         `json:"invite,omitempty"`
+	Invites       []cpstore.Invite        `json:"invites,omitempty"`
+	Machines      []MachineStatus         `json:"machines,omitempty"`
+	Keys          []cpstore.ClientKey     `json:"keys,omitempty"`
+	Audit         []cpstore.AuditEntry    `json:"audit,omitempty"`
+	Credentials   []cpstore.Credential    `json:"credentials,omitempty"`
+	Value         string                  `json:"value,omitempty"`
+	Workspaces    []WorkspaceStatus       `json:"workspaces,omitempty"`
+	Reply         string                  `json:"reply,omitempty"` // the agent's answer to a prompt
+	Conversations []cpstore.Conversation  `json:"conversations,omitempty"`
+	Events        []cpstore.Event         `json:"events,omitempty"`
+	Releases      []cpstore.Release       `json:"releases,omitempty"`
+	Updates       []cpstore.MachineUpdate `json:"updates,omitempty"`
 }
 
 // MachineStatus is a machine and whether it is linked now.
@@ -156,6 +158,8 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		return s.workspaceAdmin(ctx, r, a)
 	case "conversations", "events":
 		return s.conversationAdmin(ctx, r, a)
+	case "releases", "release-publish", "release-retry":
+		return s.releaseAdmin(ctx, r, a)
 	}
 	return fmt.Errorf("unknown command %q", r.Command)
 }

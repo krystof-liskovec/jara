@@ -17,7 +17,8 @@ from pathlib import Path
 from e2e_support import ROOT, run
 
 PREFIX = "jara-cp-e2e-" + uuid.uuid4().hex[:6]
-CP_IMAGE, WORKER_IMAGE = "jara-cp-e2e", "jara-worker-e2e"
+CP_IMAGE, WORKER_IMAGE, RELEASE_IMAGE = "jara-cp-e2e", "jara-worker-e2e", "jara-release-e2e"
+RELEASE = "9.9.9-e2e"
 
 
 def docker(*args, timeout=60, check=True):
@@ -39,12 +40,27 @@ def invite(role, name):
     return match.group(0)
 
 
-def machines():
+def machines(column=2):
     states = {}
     for line in cp("machines").splitlines()[1:]:
         fields = line.split()
-        states[fields[0]] = fields[2]
+        states[fields[0]] = fields[column]
     return states
+
+
+def publish_release():
+    """Builds Jara as RELEASE and publishes it on the control plane."""
+    docker("build", "-q", "-f", str(ROOT / "deploy/worker/Dockerfile"), "--target", "build",
+           "--build-arg", "JARA_RELEASE=" + RELEASE, "-t", RELEASE_IMAGE, str(ROOT), timeout=900)
+    container = docker("create", RELEASE_IMAGE)
+    try:
+        with tempfile.TemporaryDirectory(prefix="jara-release-") as temp:
+            binary = Path(temp) / "jara"
+            docker("cp", f"{container}:/out/jara", str(binary))
+            docker("cp", str(binary), f"{PREFIX}-cp:/tmp/jara-release")
+    finally:
+        docker("rm", container, check=False)
+    print(cp("release", "publish", RELEASE, "/tmp/jara-release"))
 
 
 def wait_for(what, check, timeout=90):
@@ -143,6 +159,20 @@ def exercise(owner, port):
     docker("restart", f"{PREFIX}-cp", timeout=60)
     wait_for("every machine relinks after a control plane restart",
              lambda: all(machines().get(n) == "online" for n in ("w1", "w2", "laptop", "w3")), timeout=120)
+
+    # A release published on the control plane reaches every worker, which
+    # restarts into it inside its running container; the client is left alone.
+    client_version = machines(3)["laptop"]
+    started = docker("inspect", "-f", "{{.State.StartedAt}}", f"{PREFIX}-w1")
+    publish_release()
+    wait_for("every worker runs the release",
+             lambda: all(machines(3).get(n) == RELEASE and machines().get(n) == "online" for n in ("w1", "w2", "w3")),
+             timeout=240)
+    if docker("inspect", "-f", "{{.State.StartedAt}}", f"{PREFIX}-w1") != started:
+        raise RuntimeError("the worker's container restarted for the update")
+    if machines(3)["laptop"] != client_version:
+        raise RuntimeError("the control plane updated a client")
+    print(cp("releases"))
 
     # A revoked worker stops and forgets the control plane.
     cp("machines", "revoke", "w2")
