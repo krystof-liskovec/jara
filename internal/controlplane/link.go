@@ -150,7 +150,7 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 		ServerTime:          time.Now().Unix(),
 		HeartbeatSeconds:    int(s.beat / time.Second),
 		OfflineAfterSeconds: int(s.offline / time.Second),
-		Release:             wire.Release{Version: buildinfo.Version(), MinLinkVersion: wire.MinLinkVersion},
+		Release:             s.releaseFor(ctx, h.Machine.OS, h.Machine.Arch),
 		Leases:              leases,
 	}, nil
 }

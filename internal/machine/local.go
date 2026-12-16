@@ -29,7 +29,8 @@ type localRequest struct {
 	Open      bool   `json:"open,omitempty"`
 	On        string `json:"on,omitempty"`
 	Prefer    bool   `json:"prefer,omitempty"`
-	Epoch     int64  `json:"epoch,omitempty"` // with a git stream type
+	Epoch     int64  `json:"epoch,omitempty"`   // with a git stream type
+	Version   string `json:"version,omitempty"` // with wire.StreamRelease, whose artifact is Workspace
 	// Add and Checkpoint go into the ui header (see wire.UIHeader).
 	Add        *wire.AddParams        `json:"add,omitempty"`
 	Checkpoint *wire.CheckpointParams `json:"checkpoint,omitempty"`
@@ -75,6 +76,10 @@ func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[
 	session := current.Load()
 	if r.Action == wire.StreamGitUpload || r.Action == wire.StreamGitReceive {
 		serveLocalGit(conn, session, r)
+		return
+	}
+	if r.Action == wire.StreamRelease {
+		serveLocalRelease(conn, session, r)
 		return
 	}
 	if session == nil && r.Action == wire.UIWindow && sess != nil {

@@ -132,6 +132,14 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 			}
 			return nil, nil
 		}
+		if method == wire.MethodReleaseAvailable && note && c.Role == "client" {
+			var p wire.UpdateParams
+			if json.Unmarshal(params, &p) == nil {
+				saveRelease(dir, &p)
+				logger.Printf("Jara %s is available: jara client update", p.Version)
+			}
+			return nil, nil
+		}
 		if note {
 			return nil, nil
 		}
@@ -149,6 +157,9 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	}
 	logger.Printf("linked to the control plane at %s as %s (%s, link %d)", address, c.Name, c.Role, welcome.LinkVersion)
 	confirmVersion(dir)
+	if c.Role == "client" {
+		saveRelease(dir, welcome.Release.Artifact)
+	}
 	sess.reconcile(ctx, welcome.Leases, sess.resumeOffline(ctx, control))
 	sess.forgetReported()
 	go sess.serveStreams(ctx, session)

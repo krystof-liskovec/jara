@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"golang.org/x/term"
+	"krystof.liskovec/jara/internal/machine"
 	"krystof.liskovec/jara/internal/protocol"
 )
 
@@ -361,7 +362,11 @@ func offerUpdatesAtStart(c Config) {
 	if os.Getenv("JARA_NO_UPDATE_CHECK") != "" || !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return
 	}
-	if err := checkUpdates(c, false, bufio.NewReader(os.Stdin), os.Stdout); err != nil {
+	in := bufio.NewReader(os.Stdin)
+	if err := offerClientRelease(machine.Dir(), in, os.Stdout, time.Now(), machine.UpdateClient); err != nil {
+		fmt.Fprintln(os.Stderr, "Update:", err)
+	}
+	if err := checkUpdates(c, false, in, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "Update check:", err)
 	}
 }

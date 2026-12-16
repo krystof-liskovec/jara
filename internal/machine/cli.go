@@ -143,6 +143,8 @@ const clientUsage = `jara client: this workstation as a client of a control plan
                                           starts in this client's folder for it, if
                                           any, or on a worker. --on moves it there.
   jara client status                      what this machine joined
+  jara client update                      install the release the control plane
+                                          offers, then restart the Jara daemon
 
 The Jara daemon keeps the link (jara daemon install).
 `
@@ -170,6 +172,8 @@ func ClientCommand(args []string) error {
 		return Run(ctx, dir, log.New(os.Stderr, "", log.LstdFlags))
 	case "add":
 		return addCommand(dir, args[1:])
+	case "update":
+		return UpdateClient(dir, os.Stdout)
 	case "workspaces":
 		list, err := Workspaces(dir)
 		if err != nil {

@@ -172,6 +172,8 @@ def exercise(owner, port):
         raise RuntimeError("the worker's container restarted for the update")
     if machines(3)["laptop"] != client_version:
         raise RuntimeError("the control plane updated a client")
+    wait_for("the client is offered the release", lambda: RELEASE in docker(
+        "exec", f"{PREFIX}-laptop", "cat", "/var/lib/jara/machine/release.json", check=False), timeout=30)
     print(cp("releases"))
 
     # A revoked worker stops and forgets the control plane.

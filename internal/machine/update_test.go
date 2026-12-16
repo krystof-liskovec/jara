@@ -122,3 +122,46 @@ func machineIDs(t *testing.T, cpHome string) map[string]string {
 	}
 	return out
 }
+
+func TestAClientInstallsTheReleaseItIsOffered(t *testing.T) {
+	release := releaseBinary(t, "9.9.9")
+	cpHome, _ := setup(t)
+	laptop := startMachine(t, cpHome, "client", "laptop")
+	if _, ok := AvailableUpdate(laptop.dir); ok {
+		t.Fatal("an update is offered before any release")
+	}
+	admin(t, cpHome, controlplane.AdminRequest{Command: "release-publish", Target: "9.9.9", Value: release})
+	waitFor(t, "the linked client hears of the release", func() bool {
+		p, ok := AvailableUpdate(laptop.dir)
+		return ok && p.Version == "9.9.9"
+	})
+	if v := versions(t, cpHome)["laptop"]; v == "9.9.9" {
+		t.Fatal("the control plane updated a client")
+	}
+
+	// A client that links later learns of it from the welcome.
+	_ = os.Remove(releasePath(laptop.dir))
+	laptop.kill()
+	laptop.run()
+	waitFor(t, "the relinked client hears of the release", func() bool {
+		_, ok := AvailableUpdate(laptop.dir)
+		return ok
+	})
+
+	installed := filepath.Join(t.TempDir(), "jara")
+	data, err := os.ReadFile(jaraBinary)
+	if err == nil {
+		err = os.WriteFile(installed, data, 0755)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, err := installUpdate(laptop.dir, installed)
+	if err != nil || version != "9.9.9" {
+		t.Fatalf("install: %q, %v", version, err)
+	}
+	out, err := exec.Command(installed, "_version").Output()
+	if err != nil || strings.TrimSpace(string(out)) != "9.9.9" {
+		t.Fatalf("the installed binary reports %q, %v", out, err)
+	}
+}

@@ -264,9 +264,12 @@ update are done; `jara worker run` is the supervisor (no separate
 `supervise` command). Tested: an idle worker updates first while a turn runs
 on the other, which updates once the turn ends without the turn moving; a
 release whose binary dies at start is rolled back and stops the rollout; in
-Docker, three workers update inside their running containers. Open: the
-client update offer, `upgrade_required`, `jara cp upgrade`, the host-side
-image updater, pinned agent CLI versions.
+Docker, three workers update inside their running containers. Clients hear
+of a release in the welcome and from `release.available`, `jara` offers it
+at start, and `jara client update` installs it and reloads the daemon.
+Open: `jara cp upgrade`, the host-side image updater, pinned agent CLI
+versions, and the limited link for `upgrade_required` machines (with the
+first link version after 1, which is when an N−1 client first exists).
 
 ## Phase 7: Access
 

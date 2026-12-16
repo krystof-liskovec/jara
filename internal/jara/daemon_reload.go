@@ -81,3 +81,6 @@ func restartInstalledDaemonService() error {
 	}
 	return runServiceTool("systemctl", "--user", "restart", daemonUnitName)
 }
+
+// ReloadDaemon is reloadDaemon for jara client update.
+func ReloadDaemon() error { return reloadDaemon() }

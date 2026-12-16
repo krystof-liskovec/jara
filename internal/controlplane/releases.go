@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"krystof.liskovec/jara/internal/buildinfo"
 	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/wire"
 )
@@ -59,6 +60,7 @@ func (s *Server) releaseAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 			return err
 		}
 		s.log.Printf("release %s published for linux/%s", r.Target, arch)
+		s.announce(ctx, artifact)
 		return nil
 	case "release-retry":
 		releases, err := s.store.Releases(ctx)
@@ -70,6 +72,49 @@ func (s *Server) releaseAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 		return err
 	}
 	return fmt.Errorf("unknown command %q", r.Command)
+}
+
+// releaseFor names the newest release, and its artifact for a platform.
+func (s *Server) releaseFor(ctx context.Context, os, arch string) wire.Release {
+	out := wire.Release{Version: buildinfo.Version(), MinLinkVersion: wire.MinLinkVersion}
+	releases, err := s.store.Releases(ctx)
+	if err != nil || len(releases) == 0 {
+		return out
+	}
+	out.Version = releases[0].Version
+	if a, ok := releases[0].ArtifactFor(os, arch); ok {
+		out.Artifact = &wire.UpdateParams{Version: releases[0].Version, Name: a.Name, SHA256: a.SHA256, Size: a.Size}
+	}
+	return out
+}
+
+// announce tells the linked clients of the platform about a new artifact of
+// the newest release; workers are updated by the rollout instead.
+func (s *Server) announce(ctx context.Context, a cpstore.Artifact) {
+	releases, err := s.store.Releases(ctx)
+	if err != nil || len(releases) == 0 {
+		return
+	}
+	if _, ok := releases[0].ArtifactFor(a.OS, a.Arch); !ok {
+		return // published for an older release
+	}
+	s.mu.Lock()
+	var clients []*link
+	for _, l := range s.links {
+		if l.machine.Role == cpstore.RoleClient {
+			clients = append(clients, l)
+		}
+	}
+	s.mu.Unlock()
+	for _, l := range clients {
+		m, err := s.store.Machine(ctx, l.machine.ID)
+		if err != nil || m.OS != a.OS || m.Arch != a.Arch {
+			continue
+		}
+		if control := l.control.Load(); control != nil {
+			_ = control.Notify(wire.MethodReleaseAvailable, wire.UpdateParams{Version: releases[0].Version, Name: a.Name, SHA256: a.SHA256, Size: a.Size})
+		}
+	}
 }
 
 // copyArtifact copies src to dst, returning its SHA-256 and size.

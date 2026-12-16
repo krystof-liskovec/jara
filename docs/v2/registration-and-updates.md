@@ -196,12 +196,19 @@ Not yet:
 
 ## Clients
 
-- The CP announces new releases with `release.available`. A client's
-  `jara` offers the update when it starts (v1's update offer), installs it,
-  and restarts its daemon once no session on it is busy (as v1's
-  `jara daemon reload` does).
-- The CP accepts link version N and N−1. A client older than that gets
-  `upgrade_required`: it can fetch the release and upload its offline journal,
-  but receives no new sessions until it updates.
+- The CP names the newest release and its artifact for the client's
+  platform in the welcome, and announces one published later with
+  `release.available`. The client's daemon keeps it in `release.json` in the
+  machine directory; the CP never updates a client itself.
+- `jara` offers it when it starts, next to v1's update offer ("no" holds it
+  back for a day), and `jara client update` installs it at once: the binary
+  is fetched through the daemon's link, checked (size, SHA-256, reported
+  version) and put in place of the running one, then v1's `jara daemon
+  reload` restarts the daemon once no session on it is busy.
+- The CP accepts link versions `MinLinkVersion`–`LinkVersion`; when the
+  link version goes up, the previous one stays accepted for at least one
+  release. A machine older than that gets `upgrade_required` and retries
+  slowly. Not yet: letting such a machine still fetch the release and upload
+  its offline work; it comes with the first link version after 1.
 - Agent CLI versions on a client are the user's; the CP only warns when
   they are older than the release's pins.

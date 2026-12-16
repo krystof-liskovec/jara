@@ -39,10 +39,12 @@ type Hello struct {
 	Journal      Journal           `json:"journal"`
 }
 
-// Release names the control plane's current release.
+// Release names the newest release (the control plane's own version when
+// none is published), and its artifact for the machine's platform.
 type Release struct {
-	Version        string `json:"version"`
-	MinLinkVersion int    `json:"min_link_version"`
+	Version        string        `json:"version"`
+	MinLinkVersion int           `json:"min_link_version"`
+	Artifact       *UpdateParams `json:"artifact,omitempty"`
 }
 
 // Lease is a lease the control plane believes a machine holds.

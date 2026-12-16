@@ -109,7 +109,8 @@ The CP answers `welcome`, or an error:
 {"id":1,"result":{
   "link_version":1, "cp_version":"2.0.0", "machine_id":"w-7f3a",
   "server_time":1797400000, "heartbeat_seconds":5, "offline_after_seconds":30,
-  "release":{"version":"2.0.1","min_link_version":1},
+  "release":{"version":"2.0.1","min_link_version":1,
+             "artifact":{"version":"2.0.1","name":"jara-linux-amd64","sha256":"…","size":31154030}},
   "leases":[{"workspace":"ws-12","epoch":41}]
 }}
 ```
@@ -278,7 +279,7 @@ like one in a turn.
 |---|---|---|
 | `credential.lease {provider, workspace, epoch}` | machine → CP | result `{material, expires_at, version}` |
 | `credential.renew {lease}` | machine → CP | before `expires_at`; also when the CLI reports an auth failure |
-| `release.available` (notification) | CP → machine | a new version exists |
+| `release.available {version, name, sha256, size}` (notification) | CP → client | a newer release for the client's platform; the client offers it to its owner |
 | `worker.update {version, name, sha256, size}` | CP → worker | fetch the artifact on a `release` stream (header `{type, version, name}`), check its size and SHA-256 and that it reports `version`, answer, then exit for the supervisor to start it |
 
 ## Errors
