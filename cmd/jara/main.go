@@ -59,5 +59,10 @@ func run(args []string) error {
 			}
 		}
 	}
+	// On a client, the current folder's sessions go through the control
+	// plane; v1 serves a machine that never joined one.
+	if (len(args) == 0 || machine.FolderCommands[args[0]] || strings.HasPrefix(args[0], "--on") || args[0] == "--yes") && machine.IsClient() {
+		return machine.OpenFolderCommand(args)
+	}
 	return jara.Run(args)
 }

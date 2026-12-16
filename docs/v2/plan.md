@@ -378,6 +378,12 @@ adapted from v1's deployment code, then removal, Linux only, docs and e2e.
   `agent_message`), journaled with their original times and with their native
   files in the first upload. A v1 remote host imports the same way while
   joined as a client, then joins again as a worker.
+- Cut-over: on a machine joined as a client, `jara`, `jara open|new|resume`
+  in a folder open the folder's workspace through the control plane (in the
+  folder unless it runs elsewhere now; `--on` moves it). A folder that is not
+  a workspace yet is added, with its v1 conversations, once the owner agrees
+  (`--yes`); never the home folder. A machine that never joined keeps v1's
+  behaviour until v1 is removed.
 - The machine tests ran in the user's real data folder (no `testenv.Isolate`
   in their `TestMain`); they are isolated now.
 
