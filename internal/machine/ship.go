@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"time"
 
@@ -73,6 +74,9 @@ func shipOnce(ctx context.Context, control *wire.Conn, root string, logger *log.
 			if err == nil {
 				logger.Printf("conversation %s: events written at epoch %d, after the control plane's line moved on, are kept as %s",
 					b.Conversation, b.Epoch, forked.Conversation)
+				if err = leaveNotice(Dir(), forkedHere(forked.Conversation)); err != nil {
+					logger.Printf("keep a notice: %v", err)
+				}
 				if err = journal.Ack(root, b.Workspace, b.Conversation, forked.AckedSeq); err != nil {
 					logger.Printf("record an acknowledgement: %v", err)
 					return false
@@ -98,3 +102,10 @@ func shipOnce(ctx context.Context, control *wire.Conn, root string, logger *log.
 }
 
 func asError(err error, target **wire.Error) bool { return errors.As(err, target) }
+
+// forkedHere tells the user of the machine that worked offline where that
+// work is: the conversation had moved on elsewhere meanwhile.
+func forkedHere(fork string) string {
+	return fmt.Sprintf("Meanwhile this conversation went on elsewhere, so what you did offline is kept as the separate conversation %s (jara cp conversation %s).",
+		fork, fork)
+}

@@ -89,6 +89,14 @@ func (u *chatUI) event(m appMessage) error {
 		}
 	case "jara/queue/updated":
 		u.acceptQueueUpdate(m.Params)
+	case chatNoticeMethod:
+		var notice struct {
+			Message string `json:"message"`
+		}
+		if json.Unmarshal(m.Params, &notice) == nil && notice.Message != "" {
+			u.printRole("progress", "\n"+chatText(notice.Message)+"\n")
+			u.alertUser("Jara notice")
+		}
 	case "jara/prompt/started":
 		// The session started a queued or scheduled prompt: show it as if
 		// it had just been typed.

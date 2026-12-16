@@ -157,7 +157,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 			}
 			return nil, nil
 		}
-		if note {
+		if note && method != wire.MethodSessionNotice {
 			return nil, nil
 		}
 		return sess.handle(ctx, method, params)

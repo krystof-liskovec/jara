@@ -34,6 +34,11 @@ type Host interface {
 	Attach(ctx context.Context, workspace string, window io.ReadWriteCloser) error
 }
 
+// Noticer is a Host that can tell the windows on a session something.
+type Noticer interface {
+	Notice(workspace, message string) error
+}
+
 // SessionHost is this build's Host for workers, and ClientHost for
 // clients, which run the workspaces in the user's own folders; nil means
 // the machine runs no sessions.
@@ -185,6 +190,20 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 		return nil, errNoHost
 	}
 	switch method {
+	case wire.MethodSessionNotice:
+		p, err := decode[wire.NoticeParams](params)
+		if err != nil {
+			return nil, err
+		}
+		s.mu.Lock()
+		held := s.held[p.Workspace]
+		s.mu.Unlock()
+		if noticer, ok := s.host.(Noticer); ok && held {
+			if err = noticer.Notice(p.Workspace, p.Message); err != nil {
+				s.logger.Printf("tell the windows on %s: %v", p.Workspace, err)
+			}
+		}
+		return struct{}{}, nil
 	case wire.MethodWorkerUpdate:
 		p, err := decode[wire.UpdateParams](params)
 		if err != nil {

@@ -228,6 +228,7 @@ func ClientCommand(args []string) error {
 		if RunWindow == nil {
 			return fmt.Errorf("this build of Jara has no chat interface")
 		}
+		tellNotices(dir, os.Stderr)
 		conn, err := OpenWindow(dir, workspace, *on)
 		if err != nil {
 			return err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/wire"
@@ -68,6 +69,13 @@ func (s *Server) forkEvents(ctx context.Context, l *link, params json.RawMessage
 		return nil, err
 	}
 	s.log.Printf("%s: events of %s written offline at epoch %d are kept as the fork %s", l.machine.Name, p.Conversation, p.Epoch, id)
+	// The windows on the workspace's session now are told.
+	if lease, err := s.store.Lease(ctx, p.Workspace); err == nil && lease.Active() && lease.Machine != l.machine.ID {
+		if holder := s.linkOf(lease.Machine); holder != nil {
+			_ = holder.control.Load().Notify(wire.MethodSessionNotice, wire.NoticeParams{Workspace: p.Workspace,
+				Message: ForkNotice(l.machine.Name, id)})
+		}
+	}
 	return wire.ForkResult{Conversation: id, AckedSeq: acked}, nil
 }
 
@@ -100,4 +108,11 @@ func (s *Server) workFiles(ctx context.Context, workspace string) (wire.WorkFile
 		files.Crunch = json.RawMessage(w.Crunch)
 	}
 	return files, err
+}
+
+// ForkNotice tells about work a machine did offline that became the
+// separate conversation fork.
+func ForkNotice(machine, fork string) string {
+	return fmt.Sprintf("While it was offline, %s went on with this conversation here too. Its turns are kept as the separate conversation %s (jara cp conversation %s).",
+		machine, fork, fork)
 }

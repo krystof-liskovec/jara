@@ -171,6 +171,12 @@ func (WorkerHost) Attach(ctx context.Context, workspace string, window io.ReadWr
 	return pipeWindow(window, conn)
 }
 
+// Notice tells the windows on workspace's session message: the session
+// daemon takes it within a second.
+func (WorkerHost) Notice(workspace, message string) error {
+	return chatNotice(workspace, message)
+}
+
 // pipeWindow copies both ways until one side ends, then closes both.
 func pipeWindow(window io.ReadWriteCloser, conn net.Conn) error {
 	done := make(chan error, 2)

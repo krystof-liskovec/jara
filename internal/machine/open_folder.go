@@ -64,6 +64,7 @@ func OpenFolderCommand(args []string) error {
 	if err != nil {
 		return err
 	}
+	tellNotices(dir, os.Stderr)
 	if RunWindow == nil {
 		return fmt.Errorf("this build of Jara has no chat interface")
 	}

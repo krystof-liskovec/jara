@@ -11,7 +11,14 @@ const (
 	MethodSessionStart     = "session.start"     // CP → machine
 	MethodSessionStop      = "session.stop"      // CP → machine
 	MethodSessionState     = "session.state"     // machine → CP, notification
+	MethodSessionNotice    = "session.notice"    // CP → machine, notification
 )
+
+// NoticeParams is something the windows on a workspace's session are told.
+type NoticeParams struct {
+	Workspace string `json:"workspace"`
+	Message   string `json:"message"`
+}
 
 // Session states a machine reports.
 const (

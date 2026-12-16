@@ -114,6 +114,33 @@ type chatDaemonClientHub struct {
 	mu       sync.Mutex
 	clients  map[*chatDaemonClient]struct{}
 	requests *chatDaemonRequestQueue
+	notices  [][]byte // told to every window, also those attaching later
+}
+
+// chatNoticeMethod tells the windows on a session something, such as that
+// offline work on its conversation became a fork. The machine leaves it in
+// the session's notices file (chatNotice), which the daemon takes on its
+// next tick.
+const chatNoticeMethod = "jara/notice"
+
+// chatNoticesKept is how many notices a window attaching later is told.
+const chatNoticesKept = 5
+
+// notice tells every window message, now and when it attaches.
+func (h *chatDaemonClientHub) notice(message string) {
+	line, err := json.Marshal(map[string]any{"method": chatNoticeMethod, "params": map[string]string{"message": message}})
+	if err != nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.notices = append(h.notices, line)
+	if len(h.notices) > chatNoticesKept {
+		h.notices = h.notices[len(h.notices)-chatNoticesKept:]
+	}
+	for client := range h.clients {
+		_ = client.write(line)
+	}
 }
 
 func newChatDaemonClientHub(requests *chatDaemonRequestQueue) *chatDaemonClientHub {
@@ -135,6 +162,9 @@ func (h *chatDaemonClientHub) attach(conn net.Conn, ready remoteChatServerReady)
 	if err := h.requests.writePending(client); err != nil {
 		client.stop()
 		return nil, err
+	}
+	for _, line := range h.notices {
+		_ = client.write(line)
 	}
 	h.clients[client] = struct{}{}
 	return client, nil

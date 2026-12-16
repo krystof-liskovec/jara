@@ -244,6 +244,9 @@ running:
 				break running
 			}
 		case <-scheduleTicker.C:
+			for _, message := range takeChatNotices(paths) {
+				clients.notice(message)
+			}
 			stateMu.Lock()
 			snapshot := state
 			stateMu.Unlock()

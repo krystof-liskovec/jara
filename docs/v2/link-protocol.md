@@ -289,6 +289,11 @@ like one in a turn.
   event `first_seq - 1`. The ID is the same for every batch, so a fork sent
   again or in parts continues. Events of an older epoch in a conversation
   the new holder never wrote to are not refused; they join its line.
+- Both sides are told. The CP sends the workspace's current holder
+  `session.notice` (`{workspace, message}`, a notification); its session
+  daemon passes it to every window as `jara/notice` (`{message}`), and to
+  windows attaching later too (its last five). The machine that forked keeps
+  a notice for its user, shown when they next open a window there.
 
 ### Credentials and releases
 

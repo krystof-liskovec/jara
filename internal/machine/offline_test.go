@@ -1,11 +1,14 @@
 package machine
 
 import (
+	"bufio"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/cpstore"
@@ -113,6 +116,7 @@ func TestOfflineWorkOnAWorkspaceThatMovedIsAFork(t *testing.T) {
 	if !strings.Contains(reply, "(turn 2)") {
 		t.Fatalf("the worker's turn: %q", reply)
 	}
+	window := noticesOn(t, cpHome, "project")
 
 	setOnline(t, laptop, true)
 	var fork cpstore.Conversation
@@ -137,5 +141,62 @@ func TestOfflineWorkOnAWorkspaceThatMovedIsAFork(t *testing.T) {
 	if !strings.Contains(string(forked[0].Data), "on the plane") || forked[0].Seq != 5 {
 		t.Fatalf("fork events: %+v", forked[0])
 	}
-	admin(t, cpHome, controlplane.AdminRequest{Command: "stop", Target: "project"})
+
+	// Both sides are told: the windows on the worker, now and later, and
+	// the laptop's user at their next window.
+	waitFor(t, "the window on the worker is told", func() bool { return strings.Contains(window.String(), fork.ID) })
+	if later := noticesOn(t, cpHome, "project"); !waitUntil(5*time.Second, func() bool { return strings.Contains(later.String(), fork.ID) }) {
+		t.Fatalf("a window attaching later was not told: %s", later)
+	}
+	var told strings.Builder
+	tellNotices(laptop.dir, &told)
+	if !strings.Contains(told.String(), "what you did offline is kept as the separate conversation "+fork.ID) {
+		t.Fatalf("the laptop's notice: %q", told.String())
+	}
+	told.Reset()
+	if tellNotices(laptop.dir, &told); told.Len() != 0 {
+		t.Fatalf("the laptop's notice was told twice: %q", told.String())
+	}
+	// The laptop, back, may be taking its workspace home meanwhile.
+	waitFor(t, "the workspace stops", func() bool {
+		_, err := controlplane.Admin(cpHome, controlplane.AdminRequest{Command: "stop", Target: "project"})
+		return err == nil
+	})
+}
+
+// noticesOn opens a window on workspace through the control plane and
+// collects the notices its session tells it.
+func noticesOn(t *testing.T, cpHome, workspace string) *syncBuffer {
+	t.Helper()
+	conn, err := controlplane.Window(cpHome, workspace, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	var out syncBuffer
+	go func() {
+		lines := bufio.NewScanner(conn)
+		lines.Buffer(make([]byte, 64<<10), 8<<20)
+		for lines.Scan() {
+			var m struct {
+				Method string `json:"method"`
+				Params struct {
+					Message string `json:"message"`
+				} `json:"params"`
+			}
+			if json.Unmarshal(lines.Bytes(), &m) == nil && m.Method == "jara/notice" {
+				_, _ = out.Write([]byte(m.Params.Message + "\n"))
+			}
+		}
+	}()
+	return &out
+}
+
+func waitUntil(d time.Duration, check func() bool) bool {
+	for deadline := time.Now().Add(d); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if check() {
+			return true
+		}
+	}
+	return check()
 }

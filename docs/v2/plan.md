@@ -227,8 +227,10 @@ at the final checkpoint, and `workspace.prepare` installs the CP's copy
 before the next session starts, replacing anything an earlier lease left.
 Sessions report what still waits (`pending`); a machine lost or drained
 with waiting work fails over like one in a turn. Test: a prompt scheduled
-on a worker that dies runs on the next one. Open: telling windows about forks, workspaces added offline, and moving v1
-conversations with `jara client add`.
+on a worker that dies runs on the next one. Open: workspaces added offline.
+Moving v1 conversations was dropped with v1 itself. Later (2026-12-16): the
+windows on the workspace and the user of the machine that worked offline
+are told about a fork (`session.notice`).
 
 - Offline detection, failover of busy leases to workers with the
   continuation note, drains from logind locks and SIGTERM.

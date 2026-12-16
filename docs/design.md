@@ -199,7 +199,8 @@ there or it returns home.
 - If the CP moved the workspace meanwhile, the client stops the session,
   and its events that the CP's line has moved past become a **fork**: a
   conversation that continues the original after the last event both sides
-  share. The folder's own work is set aside on a `jara/aside-<time>` branch,
+  share. The windows on the workspace and the client's user are told. The
+  folder's own work is set aside on a `jara/aside-<time>` branch,
   and in the mirror, when the workspace next runs there. The CP's line
   stays authoritative. Workspaces cannot be added offline.
 - Credentials leased before going offline remain usable until they expire.
