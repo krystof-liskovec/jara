@@ -256,11 +256,33 @@ it with backoff when it stops, and ends when the machine is no longer joined
 `jara worker run`) and in a container (the entrypoint execs it under `tini`),
 and needs no Docker socket.
 
-Not yet:
+### Image changes
 
-- **Image changes** (base image, OS packages): a host-side updater, a systemd
-  timer next to Docker like v1's `jara-codex-update`, that rebuilds the
-  worker image with v1's candidate build, smoke test, replace and roll back.
+A release changes the Jara binary; the image around it (base image, OS
+packages, Node, the launchers, Codex's seccomp profile) changes rarely, and
+not by itself. Every binary carries a fingerprint of the worker image recipe
+it belongs with (`deploy/recipe.go`, `jara _worker-image`), and the image
+is stamped at build with the one it was built from
+(`/etc/jara/worker-image`). A worker reports both, and `jara cp machines`
+shows a worker whose image is older than its Jara as `image outdated`.
+
+The owner updates the image from a workstation with the same Jara version:
+
+```sh
+jara worker install HOST --replace [--container NAME]
+```
+
+`--replace` needs no code: the state volume keeps the worker's identity. The
+old container is stopped with its 30 seconds, so its sessions hand over,
+before the new image replaces it.
+
+This is not automatic on purpose. Rebuilding and replacing a container needs
+the Docker socket, which is root on the host, and the worker container,
+where the agents run, is the only thing on the host that hears from the
+control plane: anything it passed to a host-side updater could have been
+planted by an agent. An automatic image update needs a channel of its own
+from the control plane to the host, such as an updater that joins as a
+machine of its own.
 
 ## Clients
 

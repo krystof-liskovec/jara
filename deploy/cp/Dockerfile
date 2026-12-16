@@ -8,6 +8,7 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
+COPY deploy ./deploy
 RUN CGO_ENABLED=0 go build -tags jara_server -trimpath -o /out/jara ./cmd/jara
 
 FROM debian:bookworm-slim

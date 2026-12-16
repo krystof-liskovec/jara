@@ -247,6 +247,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 
 func hello(c Config, dir string) wire.Hello {
 	return wire.Hello{
+		Capabilities:  workerImage(c),
 		UpdateFailure: takeUpdateFailure(dir),
 		LinkVersions:  [2]int{wire.MinLinkVersion, wire.LinkVersion},
 		Machine:       wire.MachineInfo{Name: c.Name, Role: c.Role, OS: runtime.GOOS, Arch: runtime.GOARCH},

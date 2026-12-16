@@ -121,6 +121,11 @@ conversations, and the machines, with start, open, move and stop.
 the new version does not come up. It then publishes itself as a release:
 workers update one at a time, each after its turns finish, and clients are
 offered the update when `jara` starts (`jara client update` installs it now).
+`jara cp config set codex-version|claude-version VERSION` pins the agent CLIs
+workers run, and `jara cp release force WORKER` updates a busy worker now.
+When a release needs a newer worker image, `jara cp machines` says so; run
+`jara worker install HOST --replace` to rebuild it. See
+[registration-and-updates.md](docs/v2/registration-and-updates.md).
 
 ## Other commands
 

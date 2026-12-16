@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"krystof.liskovec/jara/deploy"
 	"krystof.liskovec/jara/internal/buildinfo"
 	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/jara"
@@ -50,6 +51,9 @@ func run(args []string) error {
 			return machine.JoinCommand(args[1:])
 		case "version", "--version", "_version": // _version: what an update checks a binary with
 			fmt.Println(buildinfo.Version())
+			return nil
+		case "_worker-image": // what a worker image is stamped with as it is built
+			fmt.Println(deploy.WorkerImageRevision())
 			return nil
 		case "_git-credential": // the Git credential helper machines add
 			return machine.GitCredential(args[1:])

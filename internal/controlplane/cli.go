@@ -242,13 +242,26 @@ func machinesCommand(home string, args []string) error {
 		case m.Linked:
 			state = "online"
 		}
+		if m.ImageOutdated() {
+			state += ", image outdated"
+		}
 		seen := "never"
 		if m.LastSeen != 0 {
 			seen = time.Unix(m.LastSeen, 0).Format("2006-01-02 15:04:05")
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", m.Name, m.Role, state, m.JaraVersion, strings.Join(m.Labels, ","), seen)
 	}
-	return w.Flush()
+	if err = w.Flush(); err != nil {
+		return err
+	}
+	for _, m := range a.Machines {
+		if m.ImageOutdated() && m.RevokedAt == 0 {
+			fmt.Printf("\n%s runs in an older worker image than Jara %s needs. From a workstation with Jara %s:\n"+
+				"  jara worker install HOST --replace [--container NAME]\n", m.Name, m.JaraVersion, m.JaraVersion)
+			break
+		}
+	}
+	return nil
 }
 
 func labelCommand(home, name string, changes []string) error {

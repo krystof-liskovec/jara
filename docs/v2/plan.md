@@ -274,8 +274,11 @@ the new version publishes itself, so the workers follow (tested with a
 version that wipes the store and dies, one whose check fails, and in Docker,
 where the CP and three workers upgrade inside their running containers).
 Later (2026-12-16): pinned agent CLI versions, the update self-check,
-parallel and forced updates, and the limited link for machines too old for
-the control plane's link version.
+parallel and forced updates, the limited link for machines too old for the
+control plane's link version, and image changes: the control plane shows a
+worker whose image is older than its Jara, and `jara worker install HOST
+--replace` replaces it after a drain. Not automatic: that needs a channel
+from the control plane to the host that does not pass through the worker.
 
 ## Phase 7: Access
 

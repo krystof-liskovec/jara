@@ -124,7 +124,7 @@ docker exec -u cp -e JARA_CP_HOME=/var/lib/jara-cp jara-cp jara cp invite --clie
 // InstallWorker is `jara worker install TARGET --code CODE`.
 func InstallWorker(args []string) error {
 	f := flag.NewFlagSet("jara worker install", flag.ContinueOnError)
-	code := f.String("code", "", "the code from jara cp invite --worker")
+	code := f.String("code", "", "the code from jara cp invite --worker (not needed to --replace a worker that joined)")
 	name := f.String("name", "", "the worker's name (default: the invite's)")
 	container := f.String("container", "jara-worker", "the container's name, for several workers on one host")
 	codex := f.String("codex-version", "latest", "the Codex CLI version to install")
@@ -134,8 +134,8 @@ func InstallWorker(args []string) error {
 	if err != nil {
 		return err
 	}
-	if !strings.HasPrefix(*code, "jara2.") {
-		return fmt.Errorf("give the worker's invite code with --code (from jara cp invite --worker)")
+	if *code != "" && !strings.HasPrefix(*code, "jara2.") || *code == "" && !*replace {
+		return fmt.Errorf("give the worker's invite code with --code (from jara cp invite --worker), or --replace an installed worker")
 	}
 	if !dockerTagRE.MatchString(*container) {
 		return fmt.Errorf("--container may use lowercase letters, digits, ., _ and -")
@@ -150,7 +150,8 @@ docker build -q -f deploy/worker/Dockerfile --build-arg CODEX_VERSION=` + shQuot
   --build-arg CLAUDE_CODE_VERSION=` + shQuote(*claude) + ` -t jara-worker . >/dev/null
 c=` + shQuote(*container) + `
 if docker container inspect "$c" >/dev/null 2>&1; then
-  if [ ` + shQuote(fmt.Sprint(*replace)) + ` = true ]; then docker rm -f "$c" >/dev/null
+  # A stop drains the worker: its sessions hand over before it exits.
+  if [ ` + shQuote(fmt.Sprint(*replace)) + ` = true ]; then docker stop -t 30 "$c" >/dev/null 2>&1 || true; docker rm -f "$c" >/dev/null
   else echo "a container $c is already there; --replace replaces it (its volumes stay)" >&2; exit 3; fi
 fi
 seccomp="$HOME/.config/jara-worker/codex-seccomp.json"

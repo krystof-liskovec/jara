@@ -133,6 +133,12 @@ def exercise(owner, port):
     wait_for("two workers and a client are online",
              lambda: machines() == {"w1": "online", "w2": "online", "laptop": "online"})
 
+    # The image is stamped with the recipe it was built from, which is the one
+    # its Jara belongs with: the workers do not show "image outdated".
+    stamp = docker("exec", f"{PREFIX}-w1", "cat", "/etc/jara/worker-image").strip()
+    if not stamp or stamp != docker("exec", f"{PREFIX}-w1", "jara", "_worker-image").strip():
+        raise RuntimeError(f"the worker image's stamp {stamp!r} does not match its Jara")
+
     # A machine key runs only the link, never a command of its own choosing.
     out = docker("exec", f"{PREFIX}-w1", "timeout", "10", "ssh", "-F", "none", "-i", "/var/lib/jara/machine/machine_ed25519",
                  "-o", "IdentitiesOnly=yes", "-o", "UserKnownHostsFile=/var/lib/jara/machine/known_hosts",

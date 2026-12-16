@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"krystof.liskovec/jara/deploy"
 	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/protocol"
 )
@@ -144,4 +145,19 @@ func routerRoundTrip() error {
 		return fmt.Errorf("no answer within 30s")
 	}
 	return fmt.Errorf("the router ended without an answer")
+}
+
+// workerImage reports, for a worker running in Jara's image, the image's
+// recipe and the one this binary belongs with: an image change shows as a
+// difference (deploy.WorkerImageRevision).
+func workerImage(c Config) map[string]any {
+	stamp := os.Getenv("JARA_WORKER_IMAGE_FILE")
+	if stamp == "" {
+		stamp = "/etc/jara/worker-image"
+	}
+	data, err := os.ReadFile(stamp)
+	if c.Role != "worker" || err != nil {
+		return nil
+	}
+	return map[string]any{"worker_image": strings.TrimSpace(string(data)), "worker_image_wanted": deploy.WorkerImageRevision()}
 }

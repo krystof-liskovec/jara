@@ -14,10 +14,12 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
+COPY deploy ./deploy
 # A release build names its version (jara cp release publish checks it).
 ARG JARA_RELEASE=
 RUN CGO_ENABLED=0 go build -tags jara_server -trimpath \
-      -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=${JARA_RELEASE}" -o /out/jara ./cmd/jara
+      -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=${JARA_RELEASE}" -o /out/jara ./cmd/jara \
+ && /out/jara _worker-image > /out/worker-image
 
 FROM node:${NODE_VERSION}-bookworm-slim
 # Exact versions pin the agents; "latest" takes the newest at build time.
@@ -35,6 +37,9 @@ RUN apt-get update \
  && useradd --uid 1001 --create-home --shell /bin/bash agent \
  && mkdir -p /var/lib/jara && chown agent:agent /var/lib/jara && chmod 0700 /var/lib/jara
 COPY --from=build /out/jara /usr/local/bin/jara
+# The recipe this image was built from: a worker reports it, so the control
+# plane shows when a release needs a newer image.
+COPY --from=build /out/worker-image /etc/jara/worker-image
 COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
 COPY deploy/codex-launcher.sh /usr/local/bin/codex
 COPY deploy/claude-launcher.sh /usr/local/bin/claude

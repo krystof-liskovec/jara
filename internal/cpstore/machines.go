@@ -41,6 +41,15 @@ type Machine struct {
 	Agents         map[string]string `json:"agents"`
 	OS             string            `json:"os"`
 	Arch           string            `json:"arch"`
+	Capabilities   map[string]any    `json:"capabilities,omitempty"`
+}
+
+// ImageOutdated says whether the machine runs in a worker image older than
+// its Jara expects: its hello reports both.
+func (m Machine) ImageOutdated() bool {
+	have, _ := m.Capabilities["worker_image"].(string)
+	want, _ := m.Capabilities["worker_image_wanted"].(string)
+	return have != "" && want != "" && have != want
 }
 
 // Invite is a live invitation: its key may run `jara _join` until it expires.
@@ -203,18 +212,19 @@ func freeName(tx *sql.Tx, name string) (string, error) {
 }
 
 const machineColumns = `id, name, role, labels, key_fingerprint, public_key, joined_at, coalesce(revoked_at, 0),
-	state, last_seen, link_version, jara_version, agents, os, arch`
+	state, last_seen, link_version, jara_version, agents, os, arch, capabilities`
 
 func scanMachine(scan func(...any) error) (Machine, error) {
 	var m Machine
-	var labels, agents string
+	var labels, agents, capabilities string
 	err := scan(&m.ID, &m.Name, &m.Role, &labels, &m.KeyFingerprint, &m.PublicKey, &m.JoinedAt, &m.RevokedAt,
-		&m.State, &m.LastSeen, &m.LinkVersion, &m.JaraVersion, &agents, &m.OS, &m.Arch)
+		&m.State, &m.LastSeen, &m.LinkVersion, &m.JaraVersion, &agents, &m.OS, &m.Arch, &capabilities)
 	if err != nil {
 		return m, err
 	}
 	_ = json.Unmarshal([]byte(labels), &m.Labels)
 	_ = json.Unmarshal([]byte(agents), &m.Agents)
+	_ = json.Unmarshal([]byte(capabilities), &m.Capabilities)
 	return m, nil
 }
 

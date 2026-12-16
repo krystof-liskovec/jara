@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"krystof.liskovec/jara/deploy"
 	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/cpstore"
 )
@@ -193,5 +194,24 @@ func TestAClientIsToldAboutAgentsOlderThanThePins(t *testing.T) {
 		if got := olderVersion(c.a, c.b); got != c.older {
 			t.Errorf("olderVersion(%s, %s) = %v", c.a, c.b, got)
 		}
+	}
+}
+
+// A worker reports the image it runs in and the one its Jara belongs with,
+// so the control plane shows when a release needs a new image.
+func TestAWorkerInAnOlderImageShowsAsOutdated(t *testing.T) {
+	cpHome, _ := setup(t)
+	stamps := t.TempDir()
+	old, current := filepath.Join(stamps, "old"), filepath.Join(stamps, "current")
+	_ = os.WriteFile(old, []byte("000000000000\n"), 0600)
+	_ = os.WriteFile(current, []byte(deploy.WorkerImageRevision()+"\n"), 0600)
+	startWorker(t, cpHome, "build-1", "JARA_WORKER_IMAGE_FILE="+old)
+	startWorker(t, cpHome, "build-2", "JARA_WORKER_IMAGE_FILE="+current)
+	waitFor(t, "both link", func() bool { return linked(t, cpHome, "build-1") && linked(t, cpHome, "build-2") })
+	if m := machineNamed(t, cpHome, "build-1"); !m.ImageOutdated() || m.Capabilities["worker_image"] != "000000000000" {
+		t.Fatalf("build-1 in an old image: %+v", m.Capabilities)
+	}
+	if m := machineNamed(t, cpHome, "build-2"); m.ImageOutdated() {
+		t.Fatalf("build-2 in the current image: %+v", m.Capabilities)
 	}
 }

@@ -22,7 +22,7 @@ func fakeInstallHost(t *testing.T) (log string) {
 	write("docker", `#!/bin/sh
 printf '%s\n' "$*" >> `+shQuote(log)+`
 case "$1 $2" in
-  "container inspect") exit 1 ;;
+  "container inspect") [ -n "${FAKE_CONTAINER_EXISTS:-}" ] || exit 1 ;;
 esac
 case "$*" in
   *"jara cp invite"*) echo "jara2.FIRSTCODE" ;;
@@ -73,5 +73,22 @@ func TestInstallersBuildAndStartTheImagesOverSSH(t *testing.T) {
 	}
 	if err := InstallWorker([]string{"gpu.lan", "--code", "nope"}); err == nil {
 		t.Fatal("a worker installed without a code")
+	}
+	if err := InstallWorker([]string{"gpu.lan"}); err == nil {
+		t.Fatal("a new worker installed without a code")
+	}
+
+	// A new image for a worker that joined: no code, and the old container
+	// is stopped (which drains it) before it is replaced.
+	t.Setenv("FAKE_CONTAINER_EXISTS", "1")
+	_ = os.Remove(log)
+	if err := InstallWorker([]string{"admin@gpu.lan", "--replace"}); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = os.ReadFile(log)
+	calls = string(data)
+	stop, remove := strings.Index(calls, "stop -t 30 jara-worker\n"), strings.Index(calls, "rm -f jara-worker\n")
+	if stop < 0 || remove < stop || !strings.Contains(calls, "-e JARA_JOIN_CODE= ") {
+		t.Fatalf("replacing the worker:\n%s", calls)
 	}
 }
