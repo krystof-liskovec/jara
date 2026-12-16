@@ -51,7 +51,7 @@ below.
 - `git-receive` accepts only `refs/jara/<workspace>/…` for a workspace whose
   current lease is the machine's, at the epoch in the header.
 - `shell` (`{type, worker, rows, cols, term}`) and `forward`
-  (`{type, worker, port}`) serve `jara client shell|forward` on a client and
+  (`{type, worker, port}`) serve `jara shell|forward` on a client and
   `jara cp shell|forward` for the owner on the CP's host. The opener names
   the worker; the CP refuses any other target (a client, an unlinked or
   unknown machine), records `shell.open` or `forward.open` in its audit log,
@@ -71,11 +71,11 @@ below.
   it in its own folder and becomes its home. With `prefer`, `on` applies
   only when the workspace is not running; otherwise the window attaches
   where it runs. Without `prefer`, a workspace running elsewhere is refused
-  with `busy` (stop it first). `jara client open` sends `.` with `prefer`
+  with `busy` (stop it first). `jara open` sends `.` with `prefer`
   when the client has a folder for the workspace. The client's interface reaches the link through the Jara daemon's
   local socket (`machine.sock` in the machine directory). A failure reaches
   the window as a `jara/error` line, which the interface shows.
-- `jara client add [PATH]` uses three more actions. `add {add: {name, kind,
+- `jara add [PATH]` uses three more actions. `add {add: {name, kind,
   origin, branch, labels}}` creates the workspace (its home client is the
   one adding it) and grants that client its lease, answering
   `{workspace, name, epoch}`. The client pushes the folder's state as the

@@ -32,7 +32,7 @@ func originRepo(t *testing.T) string {
 	return "file://" + dir
 }
 
-// worker is a `jara worker run` process, or `jara client run`, with the
+// worker is a `jara worker run` process, or a client's `jara daemon run`, with the
 // fake agent as Codex.
 type worker struct {
 	t                      *testing.T
@@ -74,7 +74,10 @@ func startMachine(t *testing.T, cpHome, role, name string, env ...string) *worke
 
 func (w *worker) run() {
 	w.t.Helper()
-	w.cmd = exec.Command(jaraBinary, w.role, "run")
+	w.cmd = exec.Command(jaraBinary, "worker", "run")
+	if w.role == "client" {
+		w.cmd = exec.Command(jaraBinary, "daemon", "run")
+	}
 	w.cmd.Env = append(os.Environ(), "JARA_MACHINE_HOME="+w.dir, "JARA_DATA="+w.data, "HOME="+w.home,
 		"CODEX_HOME="+filepath.Join(w.home, "codex"), "JARA_CODEX_BIN="+w.codex, "JARA_CODEX_ARGS=[]",
 		"JARA_FAKE_AGENT=1", "JARA_FAKE_LOG="+filepath.Join(w.home, "fake.log"))

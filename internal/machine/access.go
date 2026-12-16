@@ -98,12 +98,12 @@ func dialAccess(dir string, header any) (net.Conn, error) {
 	return conn, nil
 }
 
-// accessCommand is jara client shell WORKER and jara client forward WORKER
+// accessCommand is jara shell MACHINE and jara forward MACHINE
 // PORT [LOCAL_PORT].
 func accessCommand(dir, action string, args []string) error {
 	if action == "shell" {
 		if len(args) != 1 {
-			return fmt.Errorf("use jara client shell WORKER")
+			return fmt.Errorf("use jara shell MACHINE")
 		}
 		conn, err := dialAccess(dir, access.Header(args[0]))
 		if err != nil {
@@ -113,7 +113,7 @@ func accessCommand(dir, action string, args []string) error {
 		return access.Terminal(conn)
 	}
 	if len(args) < 2 || len(args) > 3 {
-		return fmt.Errorf("use jara client forward WORKER PORT [LOCAL_PORT]")
+		return fmt.Errorf("use jara forward MACHINE PORT [LOCAL_PORT]")
 	}
 	port, err := strconv.Atoi(args[1])
 	local := port

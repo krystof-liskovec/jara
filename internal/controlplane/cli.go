@@ -22,38 +22,42 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-const cpUsage = `jara cp: the control plane
+const cpUsage = `jara cp: the control plane, on its host
 
+Setup:
   jara cp install [USER@]HOST [--port 2222] [--replace]   build and start it in Docker there, over SSH
-  jara cp run                                   run the control plane daemon under its supervisor
-  jara cp serve                                 run the control plane daemon alone (no upgrades)
-  jara cp upgrade VERSION BINARY                check the release on a copy of the store, then switch to it
+  jara cp run                                   the control plane daemon, under its supervisor
+  jara cp upgrade VERSION BINARY                check a release on a copy of the store, then switch to it
+  jara cp config get|set KEY [VALUE]            address, ssh-user, git-name, git-email, codex-version, …
+
+Machines:
   jara cp invite --worker|--client [--name N] [--labels a,b] [--ttl 15m]
   jara cp invites [cancel ID]                   live invitations
-  jara cp machines                              workers and clients
-  jara cp machines revoke NAME                  stop and forget a machine
-  jara cp machines label NAME +a -b             change a machine's labels
-  jara cp config get|set KEY [VALUE]            address, ssh-user, git-name, git-email
+  jara cp machines [revoke NAME | label NAME +a -b]
   jara cp keys [add FILE [--name N] [--connect-only] | remove FINGERPRINT]
-  jara cp auth status|codex|claude|git HOST|remove NAME   the logins the control plane holds and lends
-  jara cp mcp [add|remove NAME …]               MCP servers sessions get
+
+Workspaces:
+  jara cp connect [WORKSPACE]                   the launcher, or a chat window (what phone keys run)
   jara cp workspaces [add NAME ORIGIN [--branch B] [--labels a,b] | branch NAME [NEW] | delete NAME]
-  jara cp folders CLIENT [add PATH]  the Git checkouts a serving client offers; add one
-                                     as a workspace, run there in that folder
-  jara cp open WORKSPACE [--on MACHINE] [--prompt TEXT] run it on a worker, or a serving client
+  jara cp open WORKSPACE [--on MACHINE] [--prompt TEXT]   run it on a worker, or a serving client
   jara cp stop WORKSPACE                        stop its session, release its lease
-  jara cp connect [WORKSPACE]                   the launcher, or a chat window on a workspace (phone keys run this)
-  jara cp conversations [WORKSPACE]             conversations the control plane holds
-  jara cp conversation ID [--json]              one conversation's transcript
-  jara cp releases                              releases, and the workers' updates to them
+  jara cp folders CLIENT [add PATH]             a serving client's Git checkouts; add one as a workspace
+  jara cp conversations [WORKSPACE | show ID [--json]]
+
+Logins and settings:
+  jara cp auth [codex | claude | git HOST | remove NAME]   the logins it holds and lends
+  jara cp mcp [add|remove NAME …]               MCP servers sessions get
+  jara cp usage [--json]                        the usage limits of its logins
+
+Releases:
+  jara cp release                               releases, and the workers' updates to them
   jara cp release publish VERSION BINARY [--arch amd64|arm64]   workers update to it one at a time
-  jara cp release retry                         resume a rollout a failed update stopped
-  jara cp release force WORKER                  update a worker now; its busy sessions move
-  jara cp shell WORKER                          a login shell on a worker, through its link
-  jara cp forward WORKER PORT [LOCAL_PORT]      a worker's loopback port at 127.0.0.1 here
-  jara cp usage [--json]                        the usage limits of the logins it holds
+  jara cp release retry | force WORKER          resume a stopped rollout, or update a worker now
+
+Access and audit:
+  jara cp shell MACHINE                         a login shell on a worker or serving client
+  jara cp forward MACHINE PORT [LOCAL_PORT]     its loopback port at 127.0.0.1 here
   jara cp audit                                 the latest audit entries
-  jara cp sshd-config                           the sshd settings to install
 `
 
 // Main runs `jara cp …` and the commands sshd runs for machines.
@@ -118,10 +122,6 @@ func Main(args []string) error {
 		return connectCommand(home, args[1:])
 	case "conversations":
 		return conversationsCommand(home, args[1:])
-	case "conversation":
-		return conversationCommand(home, args[1:])
-	case "releases":
-		return releasesCommand(home, args[1:])
 	case "release":
 		return releaseCommand(home, args[1:])
 	case "stop":

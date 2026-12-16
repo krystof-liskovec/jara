@@ -41,8 +41,11 @@ func (s *Server) conversationAdmin(ctx context.Context, r AdminRequest, a *Admin
 }
 
 func conversationsCommand(home string, args []string) error {
+	if len(args) > 0 && args[0] == "show" {
+		return conversationCommand(home, args[1:])
+	}
 	if len(args) > 1 {
-		return fmt.Errorf("use jara cp conversations [WORKSPACE]")
+		return fmt.Errorf("use jara cp conversations [WORKSPACE | show ID [--json]]")
 	}
 	r := AdminRequest{Command: "conversations"}
 	if len(args) == 1 {
@@ -74,7 +77,7 @@ func conversationsCommand(home string, args []string) error {
 func conversationCommand(home string, args []string) error {
 	raw := len(args) == 2 && args[1] == "--json"
 	if len(args) != 1 && !raw {
-		return fmt.Errorf("use jara cp conversation ID [--json]")
+		return fmt.Errorf("use jara cp conversations show ID [--json]")
 	}
 	a, err := Admin(home, AdminRequest{Command: "events", Target: args[0]})
 	if err != nil {

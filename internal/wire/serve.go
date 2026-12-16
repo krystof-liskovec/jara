@@ -1,7 +1,7 @@
 package wire
 
 // A client may also serve as a worker, when its owner turns it on there
-// (jara client serve on): any workspace may then run on it when someone
+// (jara serve on): any workspace may then run on it when someone
 // picks it, new workspaces may start in its folders, and the owner reaches
 // its shell and ports. Automatic placement and failover still skip it.
 const (

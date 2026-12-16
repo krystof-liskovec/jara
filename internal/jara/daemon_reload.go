@@ -52,7 +52,7 @@ func reloadDaemon() error {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("the Jara daemon did not come back after its restart; see jara daemon status")
+			return fmt.Errorf("the Jara daemon did not come back after its restart; see jara status")
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -82,7 +82,7 @@ func restartInstalledDaemonService() error {
 	return runServiceTool("systemctl", "--user", "restart", daemonUnitName)
 }
 
-// ReloadDaemon is reloadDaemon for jara client update.
+// ReloadDaemon is reloadDaemon for jara update.
 func ReloadDaemon() error { return reloadDaemon() }
 
 // chatWorkPending reads the saved schedule and crunch stores directly; loading

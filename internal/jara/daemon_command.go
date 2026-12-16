@@ -13,7 +13,7 @@ import (
 
 const (
 	daemonUnitName = "jara.service"
-	daemonUsage    = "use jara daemon install [--no-linger] | uninstall | status | reload | run"
+	daemonUsage    = "use jara daemon install [--no-linger] | uninstall | reload | run (jara status shows it)"
 )
 
 // daemonCommand is `jara daemon`: the per-user service that keeps a
@@ -39,11 +39,6 @@ func daemonCommand(args []string) error {
 			return errors.New(daemonUsage)
 		}
 		return uninstallDaemon()
-	case "status":
-		if len(args) != 1 {
-			return errors.New(daemonUsage)
-		}
-		return daemonStatus()
 	case "reload":
 		if len(args) != 1 {
 			return errors.New(daemonUsage)
@@ -153,9 +148,17 @@ func uninstallDaemon() error {
 	return nil
 }
 
+// InstallDaemon installs and starts the client's link service, as jara
+// join does.
+func InstallDaemon() error { return installDaemon(true) }
+
+// DaemonStatus prints whether the client's link service runs, for jara
+// status.
+func DaemonStatus() { _ = daemonStatus() }
+
 func daemonStatus() error {
 	if answer, err := callDaemon(daemonMessage{Op: "ping"}); err == nil {
-		fmt.Printf("The Jara daemon %s is running (pid %d) .\n", answer.Version, answer.PID)
+		fmt.Printf("The Jara daemon %s is running (pid %d).\n", answer.Version, answer.PID)
 	} else {
 		fmt.Println("The Jara daemon is not running, so this client has no link to its control plane.")
 	}

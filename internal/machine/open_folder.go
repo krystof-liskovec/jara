@@ -37,8 +37,11 @@ func OpenFolderCommand(args []string) error {
 	if len(args) > 0 && FolderCommands[args[0]] {
 		action, args = args[0], args[1:]
 	}
+	if action == "open" && len(args) > 0 && !strings.HasPrefix(args[0], "--") {
+		return openNamed(Dir(), args)
+	}
 	f := flag.NewFlagSet("jara "+action, flag.ContinueOnError)
-	on := f.String("on", "", "start or move it to this worker, or here")
+	on := f.String("on", "", "start or move it to this machine, or here")
 	yes := f.Bool("yes", false, "add the folder as a workspace without asking")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -100,12 +103,12 @@ func folderWorkspace(dir, path string, yes bool, in io.Reader, out io.Writer) (A
 		root = top
 	}
 	if home, _ := os.UserHomeDir(); root == home || root == "/" {
-		return Added{}, fmt.Errorf("%s is not a workspace; run jara in a project's folder, or jara client open WORKSPACE", root)
+		return Added{}, fmt.Errorf("%s is not a workspace; run jara in a project's folder, or jara open WORKSPACE", root)
 	}
 	if !yes {
 		file, ok := in.(*os.File)
 		if !ok || !term.IsTerminal(int(file.Fd())) {
-			return Added{}, fmt.Errorf("%s is not a workspace yet; add it with jara client add, or run jara --yes", root)
+			return Added{}, fmt.Errorf("%s is not a workspace yet; add it with jara add, or run jara --yes", root)
 		}
 		fmt.Fprintf(out, "%s is not a workspace yet. Add it to the control plane as it is now, with its earlier conversations? [Y/n] ", root)
 		answer, _ := bufio.NewReader(in).ReadString('\n')

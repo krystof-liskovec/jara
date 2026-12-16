@@ -4,7 +4,9 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 // A PID file that outlived its daemon (reboot, container restart) may name
@@ -17,6 +19,13 @@ func TestChatDaemonPIDIgnoresReusedPIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = other.Process.Kill(); _ = other.Wait() })
+	// Until it runs sleep, the child still carries this test's name.
+	comm := "/proc/" + strconv.Itoa(other.Process.Pid) + "/comm"
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if data, _ := os.ReadFile(comm); strings.TrimSpace(string(data)) == "sleep" {
+			break
+		}
+	}
 	if chatProcessExists(other.Process.Pid) {
 		t.Fatal("an unrelated process counted as a Jara process")
 	}

@@ -429,3 +429,9 @@ and offline after the container is recreated. Not yet:
   "workers".
 - Retention defaults were checked against Claude Code's and Codex's own
   retention; see the [store](store.md#retention).
+- The client's commands moved to the top level after the phases above
+  (`jara client add` is now `jara add`, likewise `open`, `workspaces`,
+  `serve`, `shell`, `forward`, `update`); `jara status` replaced the three
+  status commands, `jara join` installs a client's link service, and
+  `jara cp releases` and `jara cp conversation ID` became `jara cp release`
+  and `jara cp conversations show ID`. Older names above are history.

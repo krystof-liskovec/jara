@@ -118,7 +118,7 @@ func TestTurnsReachTheControlPlaneAndSurviveTheLink(t *testing.T) {
 	admin(t, cpHome, controlplane.AdminRequest{Command: "stop", Target: "demo"})
 	w.kill()
 	var printed strings.Builder
-	cmd := exec.Command(jaraBinary, "cp", "conversation", c.ID)
+	cmd := exec.Command(jaraBinary, "cp", "conversations", "show", c.ID)
 	cmd.Env = append(os.Environ(), "JARA_CP_HOME="+cpHome)
 	cmd.Stdout = &printed
 	if err := cmd.Run(); err != nil {

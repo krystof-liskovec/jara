@@ -23,7 +23,7 @@ func (s *Server) servingClient(ctx context.Context, name string) (*link, error) 
 	case l == nil:
 		return nil, fmt.Errorf("%s is not linked now", m.Name)
 	case !l.serves.Load():
-		return nil, fmt.Errorf("%s does not serve as a worker; on it: jara client serve on", m.Name)
+		return nil, fmt.Errorf("%s does not serve as a worker; on it: jara serve on", m.Name)
 	}
 	return l, nil
 }

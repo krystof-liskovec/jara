@@ -37,7 +37,7 @@ func setServes(dir string, on bool) error {
 // client that serves.
 func (s *sessions) serves() bool { return s.worker || s.client && Serves(s.dir) }
 
-// serveCommand is `jara client serve [on|off]`.
+// serveCommand is `jara serve [on|off]`.
 func serveCommand(dir string, args []string) error {
 	if c, err := Load(dir); err != nil {
 		return err
@@ -46,14 +46,14 @@ func serveCommand(dir string, args []string) error {
 	}
 	if len(args) == 0 {
 		if Serves(dir) {
-			fmt.Println("This client serves as a worker: any workspace can run here when picked, new ones can start in its Git checkouts, and the owner reaches its shell and ports. jara client serve off stops it.")
+			fmt.Println("This client serves as a worker: any workspace can run here when picked, new ones can start in its Git checkouts, and the owner reaches its shell and ports. jara serve off stops it.")
 		} else {
-			fmt.Println("This client does not serve as a worker. jara client serve on lets the control plane run picked workspaces here, start new ones in its Git checkouts, and give the owner its shell and ports.")
+			fmt.Println("This client does not serve as a worker. jara serve on lets the control plane run picked workspaces here, start new ones in its Git checkouts, and give the owner its shell and ports.")
 		}
 		return nil
 	}
 	if len(args) != 1 || args[0] != "on" && args[0] != "off" {
-		return fmt.Errorf("use jara client serve [on|off]")
+		return fmt.Errorf("use jara serve [on|off]")
 	}
 	if err := setServes(dir, args[0] == "on"); err != nil {
 		return err
@@ -154,7 +154,7 @@ func (s *sessions) addOffered(path string) (wire.FolderAddResult, error) {
 // handleServing answers the control plane's requests to a serving client.
 func (s *sessions) handleServing(_ context.Context, method string, params []byte) (any, error) {
 	if !s.client || !Serves(s.dir) {
-		return nil, wire.Errorf(wire.ReasonNotPermitted, "this client does not serve as a worker (jara client serve on)")
+		return nil, wire.Errorf(wire.ReasonNotPermitted, "this client does not serve as a worker (jara serve on)")
 	}
 	switch method {
 	case wire.MethodFoldersList:

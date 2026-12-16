@@ -100,8 +100,9 @@ workers. Docker's default stop timeout is 10 seconds, so give the container
 bare-metal unit needs `KillMode=mixed` so the link's `ssh` outlives the
 signal.
 
-A client keeps its link in the Jara daemon (`jara daemon install`), or in
-`jara client run` in the foreground. Stopping the daemon drains the
+A client keeps its link in the Jara daemon, a user service `jara join`
+installs (`jara daemon install` does it again, `jara daemon run` runs it in
+the foreground). Stopping the daemon drains the
 control plane's sessions first, then v1's, which together can take up to
 about 45 seconds; `jara daemon install` writes `TimeoutStopSec=60`, so run
 it again to update a unit installed before.
@@ -123,7 +124,7 @@ it again to update a unit installed before.
 
 Keeping the link:
 
-- A client: the Jara daemon (`jara daemon install`, a systemd user unit with
+- A client: the Jara daemon (installed by `jara join`, a systemd user unit with
   lingering) keeps the link and starts the client's sessions.
 - A bare-metal worker: `jara worker run` under a service manager, as a
   dedicated unprivileged user. Jara does not install a unit for it yet.
@@ -156,7 +157,7 @@ or `--build-arg JARA_RELEASE=VERSION` for `deploy/worker/Dockerfile`).
 
 ```sh
 jara cp release publish VERSION BINARY [--arch amd64|arm64]
-jara cp releases                 # releases, and each worker's update
+jara cp release                  # releases, and each worker's update
 jara cp release retry            # resume a rollout a failed update stopped
 ```
 
@@ -185,7 +186,7 @@ a release (below): it installs the pinned version with npm into
 it on the image's Node, and its sessions run that from then on
 (`JARA_CODEX_BIN`, `JARA_CLAUDE_BIN`). A version npm does not have fails the
 update before anything changes. A worker without npm cannot follow pins.
-`jara cp releases` shows the pins; a release and the pins roll out together.
+`jara cp release` shows the pins; a release and the pins roll out together.
 A client's agents stay its owner's: `jara` tells, once a day, about one
 older than its pin.
 
@@ -290,7 +291,7 @@ machine of its own.
   platform in the welcome, and announces one published later with
   `release.available`. The client's daemon keeps it in `release.json` in the
   machine directory; the CP never updates a client itself.
-- `jara` offers it when it starts ("no" holds it back for a day), and `jara client update` installs it at once: the binary
+- `jara` offers it when it starts ("no" holds it back for a day), and `jara update` installs it at once: the binary
   is fetched through the daemon's link, checked (size, SHA-256, reported
   version) and put in place of the running one, then `jara daemon
   reload` restarts the daemon once no session on it is busy.

@@ -24,7 +24,7 @@ import (
 // A client updates itself: the control plane names the newest release for
 // its platform (in the welcome, and with release.available), the daemon
 // keeps it in release.json, and the owner installs it with
-// jara client update or when Jara offers it at start.
+// jara update or when Jara offers it at start.
 
 func releasePath(dir string) string { return filepath.Join(dir, "release.json") }
 

@@ -78,7 +78,7 @@ def start_machine(name, code, role="worker"):
     args = ["run", "-d", "--name", f"{PREFIX}-{name}", "--network", PREFIX,
             "-v", f"{PREFIX}-{name}:/var/lib/jara", "-e", "JARA_JOIN_CODE=" + code]
     if role == "client":  # a workstation: joins, then its Jara daemon keeps the link
-        args += ["--entrypoint", "/bin/sh", WORKER_IMAGE, "-c", 'jara join "$JARA_JOIN_CODE" && exec jara daemon run']
+        args += ["--entrypoint", "/bin/sh", WORKER_IMAGE, "-c", 'jara join "$JARA_JOIN_CODE" --no-service && exec jara daemon run']
     else:
         args.append(WORKER_IMAGE)
     docker(*args)
@@ -210,7 +210,7 @@ def exercise(owner, port):
         raise RuntimeError("the control plane updated a client")
     wait_for("the client is offered the release", lambda: RELEASE in docker(
         "exec", f"{PREFIX}-laptop", "cat", "/var/lib/jara/machine/release.json", check=False), timeout=30)
-    print(cp("releases"))
+    print(cp("release"))
 
     # A revoked worker stops and forgets the control plane.
     cp("machines", "revoke", "w2")

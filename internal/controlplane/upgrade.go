@@ -137,7 +137,7 @@ func upgradeCommand(home string, args []string, out io.Writer) error {
 		}
 		switch {
 		case a.Value == version:
-			fmt.Fprintf(out, "The control plane runs %s; workers update to it one at a time (jara cp releases).\n", version)
+			fmt.Fprintf(out, "The control plane runs %s; workers update to it one at a time (jara cp release).\n", version)
 			return nil
 		case readVersion(home, "current") != version:
 			return fmt.Errorf("version %s did not come up; the control plane went back to %s on the store as it was", version, a.Value)

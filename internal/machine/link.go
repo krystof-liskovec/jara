@@ -153,7 +153,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 			var p wire.UpdateParams
 			if json.Unmarshal(params, &p) == nil {
 				saveRelease(dir, &p)
-				logger.Printf("Jara %s is available: jara client update", p.Version)
+				logger.Printf("Jara %s is available: jara update", p.Version)
 			}
 			return nil, nil
 		}
@@ -176,7 +176,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	if welcome.Limited {
 		next := "the control plane updates it"
 		if c.Role == "client" {
-			next = "install the update: jara client update"
+			next = "install the update: jara update"
 		}
 		logger.Printf("this Jara (%s) is too old for the control plane (%s): it only uploads its offline work; %s",
 			buildinfo.Version(), welcome.CPVersion, next)

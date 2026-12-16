@@ -17,6 +17,8 @@ func main() {
 	machine.SessionHost = jara.WorkerHost{}
 	machine.ClientHost = jara.ClientHost{}
 	machine.ReloadDaemon = jara.ReloadDaemon
+	machine.InstallService = jara.InstallDaemon
+	machine.ServiceStatus = jara.DaemonStatus
 	machine.WatchSleep = machine.WatchLogindSleep
 	controlplane.RunWindow = jara.RunWindow
 	controlplane.QuitError = jara.ErrUIQuit
@@ -45,8 +47,6 @@ func run(args []string) error {
 				return jara.InstallWorker(args[2:])
 			}
 			return machine.WorkerCommand(args[1:])
-		case "client":
-			return machine.ClientCommand(args[1:])
 		case "join":
 			return machine.JoinCommand(args[1:])
 		case "version", "--version", "_version": // _version: what an update checks a binary with
@@ -64,6 +64,9 @@ func run(args []string) error {
 			return nil
 		}
 	}
+	if handled, err := machine.Command(args); handled {
+		return err
+	}
 	// On a client, the current folder's sessions go through the control plane.
 	if (len(args) == 0 || machine.FolderCommands[args[0]] || strings.HasPrefix(args[0], "--on") || args[0] == "--yes") && machine.IsClient() {
 		return machine.OpenFolderCommand(args)
@@ -79,18 +82,30 @@ func run(args []string) error {
 
 const usage = `jara: agent sessions run by a control plane on its workers and clients
 
-  jara [open|new|resume]                  a chat window on the current folder's workspace
-                                          (on a client; jara client add makes one)
-  jara cp install [USER@]HOST             set up a control plane in Docker there, over SSH
-  jara cp ...                             the control plane's own commands (on its host)
-  jara worker install [USER@]HOST --code CODE
-                                          set up a worker in Docker there, over SSH
-  jara join CODE                          join a control plane with an invite code
-  jara client ...                         this workstation as a client
-  jara worker ...                         this machine as a worker
-  jara daemon install|uninstall|status|reload
-                                          the service that keeps a client's link
+On a client:
+  jara [new|resume] [--on MACHINE|here]   a chat window on this folder's workspace
+  jara open WORKSPACE|- [--on MACHINE|here]
+                                          a chat window on any workspace (-: choose one)
+  jara add [PATH] [--name N] [--labels a,b]
+                                          make a folder a workspace, as it is now
+  jara workspaces                         the control plane's workspaces
+  jara serve [on|off]                     also serve as a worker: picked workspaces run
+                                          here, new ones start in its Git checkouts, and
+                                          the owner reaches its shell and ports
+  jara shell MACHINE                      a login shell on a worker or serving client
+  jara forward MACHINE PORT [LOCAL_PORT]  its loopback port at 127.0.0.1 here
+  jara update                             install the release the control plane offers
+
+Any machine:
+  jara join CODE [--name N] [--replace]   join a control plane with an invite code; a
+                                          client also installs the service keeping its link
+  jara status                             what this machine joined, and its link
   jara version
 
-Run jara cp, jara client or jara worker alone for their commands.
+Setting up:
+  jara cp install [USER@]HOST             a control plane in Docker there, over SSH
+  jara worker install [USER@]HOST --code CODE
+                                          a worker in Docker there, over SSH
+  jara cp ...                             the control plane's own commands, on its host
+  jara worker ...                         a worker's own commands
 `

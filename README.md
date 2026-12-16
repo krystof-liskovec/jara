@@ -66,17 +66,18 @@ login it needs and keeps refreshing it.
 ## Join this workstation as a client
 
 ```sh
-jara join jara2.…           # the code jara cp install printed
-jara daemon install         # keep the link in a user service
+jara join jara2.…           # the code jara cp install printed; also installs the
+                            # user service that keeps the link (jara status shows it)
 ```
 
 Then, in any project folder:
 
 ```sh
-jara client add             # the folder becomes a workspace, as it is now
+jara add                    # the folder becomes a workspace, as it is now
 jara                        # a chat window on it, running here
 jara new                    # a new conversation;  jara resume  picks one
 jara --on build-1           # run it on a worker instead
+jara open NAME              # any workspace, wherever its folder is;  jara workspaces  lists them
 ```
 
 A Git checkout keeps its branch, unpublished commits and uncommitted edits; a
@@ -101,7 +102,7 @@ when it stops; the installer does.
 ## Let your PC serve as a worker
 
 ```sh
-jara client serve on        # on the PC; off again with  jara client serve off
+jara serve on               # on the PC; off again with  jara serve off
 ```
 
 The control plane can then run any workspace on the PC when you pick it, from
@@ -137,7 +138,7 @@ it (`jara cp workspaces branch NAME` does the same).
 `jara cp upgrade VERSION BINARY` upgrades the control plane, rolling back if
 the new version does not come up. It then publishes itself as a release:
 workers update one at a time, each after its turns finish, and clients are
-offered the update when `jara` starts (`jara client update` installs it now).
+offered the update when `jara` starts (`jara update` installs it now).
 `jara cp config set codex-version|claude-version VERSION` pins the agent CLIs
 workers run, and `jara cp release force WORKER` updates a busy worker now.
 When a release needs a newer worker image, `jara cp machines` says so; run
@@ -146,10 +147,12 @@ When a release needs a newer worker image, `jara cp machines` says so; run
 
 ## Other commands
 
-`jara cp`, `jara client` and `jara worker` alone list their commands. Among
-them: `jara client shell WORKER` and `jara client forward WORKER PORT` reach a
-worker through the control plane, `jara cp usage` (or `/usage` in a chat)
-shows the logins' usage limits, and `jara cp audit` shows who did what.
+`jara help`, `jara cp` and `jara worker` list their commands. Among them:
+`jara shell MACHINE` and `jara forward MACHINE PORT` reach a worker or a
+serving client through the control plane, `jara status` shows what this
+machine joined, `jara cp usage` (or `/usage` in a chat) shows the logins'
+usage limits, and `jara cp audit` shows who did what. `jara daemon
+install|uninstall|reload` manages a client's link service by hand.
 
 The agents in a session can hand work to each other, Codex to Claude Code or
 the other way round, through Jara's MCP server; see

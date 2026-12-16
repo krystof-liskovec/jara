@@ -93,7 +93,7 @@ func TestAWorkspaceReturnsHomeAfterFailover(t *testing.T) {
 	admin(t, cpHome, controlplane.AdminRequest{Command: "stop", Target: "project"})
 }
 
-// openLine opens a window as jara client open does, and returns its first
+// openLine opens a window as jara open does, and returns its first
 // line: the session's jara/ready, or a jara/error.
 func openLine(t *testing.T, dir, workspace, on string) string {
 	t.Helper()

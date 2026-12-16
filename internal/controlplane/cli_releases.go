@@ -12,7 +12,7 @@ import (
 
 func releasesCommand(home string, args []string) error {
 	if len(args) != 0 {
-		return fmt.Errorf("use jara cp releases")
+		return fmt.Errorf("use jara cp release")
 	}
 	a, err := Admin(home, AdminRequest{Command: "releases"})
 	if err != nil {
@@ -66,9 +66,9 @@ func or(a, b string) string {
 }
 
 func releaseCommand(home string, args []string) error {
-	usage := fmt.Errorf("use jara cp release publish VERSION BINARY [--arch amd64|arm64], jara cp release retry, or jara cp release force WORKER")
+	usage := fmt.Errorf("use jara cp release [publish VERSION BINARY [--arch amd64|arm64] | retry | force WORKER]")
 	if len(args) == 0 {
-		return usage
+		return releasesCommand(home, nil)
 	}
 	switch args[0] {
 	case "publish":
@@ -95,7 +95,7 @@ func releaseCommand(home string, args []string) error {
 		if _, err = Admin(home, AdminRequest{Command: "release-publish", Target: positional[0], Value: binary, Key: *arch}); err != nil {
 			return err
 		}
-		fmt.Printf("Published %s. Workers update to it one at a time; follow it with jara cp releases.\n", positional[0])
+		fmt.Printf("Published %s. Workers update to it one at a time; follow it with jara cp release.\n", positional[0])
 		return nil
 	case "retry", "force":
 		request := AdminRequest{Command: "release-" + args[0]}

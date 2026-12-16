@@ -11,13 +11,13 @@ import (
 )
 
 // ClientHost runs a client's workspaces in the user's own folders, the ones
-// jara client add recorded, with the same session daemon as WorkerHost. It stops, reports and attaches like WorkerHost.
+// jara add recorded, with the same session daemon as WorkerHost. It stops, reports and attaches like WorkerHost.
 type ClientHost struct{ WorkerHost }
 
 func (ClientHost) folder(workspace string) (machine.Added, error) {
 	f, ok := machine.Folder(machine.Dir(), workspace)
 	if !ok {
-		return f, fmt.Errorf("this client has no folder for workspace %s; add one with jara client add, or let it run any workspace: jara client serve on", workspace)
+		return f, fmt.Errorf("this client has no folder for workspace %s; add one with jara add, or let it run any workspace: jara serve on", workspace)
 	}
 	if info, err := os.Stat(f.Path); err != nil || !info.IsDir() {
 		return f, fmt.Errorf("the folder of workspace %s, %s, is gone", f.Name, f.Path)
@@ -26,7 +26,7 @@ func (ClientHost) folder(workspace string) (machine.Added, error) {
 }
 
 // asWorker says whether workspace runs here like on a worker: this client
-// has no folder for it, and serves (jara client serve on).
+// has no folder for it, and serves (jara serve on).
 func (ClientHost) asWorker(workspace string) bool {
 	_, ok := machine.Folder(machine.Dir(), workspace)
 	return !ok && machine.Serves(machine.Dir())

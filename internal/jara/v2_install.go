@@ -161,7 +161,7 @@ docker run -d --name "$c" --restart unless-stopped --stop-timeout 30 --init \
   -e JARA_JOIN_CODE=` + shQuote(*code) + ` -e JARA_WORKER_NAME=` + shQuote(*name) + ` \
   -v "$c-state:/var/lib/jara" -v "$c-home:/home/agent" jara-worker >/dev/null
 for _ in $(seq 60); do
-  if docker exec "$c" jara worker status >/dev/null 2>&1; then echo "joined"; exit 0; fi
+  if docker exec "$c" jara status >/dev/null 2>&1; then echo "joined"; exit 0; fi
   [ "$(docker inspect -f '{{.State.Running}}' "$c")" = true ] || break
   sleep 1
 done

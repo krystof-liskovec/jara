@@ -110,6 +110,6 @@ func asError(err error, target **wire.Error) bool { return errors.As(err, target
 // forkedHere tells the user of the machine that worked offline where that
 // work is: the conversation had moved on elsewhere meanwhile.
 func forkedHere(fork string) string {
-	return fmt.Sprintf("Meanwhile this conversation went on elsewhere, so what you did offline is kept as the separate conversation %s (jara cp conversation %s).",
+	return fmt.Sprintf("Meanwhile this conversation went on elsewhere, so what you did offline is kept as the separate conversation %s (jara cp conversations show %s).",
 		fork, fork)
 }

@@ -29,7 +29,7 @@ place, and the rest of the system executes.
      agents for the workspaces its user opens there. It reaches the CP and,
      only through the CP, the workers. The CP never gives a client work it
      did not ask for, failover included. A client its owner lets **serve**
-     (`jara client serve on`, set on the client only) also takes a worker's
+     (`jara serve on`, set on the client only) also takes a worker's
      work, but only when someone picks it: any workspace, new workspaces in
      its Git checkouts, and the owner's shells and forwards. Automatic
      placement and failover still skip it.
@@ -216,7 +216,7 @@ there or it returns home.
   workers and running sessions. A phone uses a connect-only key, forced to
   `jara cp connect`.
 - A client reaches everything through its link: attach, start, move,
-  `jara client shell WORKER`, `jara client forward WORKER PORT` (the owner
+  `jara shell MACHINE`, `jara forward MACHINE PORT` (the owner
   has `jara cp shell|forward` on the CP's host). There are no direct
   connections between machines.
 - Workers accept nothing inbound. Shells and port forwards to them run
@@ -282,7 +282,7 @@ where available plus `.jaraignore`; ignored-file inclusion must be explicit.
 
 In v2 every workspace has a bare Git mirror on the CP. A copied folder gets a
 Jara-owned Git directory outside the folder (in the client's machine
-directory), so it checkpoints the same way. `jara client add` uploads a
+directory), so it checkpoints the same way. `jara add` uploads a
 folder's current state as the workspace's first checkpoint; a worker then
 starts from the mirror alone, so it needs no access to the origin.
 Checkpoints are commits under `refs/jara/<workspace>/`; uncommitted work is a
