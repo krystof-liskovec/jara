@@ -15,6 +15,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"krystof.liskovec/jara/internal/cpstore"
@@ -68,6 +69,9 @@ type Server struct {
 	homing map[string]time.Time
 	// rollout is the worker being updated now, if any.
 	rollout *rollout
+	// shutdown ends Serve; upgrading makes it return ErrUpgrade.
+	shutdown  context.CancelFunc
+	upgrading atomic.Bool
 }
 
 // request is the first line every local connection sends.
@@ -99,11 +103,13 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 		return err
 	}
 	defer store.Close()
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	if err = store.ResetLinks(ctx); err != nil {
 		return err
 	}
 	s := &Server{store: store, home: home, log: logger, links: map[string]*link{}, sessions: map[string]wire.SessionState{},
-		beat: HeartbeatInterval, offline: OfflineAfter, homing: map[string]time.Time{}}
+		beat: HeartbeatInterval, offline: OfflineAfter, homing: map[string]time.Time{}, shutdown: stop}
 	_ = os.Remove(socket)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {
@@ -119,12 +125,16 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 	}()
 	go s.homeLoop(ctx)
 	go s.updateLoop(ctx)
+	go s.publishSelf(ctx)
 	logger.Printf("control plane serving in %s", home)
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
 			if ctx.Err() != nil {
 				s.closeLinks()
+				if s.upgrading.Load() {
+					return ErrUpgrade
+				}
 				return nil
 			}
 			return err

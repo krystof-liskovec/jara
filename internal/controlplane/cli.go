@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -22,7 +23,9 @@ import (
 
 const cpUsage = `jara cp: the control plane
 
-  jara cp serve                                 run the control plane daemon
+  jara cp run                                   run the control plane daemon under its supervisor
+  jara cp serve                                 run the control plane daemon alone (no upgrades)
+  jara cp upgrade VERSION BINARY                check the release on a copy of the store, then switch to it
   jara cp invite --worker|--client [--name N] [--labels a,b] [--ttl 15m]
   jara cp invites [cancel ID]                   live invitations
   jara cp machines                              workers and clients
@@ -64,7 +67,20 @@ func Main(args []string) error {
 	case "serve":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		return Serve(ctx, home, log.New(os.Stderr, "", log.LstdFlags))
+		err := Serve(ctx, home, log.New(os.Stderr, "", log.LstdFlags))
+		if errors.Is(err, ErrUpgrade) {
+			stop()
+			os.Exit(exitUpgrade)
+		}
+		return err
+	case "run":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return Supervise(ctx, home, log.New(os.Stderr, "", log.LstdFlags))
+	case "upgrade":
+		return upgradeCommand(home, args[1:], os.Stdout)
+	case "_check":
+		return checkCommand(args[1:])
 	case "invite":
 		return inviteCommand(home, args[1:])
 	case "invites":

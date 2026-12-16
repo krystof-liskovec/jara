@@ -148,15 +148,32 @@ jara cp release retry            # resume a rollout a failed update stopped
 ## Updating the control plane
 
 ```sh
-jara cp upgrade                  # from the owner's machine, over the saved host access
+jara cp upgrade VERSION BINARY   # on the control plane, as its user
 ```
 
-- The new CP image or binary is built and smoke-tested as in v1's host
-  updater (candidate image, health check, roll back on failure). It backs up
-  the store and runs migrations.
-- While the CP restarts, machines keep running their sessions, journal events,
-  and reconnect with backoff. Nothing is placed or failed over meanwhile.
-- After it is back, the new release is published to every machine.
+`jara cp run` is the control plane's supervisor, like `jara worker run`: the
+image's entrypoint runs it, and so does a service on a host without Docker
+(`jara cp serve` alone still works, without upgrades). It runs `jara cp
+serve` from the version installed under `versions/<version>/` in the control
+plane's directory, or itself.
+
+1. **Check**: the binary must report VERSION, and it opens a consistent copy
+   of the store (`VACUUM INTO` under `checks/`), runs its migrations on it and
+   checks its integrity. When that fails nothing changes.
+2. **Install**: the binary goes to `versions/<version>/jara`, and the server
+   stops for its supervisor.
+3. **Switch**: the supervisor copies the store to `backups/<time>-<from>/`
+   and starts the new version.
+4. **Verify**: the new version must answer with VERSION within a minute.
+   Otherwise the supervisor stops it, puts the backed-up store back and
+   starts the previous version; `jara cp upgrade` reports it.
+5. **Publish**: the new version publishes itself as a release, so the
+   workers update to it one at a time and clients are offered it.
+
+While the CP restarts, machines keep running their sessions, journal events,
+and reconnect with backoff. Nothing is placed or failed over meanwhile. This
+needs no Docker socket; a change to the image itself (OS packages, sshd)
+needs a new image, like a worker's (below).
 
 ## Rolling update of workers
 

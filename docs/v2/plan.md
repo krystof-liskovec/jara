@@ -267,8 +267,13 @@ release whose binary dies at start is rolled back and stops the rollout; in
 Docker, three workers update inside their running containers. Clients hear
 of a release in the welcome and from `release.available`, `jara` offers it
 at start, and `jara client update` installs it and reloads the daemon.
-Open: `jara cp upgrade`, the host-side image updater, pinned agent CLI
-versions, and the limited link for `upgrade_required` machines (with the
+`jara cp upgrade VERSION BINARY` checks the release on a copy of the
+store, and the CP's supervisor (`jara cp run`) backs the store up, switches,
+and goes back on the backed-up store when the new version does not answer;
+the new version publishes itself, so the workers follow (tested with a
+version that wipes the store and dies, one whose check fails, and in Docker,
+where the CP and three workers upgrade inside their running containers).
+Open: the host-side image updater, pinned agent CLI versions, and the limited link for `upgrade_required` machines (with the
 first link version after 1, which is when an N−1 client first exists).
 
 ## Phase 7: Access

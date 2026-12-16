@@ -1,5 +1,6 @@
 #!/bin/bash
-# Starts the control plane daemon as cp and sshd, and stops when either does.
+# Starts the control plane daemon (under its supervisor, which upgrades it)
+# as cp and sshd, and stops when either does.
 set -euo pipefail
 
 for type in ed25519 rsa; do
@@ -16,7 +17,7 @@ if [ -f /run/secrets/authorized_keys ]; then
 fi
 
 runuser -u cp -- env JARA_CP_HOME="$JARA_CP_HOME" JARA_HOST_KEY_FILES="$JARA_HOST_KEY_FILES" \
-  /usr/local/bin/jara cp serve &
+  /usr/local/bin/jara cp run &
 serve=$!
 
 for _ in $(seq 100); do

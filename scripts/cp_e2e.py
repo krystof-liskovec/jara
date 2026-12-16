@@ -48,8 +48,9 @@ def machines(column=2):
     return states
 
 
-def publish_release():
-    """Builds Jara as RELEASE and publishes it on the control plane."""
+def upgrade_control_plane():
+    """Builds Jara as RELEASE and upgrades the control plane to it, which
+    publishes it for the workers."""
     docker("build", "-q", "-f", str(ROOT / "deploy/worker/Dockerfile"), "--target", "build",
            "--build-arg", "JARA_RELEASE=" + RELEASE, "-t", RELEASE_IMAGE, str(ROOT), timeout=900)
     container = docker("create", RELEASE_IMAGE)
@@ -60,7 +61,7 @@ def publish_release():
             docker("cp", str(binary), f"{PREFIX}-cp:/tmp/jara-release")
     finally:
         docker("rm", container, check=False)
-    print(cp("release", "publish", RELEASE, "/tmp/jara-release"))
+    print(cp("upgrade", RELEASE, "/tmp/jara-release", timeout=180))
 
 
 def wait_for(what, check, timeout=90):
@@ -160,11 +161,15 @@ def exercise(owner, port):
     wait_for("every machine relinks after a control plane restart",
              lambda: all(machines().get(n) == "online" for n in ("w1", "w2", "laptop", "w3")), timeout=120)
 
-    # A release published on the control plane reaches every worker, which
-    # restarts into it inside its running container; the client is left alone.
+    # The control plane upgrades itself inside its running container; the
+    # release then reaches every worker, which restarts into it inside its
+    # running container; the client is only offered it.
     client_version = machines(3)["laptop"]
     started = docker("inspect", "-f", "{{.State.StartedAt}}", f"{PREFIX}-w1")
-    publish_release()
+    cp_started = docker("inspect", "-f", "{{.State.StartedAt}}", f"{PREFIX}-cp")
+    upgrade_control_plane()
+    if docker("inspect", "-f", "{{.State.StartedAt}}", f"{PREFIX}-cp") != cp_started:
+        raise RuntimeError("the control plane's container restarted for the upgrade")
     wait_for("every worker runs the release",
              lambda: all(machines(3).get(n) == RELEASE and machines().get(n) == "online" for n in ("w1", "w2", "w3")),
              timeout=240)

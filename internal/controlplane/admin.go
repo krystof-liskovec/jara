@@ -158,6 +158,8 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		return s.workspaceAdmin(ctx, r, a)
 	case "conversations", "events":
 		return s.conversationAdmin(ctx, r, a)
+	case "version", "store-copy", "upgrade":
+		return s.upgradeAdmin(ctx, r, a)
 	case "releases", "release-publish", "release-retry":
 		return s.releaseAdmin(ctx, r, a)
 	}
