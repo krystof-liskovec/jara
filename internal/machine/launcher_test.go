@@ -1,0 +1,81 @@
+package machine
+
+import (
+	"net"
+	"testing"
+
+	"krystof.liskovec/jara/internal/controlplane"
+	"krystof.liskovec/jara/internal/wire"
+)
+
+func TestTheLauncherStartsMovesStopsAndDeletesWorkspaces(t *testing.T) {
+	cpHome, _ := setup(t)
+	startWorker(t, cpHome, "build-1", "JARA_FAKE_ROLLOUTS=1")
+	startWorker(t, cpHome, "build-2", "JARA_FAKE_ROLLOUTS=1")
+	admin(t, cpHome, controlplane.AdminRequest{Command: "workspace-add", Name: "demo", Origin: originRepo(t)})
+
+	type window struct {
+		conversation string
+		isNew        bool
+	}
+	windows := make(chan window, 4)
+	old := controlplane.RunWindow
+	t.Cleanup(func() { controlplane.RunWindow = old })
+	controlplane.RunWindow = func(conn net.Conn, _ func() (net.Conn, error), conversation string, isNew bool) error {
+		defer conn.Close()
+		if _, err := wire.ReadLine(conn); err != nil { // the session's ready line
+			return err
+		}
+		windows <- window{conversation, isNew}
+		return nil
+	}
+	do := func(a controlplane.LauncherAction) string {
+		t.Helper()
+		notice, err := a.Do(cpHome)
+		if err != nil {
+			t.Fatalf("%+v: %v", a, err)
+		}
+		return notice
+	}
+	where := func() (string, int64) {
+		ws := admin(t, cpHome, controlplane.AdminRequest{Command: "workspaces"}).Workspaces
+		if len(ws) == 0 {
+			return "deleted", 0
+		}
+		if ws[0].Lease == nil || !ws[0].Lease.Active() {
+			return "", 0
+		}
+		return ws[0].Machine, ws[0].Lease.Epoch
+	}
+
+	do(controlplane.LauncherAction{Kind: "new", Workspace: "demo", On: "build-2"})
+	if w := <-windows; !w.isNew {
+		t.Fatalf("a new conversation opened %+v", w)
+	}
+	if m, epoch := where(); m != "build-2" || epoch != 1 {
+		t.Fatalf("started on %s at %d", m, epoch)
+	}
+
+	do(controlplane.LauncherAction{Kind: "open", Workspace: "demo", Conversation: "th-1"})
+	if w := <-windows; w.isNew || w.conversation != "th-1" {
+		t.Fatalf("opening a conversation showed %+v", w)
+	}
+
+	do(controlplane.LauncherAction{Kind: "move", Workspace: "demo", On: "build-1"})
+	<-windows
+	if m, epoch := where(); m != "build-1" || epoch != 2 {
+		t.Fatalf("moved to %s at %d", m, epoch)
+	}
+
+	if _, err := (controlplane.LauncherAction{Kind: "delete", Workspace: "demo"}).Do(cpHome); err == nil {
+		t.Fatal("deleted a running workspace")
+	}
+	do(controlplane.LauncherAction{Kind: "stop", Workspace: "demo"})
+	if m, _ := where(); m != "" {
+		t.Fatalf("still runs on %s", m)
+	}
+	do(controlplane.LauncherAction{Kind: "delete", Workspace: "demo"})
+	if m, _ := where(); m != "deleted" {
+		t.Fatalf("after delete: %s", m)
+	}
+}

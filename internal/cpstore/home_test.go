@@ -41,3 +41,39 @@ func TestAWorkspaceAwayFromHome(t *testing.T) {
 		t.Fatal("a workspace without a home is away")
 	}
 }
+
+func TestDeletingAWorkspaceKeepsItsDataAndFreesItsName(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	worker := joinTest(t, s, "build-1")
+	w, err := s.CreateWorkspace(ctx, Workspace{Name: "demo", Kind: KindGit}, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := s.Grant(ctx, w.ID, worker.ID, false, "cp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.DeleteWorkspace(ctx, "demo", "owner"); err != ErrWorkspaceRunning {
+		t.Fatalf("deleting a running workspace: %v", err)
+	}
+	if err = s.SetLeaseState(ctx, w.ID, worker.ID, lease.Epoch, LeaseReleased, "stopped"); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.DeleteWorkspace(ctx, "demo", "owner"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Workspace(ctx, "demo"); err != ErrNotFound {
+		t.Fatalf("a deleted workspace is still found: %v", err)
+	}
+	if list, _ := s.Workspaces(ctx); len(list) != 0 {
+		t.Fatalf("listed: %v", list)
+	}
+	again, err := s.CreateWorkspace(ctx, Workspace{Name: "demo", Kind: KindGit}, "owner")
+	if err != nil || again.ID == w.ID {
+		t.Fatalf("reusing the name: %v", err)
+	}
+	if _, err = s.Lease(ctx, w.ID); err != nil {
+		t.Fatalf("the deleted workspace's lease record is gone: %v", err)
+	}
+}

@@ -1,0 +1,79 @@
+package controlplane
+
+import (
+	"testing"
+	"time"
+
+	"krystof.liskovec/jara/internal/cpstore"
+)
+
+func TestTheLauncherShowsWhereWorkRunsAndWhereItCanGo(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	machines := []MachineStatus{
+		{Machine: cpstore.Machine{ID: "m1", Name: "build-1", Role: cpstore.RoleWorker}, Linked: true},
+		{Machine: cpstore.Machine{ID: "m2", Name: "build-2", Role: cpstore.RoleWorker}, Linked: true},
+		{Machine: cpstore.Machine{ID: "m3", Name: "laptop", Role: cpstore.RoleClient}, Linked: true},
+		{Machine: cpstore.Machine{ID: "m4", Name: "old", Role: cpstore.RoleWorker}},
+		{Machine: cpstore.Machine{ID: "m5", Name: "desk", Role: cpstore.RoleClient}, Linked: true},
+	}
+	d := launcherData{
+		Machines: machines,
+		Workspaces: []WorkspaceStatus{
+			{Workspace: cpstore.Workspace{ID: "wa", Name: "api"}, Lease: &cpstore.Lease{State: cpstore.LeaseRunning}, Machine: "build-1", Linked: true, Session: "busy"},
+			{Workspace: cpstore.Workspace{ID: "wb", Name: "web", HomeClient: "m3"}},
+		},
+		Conversations: map[string][]cpstore.Conversation{"wb": {
+			{ID: "c1", Title: "older", UpdatedAt: now.Add(-2 * time.Hour).Unix()},
+			{ID: "c2", Title: "  newer\nwork ", UpdatedAt: now.Add(-time.Minute).Unix(), ForkedFrom: "c1"},
+		}},
+	}
+	l, actions := buildLauncher(d, now)
+	if len(l.Projects) != 7 || l.Projects[2].Section != "MACHINES" || l.Projects[2].Status != "worker · online" {
+		t.Fatalf("projects: %+v", l.Projects)
+	}
+
+	api := l.Projects[0]
+	if api.Badge != "build-1" || api.Status != "● runs on build-1 · working" {
+		t.Fatalf("api: %q %q", api.Badge, api.Status)
+	}
+	titles := func(p int) (out []string) {
+		for _, r := range l.Projects[p].Rows {
+			out = append(out, r.Title)
+		}
+		return out
+	}
+	if got := titles(0); len(got) != 3 || got[0] != "New conversation" || got[1] != "Move to another machine" || got[2] != "Stop the session" {
+		t.Fatalf("api rows: %v", got)
+	}
+	if api.Rows[0].Ask != nil || actions[0][0][0] != (LauncherAction{Kind: "new", Workspace: "api"}) {
+		t.Fatalf("a new conversation where it runs: %+v %+v", api.Rows[0].Ask, actions[0][0])
+	}
+	if move := actions[0][1]; len(move) != 1 || move[0].On != "build-2" {
+		t.Fatalf("api moves to: %+v (not itself, offline workers or other clients' folders)", move)
+	}
+
+	web := l.Projects[1]
+	if got := titles(1); len(got) != 4 || got[1] != "newer work" || got[2] != "older" || got[3] != "Delete workspace" {
+		t.Fatalf("web rows: %v", got)
+	}
+	if web.Rows[1].Detail != "offline fork · 1 min ago" {
+		t.Fatalf("fork detail: %q", web.Rows[1].Detail)
+	}
+	var on []string
+	for _, a := range actions[1][1] {
+		if a.Kind != "open" || a.Conversation != "c2" {
+			t.Fatalf("opening a conversation: %+v", a)
+		}
+		on = append(on, a.On)
+	}
+	if len(on) != 4 || on[0] != "" || on[1] != "build-1" || on[2] != "build-2" || on[3] != "laptop" || len(web.Rows[1].Ask.Options) != 4 {
+		t.Fatalf("web starts on %v", on)
+	}
+
+	if got := titles(2); len(got) != 1 || got[0] != "api" || actions[2][0][0].Kind != "open" {
+		t.Fatalf("build-1 runs %v", got)
+	}
+	if l.Projects[6].Title != "desk" || len(l.Projects[6].Rows) != 0 {
+		t.Fatalf("desk: %+v", l.Projects[6])
+	}
+}

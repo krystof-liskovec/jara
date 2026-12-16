@@ -225,7 +225,7 @@ func ClientCommand(args []string) error {
 		if err != nil {
 			return err
 		}
-		return RunWindow(conn, func() (net.Conn, error) { return Window(dir, workspace, false) })
+		return RunWindow(conn, func() (net.Conn, error) { return Window(dir, workspace, false) }, "", false)
 	}
 	return fmt.Errorf("unknown command jara client %s; see jara client help", args[0])
 }

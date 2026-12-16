@@ -210,7 +210,8 @@ there or it returns home.
   workers and running sessions. A phone uses a connect-only key, forced to
   `jara cp connect`.
 - A client reaches everything through its link: attach, start, move,
-  `jara shell WORKER`, `jara forward WORKER PORT`. There are no direct
+  `jara client shell WORKER`, `jara client forward WORKER PORT` (the owner
+  has `jara cp shell|forward` on the CP's host). There are no direct
   connections between machines.
 - Workers accept nothing inbound. Shells and port forwards to them run
   as streams over their own link, opened by the CP on behalf of a window.

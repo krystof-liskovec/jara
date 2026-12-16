@@ -17,7 +17,7 @@ import (
 )
 
 // RunWindow runs Jara's chat interface on a window; cmd/jara sets it.
-var RunWindow func(conn net.Conn, reconnect func() (net.Conn, error)) error
+var RunWindow func(conn net.Conn, reconnect func() (net.Conn, error), conversation string, newConversation bool) error
 
 func socketPath(dir string) string { return filepath.Join(dir, "machine.sock") }
 

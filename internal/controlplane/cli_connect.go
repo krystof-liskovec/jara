@@ -25,6 +25,9 @@ func connectCommand(home string, args []string) error {
 		return fmt.Errorf("use jara cp connect [WORKSPACE]")
 	}
 	workspace := f.Arg(0)
+	if workspace == "" && interactive() {
+		return launch(home)
+	}
 	if workspace == "" {
 		a, err := Admin(home, AdminRequest{Command: "workspaces"})
 		if err != nil {
@@ -42,12 +45,12 @@ func connectCommand(home string, args []string) error {
 			return err
 		}
 	}
-	return runWindow(func(open bool) (net.Conn, error) { return Window(home, workspace, open) })
+	return runWindow(func(open bool) (net.Conn, error) { return Window(home, workspace, open) }, "", false)
 }
 
 // runWindow runs the interface on the window dial opens, reconnecting
 // without starting the workspace again.
-func runWindow(dial func(open bool) (net.Conn, error)) error {
+func runWindow(dial func(open bool) (net.Conn, error), conversation string, newConversation bool) error {
 	if RunWindow == nil {
 		return fmt.Errorf("this build of Jara has no chat interface")
 	}
@@ -55,7 +58,7 @@ func runWindow(dial func(open bool) (net.Conn, error)) error {
 	if err != nil {
 		return err
 	}
-	return RunWindow(conn, func() (net.Conn, error) { return dial(false) })
+	return RunWindow(conn, func() (net.Conn, error) { return dial(false) }, conversation, newConversation)
 }
 
 // ChooseWorkspace asks which workspace to open.

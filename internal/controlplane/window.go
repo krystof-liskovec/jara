@@ -186,10 +186,11 @@ func runPrompt(ctx context.Context, conn net.Conn, prompt string) (string, error
 	}
 }
 
-// RunWindow runs Jara's chat interface on a window connection; reconnect
-// opens a new one after the session closed it. cmd/jara sets it (package
-// jara has the interface and cannot be imported here).
-var RunWindow func(conn net.Conn, reconnect func() (net.Conn, error)) error
+// RunWindow runs Jara's chat interface on a window connection, on a
+// conversation (the session's current one when empty, or a new one);
+// reconnect opens a new window after the session closed this one. cmd/jara
+// sets it (package jara has the interface and cannot be imported here).
+var RunWindow func(conn net.Conn, reconnect func() (net.Conn, error), conversation string, newConversation bool) error
 
 // serveWindow carries conn as a window on workspace's session, starting
 // the workspace first as open says, unless it is nil. A failure reaches
@@ -316,4 +317,10 @@ func (s *Server) serveUI(ctx context.Context, l *link, in *wire.Incoming, h wire
 // Window connects a command on this host to a window on workspace.
 func Window(home, workspace string, open bool) (net.Conn, error) {
 	return dial(home, request{Op: "window", Workspace: workspace, Open: open})
+}
+
+// WindowOn is Window, starting the workspace on machine (a worker, or a
+// client in its folder) when it does not run.
+func WindowOn(home, workspace, machine string) (net.Conn, error) {
+	return dial(home, request{Op: "window", Workspace: workspace, Open: true, On: machine})
 }

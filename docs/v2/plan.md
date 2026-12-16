@@ -293,8 +293,17 @@ Progress (2026-12-16): shells and forwards are done (`jara cp shell|forward`
 for the owner, `jara client shell|forward` on clients; `jara shell` and
 `jara forward` stay v1's until the launcher cut-over), audited and served by
 workers only. The Docker test checks that workers listen on nothing beyond
-loopback and have no sshd, and runs a shell on a worker through the CP. Open:
-the launcher on the CP.
+loopback and have no sshd, and runs a shell on a worker through the CP.
+
+The launcher (`jara cp connect` on a terminal, what phone keys run) shows
+v1's launcher screen from the CP: workspaces with where they run, their
+conversations (newest first, offline forks marked) and the machines. It
+starts a new conversation or opens one, asking where when the workspace is
+not running (placement, a linked worker, or its home client's folder),
+moves a running workspace to another machine, stops it, and deletes one
+that is stopped (a soft delete: the name is freed, the history kept;
+`jara cp workspaces delete`). Open: starting a conversation in a new Git
+worktree, and shells from the launcher (phone keys stay chat-only).
 
 ## Phase 8: Credential broker and central configuration
 

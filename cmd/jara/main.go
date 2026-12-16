@@ -19,6 +19,7 @@ func main() {
 	machine.WatchSleep = jara.WatchSleep
 	machine.ReloadDaemon = jara.ReloadDaemon
 	controlplane.RunWindow = jara.RunWindow
+	controlplane.QuitError = jara.ErrUIQuit
 	machine.RunWindow = jara.RunWindow
 	if err := run(os.Args[1:]); err != nil {
 		if errors.Is(err, jara.ErrUIQuit) {

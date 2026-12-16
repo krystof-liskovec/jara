@@ -125,3 +125,35 @@ func (s *Store) WorkspacePaths(ctx context.Context, workspace string) (map[strin
 	}
 	return out, rows.Err()
 }
+
+// ErrWorkspaceRunning refuses to delete a workspace whose session runs.
+var ErrWorkspaceRunning = errors.New("the workspace runs; stop it first")
+
+// DeleteWorkspace hides a workspace that does not run and frees its name;
+// its conversations, checkpoints and mirror stay until retention removes them.
+func (s *Store) DeleteWorkspace(ctx context.Context, idOrName, actor string) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		var id, name string
+		err := tx.QueryRow(`SELECT id, name FROM workspaces WHERE (id = ? OR name = ?) AND deleted_at IS NULL`,
+			idOrName, idOrName).Scan(&id, &name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		var running int
+		if err = tx.QueryRow(`SELECT count(*) FROM leases WHERE workspace = ? AND state IN ('preparing', 'running', 'draining')`,
+			id).Scan(&running); err != nil {
+			return err
+		}
+		if running > 0 {
+			return ErrWorkspaceRunning
+		}
+		now := s.unix()
+		if _, err = tx.Exec(`UPDATE workspaces SET deleted_at = ?, name = name || '~' || id WHERE id = ?`, now, id); err != nil {
+			return err
+		}
+		return Audit(tx, now, actor, "workspace.delete", id, map[string]string{"name": name})
+	})
+}

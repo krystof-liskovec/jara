@@ -82,6 +82,7 @@ type request struct {
 	Admin     json.RawMessage `json:"admin,omitempty"`
 	Workspace string          `json:"workspace,omitempty"`
 	Open      bool            `json:"open,omitempty"`
+	On        string          `json:"on,omitempty"`     // with Open: the machine to start it on
 	Access    json.RawMessage `json:"access,omitempty"` // a shell or forward header
 }
 
@@ -167,7 +168,10 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 	case "window":
 		var open *openOptions
 		if r.Open {
-			open = &openOptions{}
+			open = &openOptions{On: r.On}
+			if client := s.clientNamed(ctx, r.On); client != nil {
+				open = &openOptions{Client: client} // in the client's own folder
+			}
 		}
 		s.serveWindow(ctx, conn, r.Workspace, open)
 	default:

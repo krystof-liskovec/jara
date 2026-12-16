@@ -59,6 +59,12 @@ func (s *Server) workspaceAdmin(ctx context.Context, r AdminRequest, a *AdminAns
 		defer conn.Close()
 		a.Reply, err = runPrompt(ctx, conn, r.Prompt)
 		return err
+	case "workspace-delete":
+		w, err := s.store.Workspace(ctx, r.Target)
+		if err != nil {
+			return notFound(err, "workspace", r.Target)
+		}
+		return s.store.DeleteWorkspace(ctx, w.ID, "owner")
 	case "stop":
 		return s.stop(ctx, r.Target)
 	}
@@ -66,6 +72,13 @@ func (s *Server) workspaceAdmin(ctx context.Context, r AdminRequest, a *AdminAns
 }
 
 func workspacesCommand(home string, args []string) error {
+	if len(args) == 2 && args[0] == "delete" {
+		if _, err := Admin(home, AdminRequest{Command: "workspace-delete", Target: args[1]}); err != nil {
+			return err
+		}
+		fmt.Printf("Deleted %s; its conversations and checkpoints are kept.\n", args[1])
+		return nil
+	}
 	if len(args) > 0 && args[0] == "add" {
 		f := flag.NewFlagSet("jara cp workspaces add", flag.ContinueOnError)
 		branch := f.String("branch", "", "the branch to work on (default: the origin's)")
