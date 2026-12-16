@@ -24,7 +24,13 @@ type link struct {
 	// updateFailure is why the machine's last update was rolled back, as
 	// its hello said.
 	updateFailure string
+	// limited: the machine is too old for this control plane; it only
+	// catches up (wire.Negotiate).
+	limited bool
 }
+
+// placeable says whether new work may go to the machine.
+func (l *link) placeable() bool { return !l.draining.Load() && !l.limited }
 
 func (l *link) end(reason string) {
 	l.reason.CompareAndSwap(nil, reason)
@@ -97,6 +103,9 @@ func (s *Server) serveLink(ctx context.Context, conn net.Conn, machineID string)
 			}
 			return nil, nil
 		}
+		if l.limited && !limitedMethods[method] {
+			return nil, wire.Errorf(wire.ReasonUpgradeRequired, "this machine's Jara is too old for the control plane; update it")
+		}
 		return s.machineRequest(ctx, l, method, params, note)
 	})
 	l.control.Store(control)
@@ -117,7 +126,8 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 	if err := json.Unmarshal(params, &h); err != nil {
 		return wire.Welcome{}, &wire.Error{Code: wire.CodeInvalidParams, Message: "invalid hello"}
 	}
-	version, err := wire.Negotiate(h.LinkVersions[0], h.LinkVersions[1])
+	version, limited, err := wire.Negotiate(h.LinkVersions[0], h.LinkVersions[1], int(minLinkVersion.Load()))
+	l.limited = limited
 	if err != nil {
 		s.log.Printf("%s: refused: %v", l.machine.Name, err)
 		return wire.Welcome{}, err
@@ -146,7 +156,11 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 	if old != nil {
 		old.end("replaced by a new link")
 	}
-	s.log.Printf("%s: linked: %s", l.machine.Name, h)
+	if limited {
+		s.log.Printf("%s: linked in limited mode, too old for this control plane: %s", l.machine.Name, h)
+	} else {
+		s.log.Printf("%s: linked: %s", l.machine.Name, h)
+	}
 	return wire.Welcome{
 		LinkVersion:         version,
 		CPVersion:           buildinfo.Version(),
@@ -156,6 +170,7 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 		OfflineAfterSeconds: int(s.offline / time.Second),
 		Release:             s.releaseFor(ctx, h.Machine.OS, h.Machine.Arch),
 		Leases:              leases,
+		Limited:             limited,
 	}, nil
 }
 

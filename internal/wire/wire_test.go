@@ -129,16 +129,21 @@ func TestRPCCallsNotificationsAndCompression(t *testing.T) {
 }
 
 func TestNegotiate(t *testing.T) {
-	if v, err := Negotiate(1, 1); err != nil || v != LinkVersion {
-		t.Fatalf("same version: %d %v", v, err)
+	if v, limited, err := Negotiate(1, 1, 1); err != nil || v != LinkVersion || limited {
+		t.Fatalf("same version: %d %v %v", v, limited, err)
 	}
-	if v, err := Negotiate(1, LinkVersion+5); err != nil || v != LinkVersion {
+	if v, _, err := Negotiate(1, LinkVersion+5, 1); err != nil || v != LinkVersion {
 		t.Fatalf("newer machine that still speaks ours: %d %v", v, err)
 	}
-	if _, err := Negotiate(LinkVersion+1, LinkVersion+2); ReasonOf(err) != ReasonNotPermitted {
+	if _, _, err := Negotiate(LinkVersion+1, LinkVersion+2, 1); ReasonOf(err) != ReasonNotPermitted {
 		t.Fatalf("machine newer than the CP: %v", err)
 	}
-	if _, err := Negotiate(0, 0); err == nil {
+	if _, _, err := Negotiate(0, 0, 1); err == nil {
 		t.Fatal("accepted version 0")
+	}
+	// A control plane that needs a newer link still serves an old machine,
+	// at the machine's version, in limited mode.
+	if v, limited, err := Negotiate(1, 1, LinkVersion+1); err != nil || !limited || v != 1 {
+		t.Fatalf("an old machine: %d %v %v", v, limited, err)
 	}
 }

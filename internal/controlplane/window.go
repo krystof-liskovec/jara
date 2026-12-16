@@ -35,6 +35,9 @@ func (s *Server) attach(ctx context.Context, name string) (net.Conn, error) {
 	if holder == nil {
 		return nil, wire.Errorf(wire.ReasonUnavailable, "the machine running %s is not linked now", w.Name)
 	}
+	if holder.limited {
+		return nil, wire.Errorf(wire.ReasonUpgradeRequired, "the machine running %s runs a Jara too old for this control plane", w.Name)
+	}
 	window := fmt.Sprintf("cp-%d", windowCount.Add(1))
 	return holder.session.Open(wire.SessionHeader{Type: wire.StreamSession, Workspace: w.ID, Epoch: lease.Epoch, Window: window})
 }
@@ -252,6 +255,10 @@ func (s *Server) serveStreams(ctx context.Context, l *link) {
 		in, err := l.session.Accept()
 		if err != nil {
 			return
+		}
+		if l.limited && !limitedStreams[in.Type] {
+			in.Refuse(wire.Errorf(wire.ReasonUpgradeRequired, "this machine's Jara is too old for the control plane; update it"))
+			continue
 		}
 		switch in.Type {
 		case wire.StreamGitUpload, wire.StreamGitReceive:

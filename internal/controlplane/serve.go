@@ -49,6 +49,23 @@ var (
 	helloTimeout      = 30 * time.Second
 )
 
+// minLinkVersion is the oldest link version this control plane serves in
+// full; older machines link in limited mode.
+var minLinkVersion atomic.Int64
+
+func init() { minLinkVersion.Store(wire.MinLinkVersion) }
+
+// SetMinLinkVersion changes the oldest link version served in full, as a
+// later control plane would; tests use it.
+func SetMinLinkVersion(v int) { minLinkVersion.Store(int64(v)) }
+
+// What a limited link may carry (wire.Negotiate).
+var (
+	limitedMethods = map[string]bool{wire.MethodSessionState: true, wire.MethodLeaseResume: true,
+		wire.MethodEventsAppend: true, wire.MethodEventsFork: true}
+	limitedStreams = map[string]bool{wire.StreamGitReceive: true, wire.StreamNative: true, wire.StreamRelease: true}
+)
+
 // Server is a running control plane.
 type Server struct {
 	store *cpstore.Store

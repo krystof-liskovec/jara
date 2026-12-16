@@ -41,9 +41,11 @@ func (s *Server) place(ctx context.Context, w cpstore.Workspace, on string) (*li
 			return nil, fmt.Errorf("%s is a client: the control plane runs work only on workers", m.Name)
 		case on != "" && (m.RevokedAt != 0 || l == nil):
 			return nil, fmt.Errorf("worker %s is not linked now", m.Name)
+		case on != "" && l.limited:
+			return nil, fmt.Errorf("worker %s runs a Jara too old for this control plane; it is updated first", m.Name)
 		case on != "" && l.draining.Load():
 			return nil, fmt.Errorf("worker %s is shutting down", m.Name)
-		case m.Role != cpstore.RoleWorker || m.RevokedAt != 0 || l == nil || l.draining.Load():
+		case m.Role != cpstore.RoleWorker || m.RevokedAt != 0 || l == nil || !l.placeable():
 			continue
 		}
 		if missing := missingLabels(w.Labels, m.Labels); len(missing) > 0 {
@@ -124,7 +126,7 @@ func (s *Server) open(ctx context.Context, name string, o openOptions) (Workspac
 		if target, err = s.place(ctx, w, o.On); err != nil {
 			return WorkspaceStatus{}, err
 		}
-	} else if target.draining.Load() || s.linkOf(target.machine.ID) != target {
+	} else if !target.placeable() || s.linkOf(target.machine.ID) != target {
 		return WorkspaceStatus{}, fmt.Errorf("%s is not linked now", target.machine.Name)
 	}
 	// An active lease left on a machine that is not linked is taken over:

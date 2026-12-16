@@ -69,6 +69,9 @@ type Welcome struct {
 	OfflineAfterSeconds int     `json:"offline_after_seconds"`
 	Release             Release `json:"release"`
 	Leases              []Lease `json:"leases"`
+	// Limited: this machine's Jara is too old for the control plane. It
+	// may upload its offline work and fetch the release, nothing else.
+	Limited bool `json:"limited,omitempty"`
 }
 
 // SessionState is one session in a heartbeat.
@@ -93,19 +96,28 @@ type ControlHeader struct {
 }
 
 // Negotiate picks the link version for a machine that speaks the range
-// [low, high]: the highest version both sides speak.
-func Negotiate(low, high int) (int, error) {
+// [low, high], for a control plane that accepts minimum and up: the highest
+// version both sides speak. A machine too old for it links in limited mode
+// at its own version.
+//
+// A limited link carries only what lets an old machine catch up, and every
+// later control plane must keep serving it as link version 1 defines it:
+// hello and its welcome (with Limited), heartbeat, session.state,
+// lease.resume, events.append and events.fork (uploading offline work),
+// git-receive and native streams (its checkpoints), the release stream,
+// release.available, session.stop and worker.update.
+func Negotiate(low, high, minimum int) (version int, limited bool, err error) {
 	if low > high || low < 1 {
-		return 0, Errorf(ReasonNotPermitted, "invalid link versions %d–%d", low, high)
+		return 0, false, Errorf(ReasonNotPermitted, "invalid link versions %d–%d", low, high)
 	}
-	version := min(high, LinkVersion)
-	if version < max(low, MinLinkVersion) {
-		if high < MinLinkVersion {
-			return 0, Errorf(ReasonUpgradeRequired, "this machine's Jara is too old for the control plane (link %d, needs %d); update it", high, MinLinkVersion)
-		}
-		return 0, Errorf(ReasonNotPermitted, "the control plane is older than this machine (link %d, machine needs %d); upgrade the control plane", LinkVersion, low)
+	version = min(high, LinkVersion)
+	if version < low {
+		return 0, false, Errorf(ReasonNotPermitted, "the control plane is older than this machine (link %d, machine needs %d); upgrade the control plane", LinkVersion, low)
 	}
-	return version, nil
+	if version < minimum {
+		return high, true, nil
+	}
+	return version, false, nil
 }
 
 // String describes a version range.

@@ -173,6 +173,14 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 		return false, sshFailed()
 	}
 	logger.Printf("linked to the control plane at %s as %s (%s, link %d)", address, c.Name, c.Role, welcome.LinkVersion)
+	if welcome.Limited {
+		next := "the control plane updates it"
+		if c.Role == "client" {
+			next = "install the update: jara client update"
+		}
+		logger.Printf("this Jara (%s) is too old for the control plane (%s): it only uploads its offline work; %s",
+			buildinfo.Version(), welcome.CPVersion, next)
+	}
 	confirmVersion(dir)
 	clearUpdateFailure(dir) // the control plane has it
 	if c.Role == "client" {

@@ -123,9 +123,16 @@ The CP answers `welcome`, or an error:
 ```
 
 - The CP picks the highest version in both ranges. It supports its own version
-  N and N−1. Below that, it answers `upgrade_required`, and that link may only
-  open `release` and, for a client, upload its journal (`journal.*`), so
-  an offline laptop never loses work to a version change.
+  N and N−1 in full. An older machine links in **limited mode** at its own
+  version (`"limited":true` in the welcome), so an offline laptop never loses
+  work to a version change. A limited link carries only what lets the machine
+  catch up, and every later CP keeps serving it as link version 1 defines
+  it: `hello`, `heartbeat`, `session.state`, `lease.resume`, `events.append`
+  and `events.fork`, the `git-receive`, `native` and `release` streams, and
+  from the CP `release.available`, `session.stop` and `worker.update`.
+  Anything else is answered `upgrade_required`. Nothing is placed on a limited
+  machine and no window opens on its sessions; a limited worker is updated by
+  the rollout, a limited client offered the release.
 - `leases` lists what the CP believes the machine holds. The machine stops any
   session not listed, after setting its work aside.
 - The machine keeps the highest epoch it saw for each workspace on disk

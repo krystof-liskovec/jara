@@ -37,7 +37,7 @@ func (s *Server) returnHome(ctx context.Context) {
 	}
 	for _, w := range away {
 		home := s.linkOf(w.HomeClient)
-		if home == nil || home.draining.Load() {
+		if home == nil || !home.placeable() {
 			continue
 		}
 		s.mu.Lock()

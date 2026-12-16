@@ -274,8 +274,8 @@ Not yet:
   reload` restarts the daemon once no session on it is busy.
 - The CP accepts link versions `MinLinkVersion`–`LinkVersion`; when the
   link version goes up, the previous one stays accepted for at least one
-  release. A machine older than that gets `upgrade_required` and retries
-  slowly. Not yet: letting such a machine still fetch the release and upload
-  its offline work; it comes with the first link version after 1.
+  release. A machine older than that links in limited mode: it uploads its
+  offline work and fetches the release, and is refused everything else
+  (`upgrade_required`); see [link-protocol.md](link-protocol.md).
 - Agent CLI versions on a client are the user's; `jara` only says when
   they are older than the control plane's pins.

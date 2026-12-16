@@ -273,8 +273,9 @@ and goes back on the backed-up store when the new version does not answer;
 the new version publishes itself, so the workers follow (tested with a
 version that wipes the store and dies, one whose check fails, and in Docker,
 where the CP and three workers upgrade inside their running containers).
-Open: the host-side image updater, pinned agent CLI versions, and the limited link for `upgrade_required` machines (with the
-first link version after 1, which is when an N−1 client first exists).
+Later (2026-12-16): pinned agent CLI versions, the update self-check,
+parallel and forced updates, and the limited link for machines too old for
+the control plane's link version.
 
 ## Phase 7: Access
 
