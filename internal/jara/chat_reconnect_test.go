@@ -248,3 +248,17 @@ func TestWindowAttachedMidTurnCanCancelIt(t *testing.T) {
 		t.Fatalf("interrupt = %v", params)
 	}
 }
+
+// A window that reconnects after a handoff shows the machine the session
+// runs on now.
+func TestChatReconnectShowsTheNewMachine(t *testing.T) {
+	u := &chatUI{machine: "jellyfish", cwd: "/old"}
+	u.adoptReconnect(chatReconnectResult{ready: remoteChatServerReady{Machine: "desktop", CWD: "/w", Initialized: true}})
+	if u.machine != "desktop" || u.cwd != "/w" {
+		t.Fatalf("after the handoff: machine %q, cwd %q", u.machine, u.cwd)
+	}
+	u.adoptReconnect(chatReconnectResult{ready: remoteChatServerReady{Initialized: true}})
+	if u.machine != "desktop" {
+		t.Fatalf("a reply without a machine cleared it: %q", u.machine)
+	}
+}

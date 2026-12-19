@@ -161,6 +161,13 @@ func (u *chatUI) acceptReconnect(result chatReconnectResult) error {
 		u.setActivityLabel(fmt.Sprintf("Reconnecting (retry in %s)", result.retry.Round(time.Second)))
 		return nil
 	}
+	u.adoptReconnect(result)
+	return u.initializeChatServer()
+}
+
+// adoptReconnect takes the state of the session the window reconnected to,
+// which may now run on another machine.
+func (u *chatUI) adoptReconnect(result chatReconnectResult) {
 	u.reconnectRuns, u.reconnectStop = nil, nil
 	u.c = result.conn
 	u.connected = result.ready.Initialized
@@ -183,6 +190,9 @@ func (u *chatUI) acceptReconnect(result chatReconnectResult) error {
 	if result.ready.CWD != "" {
 		u.cwd = result.ready.CWD
 	}
+	if result.ready.Machine != "" {
+		u.machine = result.ready.Machine // shown next to the controls
+	}
 	u.project = chatProjectStatus{}
 	if result.ready.Notice != "" {
 		u.afterHistory = result.ready.Notice + "\n"
@@ -190,7 +200,6 @@ func (u *chatUI) acceptReconnect(result chatReconnectResult) error {
 	if u.moveNotice != "" {
 		u.afterHistory, u.moveNotice = u.moveNotice+"\n", ""
 	}
-	return u.initializeChatServer()
 }
 
 // stopReconnecting ends a reconnect loop when the interface exits.
