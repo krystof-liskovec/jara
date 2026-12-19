@@ -95,3 +95,31 @@ func TestTheSupervisorRemovesOldVersionsAndBackups(t *testing.T) {
 		t.Fatal("pruning changed the version to run")
 	}
 }
+
+// The binaries beside the running one are published only when they are its
+// build: after jara cp upgrade the image's old ones are not.
+func TestTheControlPlanePublishesOnlyItsOwnBuild(t *testing.T) {
+	dir, other := t.TempDir(), "arm64"
+	if runtime.GOARCH == "arm64" {
+		other = "amd64"
+	}
+	write := func(path, text string) {
+		if err := os.WriteFile(path, []byte(text), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	native, foreign := filepath.Join(dir, "jara-linux-"+runtime.GOARCH), filepath.Join(dir, "jara-linux-"+other)
+	write(native, "build 2")
+	write(foreign, "build 2 for "+other)
+	if got := selfArtifacts(native, dir, runtime.GOARCH); got[runtime.GOARCH] != native || got[other] != foreign {
+		t.Fatalf("the image's own binary: %v", got)
+	}
+	upgraded := filepath.Join(t.TempDir(), "jara")
+	write(upgraded, "build 3")
+	if got := selfArtifacts(upgraded, dir, runtime.GOARCH); len(got) != 1 || got[runtime.GOARCH] != upgraded {
+		t.Fatalf("an upgraded binary: %v", got)
+	}
+	if got := selfArtifacts(upgraded, t.TempDir(), runtime.GOARCH); len(got) != 1 || got[runtime.GOARCH] != upgraded {
+		t.Fatalf("no binaries beside: %v", got)
+	}
+}

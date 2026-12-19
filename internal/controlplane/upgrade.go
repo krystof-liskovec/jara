@@ -3,6 +3,7 @@ package controlplane
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -97,16 +98,9 @@ func (s *Server) publishSelf(ctx context.Context) {
 	if dir == "" {
 		dir = filepath.Dir(self)
 	}
-	for _, arch := range []string{"amd64", "arm64"} {
-		binary := filepath.Join(dir, "jara-linux-"+arch)
+	for arch, binary := range selfArtifacts(self, dir, runtime.GOARCH) {
 		if published[arch] {
 			continue
-		}
-		if _, err = os.Stat(binary); err != nil {
-			if arch != runtime.GOARCH {
-				continue
-			}
-			binary = self
 		}
 		err = s.releaseAdmin(ctx, AdminRequest{Command: "release-publish", Target: version, Value: binary, Key: arch}, &AdminAnswer{})
 		if err != nil {
@@ -189,4 +183,44 @@ func checkCommand(args []string) error {
 		return fmt.Errorf("use jara cp _check DIR")
 	}
 	return cpstore.Check(args[0])
+}
+
+// selfArtifacts are the binaries of the running version by architecture:
+// those in dir when this platform's there is the running binary, which
+// otherwise (after jara cp upgrade it runs from versions/, with the image's
+// old binaries in dir) is the only one.
+func selfArtifacts(self, dir, goarch string) map[string]string {
+	out := map[string]string{goarch: self}
+	if !sameContent(self, filepath.Join(dir, "jara-linux-"+goarch)) {
+		return out
+	}
+	for _, arch := range []string{"amd64", "arm64"} {
+		if binary := filepath.Join(dir, "jara-linux-"+arch); fileExists(binary) {
+			out[arch] = binary
+		}
+	}
+	return out
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+// sameContent says whether the files at a and b hold the same bytes.
+func sameContent(a, b string) bool {
+	sum := func(path string) string {
+		f, err := os.Open(path)
+		if err != nil {
+			return ""
+		}
+		defer f.Close()
+		h := sha256.New()
+		if _, err = io.Copy(h, f); err != nil {
+			return ""
+		}
+		return hex.EncodeToString(h.Sum(nil))
+	}
+	x := sum(a)
+	return x != "" && x == sum(b)
 }
