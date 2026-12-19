@@ -126,6 +126,9 @@ Prompts typed while a window reconnects wait in that window until it is back.
   configuration (`pytest`), or a Makefile `test` target (`make test`). A pass
   is reported; on a failure the last 200 lines (at most 16 KB) of the output
   go to the agent as a prompt asking it to fix the cause.
+- `/init` asks the agent, as an ordinary turn, to study the project and write
+  a concise `AGENTS.md`: build and test commands, layout, and conventions. An
+  existing `AGENTS.md` is improved rather than replaced.
 - `@` lists the workspace's files; `@folder/` lists that folder (dotfiles after `.`), other text adds fuzzy
   search. Enter or Tab inserts `@path`; a folder inserts `@folder/` and lists it.
 - Images join a prompt as `[Image #N]` placeholders: paste or drop an image

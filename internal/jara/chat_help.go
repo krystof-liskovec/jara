@@ -64,6 +64,7 @@ var chatHelpSections = []struct {
 		{"/commit", "[MESSAGE]", "Commit all changes; without MESSAGE the agent writes the message"},
 		{"/pr", "[TITLE]", "Push this branch and open a pull request on GitHub, GitLab, Gitea or Forgejo"},
 		{"/test", "[COMMAND or set COMMAND]", "Run the tests; when they fail, the agent is asked to fix them"},
+		{"/init", "", "Have the agent write or improve the project's AGENTS.md"},
 	}},
 	{"Session", []chatHelpEntry{
 		{"/status", "", "Show where it runs, the connection and its latency, and the turn state"},
