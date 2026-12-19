@@ -6,11 +6,13 @@ session, and a session can have several at once, for example your laptop and
 your phone:
 
 ```sh
-jara                     # on a client: the current folder's workspace
+jara                     # on a client: the launcher, the current folder's
+                         # workspace selected, then any workspace on any machine
+jara open                # straight into the current folder's workspace
 jara new                 # a new conversation there
 jara resume              # pick an earlier one
-jara cp connect          # on the control plane, or from a phone over SSH:
-                         # the launcher, then any workspace on any machine
+jara cp connect          # the same launcher on the control plane, or from a
+                         # phone over SSH
 ```
 
 Each workspace runs one session, on the machine holding its lease (a worker,

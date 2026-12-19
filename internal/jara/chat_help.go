@@ -64,7 +64,7 @@ var chatHelpSections = []struct {
 		{"/mcp", "", "Show the MCP servers this conversation loaded (the control plane defines them)"},
 		{"/usage", "", "Show the usage limits of the Codex and Claude Code logins the control plane lends"},
 		{"/update", "", "Have the control plane update Codex and Claude Code on every machine now"},
-		{"/menu", "", "Back to the jara cp connect launcher; the session keeps running"},
+		{"/menu", "", "Back to the launcher; the session keeps running"},
 		{"/detach", "", "Disconnect and leave the session running"},
 		{"/quit", "", "Stop idle sessions; leave active agents running"},
 		{"/stop", "", "Stop the remote session and release the workspace"},
@@ -85,7 +85,7 @@ var chatHelpKeys = [][2]string{
 	{"Esc", "closes menus or enters Vim Normal mode. With Vim off and nothing open, it stops a running turn"},
 	{"Ctrl+C", "stops a running turn; on an idle one it closes the session and the next `jara` starts a new conversation (`jara resume --latest` returns)"},
 	{"Ctrl+D", "on an empty input detaches: the session keeps running and the next `jara` comes back to it"},
-	{"←", "on an empty input goes back to the launcher when `jara cp connect` opened this window, and otherwise opens recent sessions; in menus `→` chooses and `←` goes back"},
+	{"←", "on an empty input goes back to the launcher when it opened this window, and otherwise opens recent sessions; in menus `→` chooses and `←` goes back"},
 	{"Shift+drag", "selects text to copy with your terminal"},
 }
 

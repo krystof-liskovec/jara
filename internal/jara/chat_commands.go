@@ -301,12 +301,12 @@ func (u *chatUI) sendPersistentExit(method string) error {
 	return u.c.encoder.Encode(map[string]string{"method": method})
 }
 
-// backToMenu leaves this window for the jara cp connect launcher it was opened
+// backToMenu leaves this window for the launcher it was opened
 // from. A persistent session keeps running, busy or idle, as with /detach;
 // one that lives only in this window ends as with /quit.
 func (u *chatUI) backToMenu(prompt string) (bool, error) {
 	if !launcherBehind.Load() {
-		u.print("This window was not opened from the jara cp connect launcher; /detach leaves the session running.\n" + prompt)
+		u.print("This window was not opened from the launcher (jara, or jara cp connect); /detach leaves the session running.\n" + prompt)
 		return false, nil
 	}
 	if u.persistentSession {

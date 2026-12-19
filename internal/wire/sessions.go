@@ -143,6 +143,9 @@ const (
 	UIWindow     = "window"     // a window on a workspace's session
 	UIWorkspaces = "workspaces" // the workspaces, as JSON, then the stream closes
 	UIServe      = "serve"      // the client's serve setting changed: the daemon tells the control plane
+	// UIAdmin runs one of the owner commands a launcher uses (Admin), and
+	// answers it in one JSON line.
+	UIAdmin = "admin"
 	// Adding a workspace from a client: UIAdd creates it and lends the client
 	// its lease (answer: AddResult), the client pushes its first checkpoint,
 	// and UICommit records it and ends the lease; UIRelease ends the lease
@@ -168,6 +171,8 @@ type UIHeader struct {
 	// Checkpoint is the first checkpoint, already pushed (UICommit); with
 	// UIRelease only Workspace and Epoch are used.
 	Checkpoint *CheckpointParams `json:"checkpoint,omitempty"`
+	// Admin is the owner command to run (UIAdmin).
+	Admin json.RawMessage `json:"admin,omitempty"`
 }
 
 // OnHere in UIHeader.On is the client asking.

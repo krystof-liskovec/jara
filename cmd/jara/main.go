@@ -66,7 +66,11 @@ func run(args []string) error {
 	if handled, err := machine.Command(args); handled {
 		return err
 	}
-	// On a client, the current folder's sessions go through the control plane.
+	// On a client, the launcher, and the current folder's sessions, go
+	// through the control plane.
+	if len(args) == 0 && machine.IsClient() {
+		return machine.LauncherCommand()
+	}
 	if (len(args) == 0 || machine.FolderCommands[args[0]] || strings.HasPrefix(args[0], "--on") || args[0] == "--yes") && machine.IsClient() {
 		return machine.OpenFolderCommand(args)
 	}
@@ -82,7 +86,9 @@ func run(args []string) error {
 const usage = `jara: agent sessions run by a control plane on its workers and clients
 
 On a client:
-  jara [new|resume] [--on MACHINE|here]   a chat window on this folder's workspace
+  jara                                    the launcher: workspaces, conversations, machines
+  jara open|new|resume [--on MACHINE|here]
+                                          a chat window on this folder's workspace
   jara open WORKSPACE|- [--on MACHINE|here]
                                           a chat window on any workspace (-: choose one)
   jara add [PATH] [--name N] [--labels a,b]

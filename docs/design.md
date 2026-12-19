@@ -215,6 +215,9 @@ there or it returns home.
 - `ssh cp`, then `jara cp connect`: the launcher with projects, conversations,
   workers and running sessions. A phone uses a connect-only key, forced to
   `jara cp connect`.
+- `jara` on a client: the same launcher through its link (it may run only the
+  owner commands the launcher uses), with the client's own Git folders listed
+  for new workspaces whether or not it serves as a worker.
 - A client reaches everything through its link: attach, start, move,
   `jara shell MACHINE`, `jara forward MACHINE PORT` (the owner
   has `jara cp shell|forward` on the CP's host). There are no direct

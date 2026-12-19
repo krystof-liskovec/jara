@@ -304,6 +304,8 @@ func (s *Server) serveUI(ctx context.Context, l *link, in *wire.Incoming, h wire
 		in.Close()
 	case wire.UIAdd, wire.UICommit, wire.UIRelease:
 		s.serveClientAdd(ctx, l, in, h)
+	case wire.UIAdmin:
+		s.serveClientAdmin(ctx, l, in, h.Admin)
 	case wire.UIWindow:
 		if in.Accept() != nil {
 			in.Close()
@@ -320,6 +322,8 @@ func (s *Server) serveUI(ctx context.Context, l *link, in *wire.Incoming, h wire
 					return
 				}
 				open.On, open.Client = "", l
+			} else if client := s.clientNamed(ctx, h.On); client != nil {
+				open.On, open.Client = "", client // in that client's own folder
 			}
 		}
 		s.serveWindow(ctx, in, h.Workspace, open)

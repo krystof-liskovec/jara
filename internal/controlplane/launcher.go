@@ -1,10 +1,7 @@
 package controlplane
 
 import (
-	"errors"
 	"fmt"
-	"io"
-	"net"
 	"os"
 	"sort"
 	"strings"
@@ -322,34 +319,6 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 	return l, actions
 }
 
-// loadLauncher reads what the launcher shows from the control plane.
-func loadLauncher(home string) (launcherData, error) {
-	d := launcherData{Conversations: map[string][]cpstore.Conversation{}}
-	a, err := Admin(home, AdminRequest{Command: "workspaces"})
-	if err != nil {
-		return d, err
-	}
-	d.Workspaces = a.Workspaces
-	for _, ws := range d.Workspaces {
-		c, err := Admin(home, AdminRequest{Command: "conversations", Target: ws.ID})
-		if err != nil {
-			return d, err
-		}
-		d.Conversations[ws.ID] = c.Conversations
-	}
-	m, err := Admin(home, AdminRequest{Command: "machines"})
-	d.Machines = m.Machines
-	d.Folders = map[string][]wire.FolderInfo{}
-	for _, machine := range d.Machines {
-		if machine.Serves {
-			if f, err := Admin(home, AdminRequest{Command: "folders", Target: machine.Name}); err == nil {
-				d.Folders[machine.Name] = f.Folders
-			}
-		}
-	}
-	return d, err
-}
-
 // newFolders are the folders the serving client named name offers that are
 // not workspaces yet.
 func (d launcherData) newFolders(name string) []wire.FolderInfo {
@@ -360,83 +329,6 @@ func (d launcherData) newFolders(name string) []wire.FolderInfo {
 		}
 	}
 	return out
-}
-
-// launch runs the launcher until its user leaves it.
-func launch(home string) error {
-	notice := ""
-	side, row, focus := 0, 0, false
-	for {
-		data, err := loadLauncher(home)
-		if err != nil {
-			return err
-		}
-		l, actions := buildLauncher(data, time.Now())
-		l.Side, l.Row, l.FocusRows, l.Notice = side, row, focus, notice
-		notice = ""
-		choice, err := tui.Launch(l, tui.Options{})
-		if errors.Is(err, io.EOF) || errors.Is(err, tui.ErrQuit) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		side, row, focus = choice.Side, max(0, choice.Row), choice.Kind == tui.ChoseRow
-		if choice.Kind != tui.ChoseRow {
-			continue // Refresh, the only other entry
-		}
-		acts := actions[choice.Project][choice.Row]
-		if choice.Option >= len(acts) {
-			continue
-		}
-		if notice, err = acts[choice.Option].Do(home); err != nil {
-			if QuitError != nil && errors.Is(err, QuitError) {
-				return err
-			}
-			notice = err.Error()
-		}
-	}
-}
-
-// Do does the action, returning a notice for the launcher.
-func (a LauncherAction) Do(home string) (string, error) {
-	switch a.Kind {
-	case "stop":
-		if _, err := Admin(home, AdminRequest{Command: "stop", Target: a.Workspace}); err != nil {
-			return "", err
-		}
-		return "Stopped " + a.Workspace + ".", nil
-	case "delete":
-		if _, err := Admin(home, AdminRequest{Command: "workspace-delete", Target: a.Workspace}); err != nil {
-			return "", err
-		}
-		return "Deleted " + a.Workspace + " with its conversations and checkpoints.", nil
-	case "move":
-		if _, err := Admin(home, AdminRequest{Command: "stop", Target: a.Workspace}); err != nil {
-			return "", err
-		}
-	case "folder":
-		added, err := Admin(home, AdminRequest{Command: "folder-add", Target: a.On, Path: a.Path})
-		if err != nil {
-			return "", err
-		}
-		a.Workspace, a.Kind, a.On = added.Workspaces[0].Name, "new", ""
-	case "worktree":
-		branched, err := Admin(home, AdminRequest{Command: "workspace-branch", Target: a.Workspace})
-		if err != nil {
-			return "", err
-		}
-		a.Workspace, a.Kind = branched.Workspaces[0].Name, "new"
-	}
-	LauncherBehind(true)
-	defer LauncherBehind(false)
-	err := runWindow(func(open bool) (net.Conn, error) {
-		if open {
-			return WindowOn(home, a.Workspace, a.On)
-		}
-		return Window(home, a.Workspace, false)
-	}, a.Conversation, a.Kind == "new")
-	return "", err
 }
 
 // interactive reports whether the launcher can run here.

@@ -9,6 +9,27 @@ import (
 )
 
 func TestTheLauncherStartsMovesStopsAndDeletesWorkspaces(t *testing.T) {
+	launcherScenario(t, func(cpHome string) controlplane.LauncherBackend { return controlplane.HostBackend(cpHome) })
+}
+
+// A client's launcher does the same through its link.
+func TestAClientsLauncherWorksThroughItsLink(t *testing.T) {
+	var client *worker
+	launcherScenario(t, func(cpHome string) controlplane.LauncherBackend {
+		client = startMachine(t, cpHome, "client", "laptop")
+		return clientBackend(client.dir, "laptop")
+	})
+	if _, err := clientAdmin(client.dir, "laptop", controlplane.AdminRequest{Command: "invite", Role: "client", Name: "x"}); err == nil {
+		t.Fatal("a client's launcher made an invite")
+	}
+	a, err := clientAdmin(client.dir, "laptop", controlplane.AdminRequest{Command: "machines"})
+	if err != nil || len(a.Machines) < 3 {
+		t.Fatalf("machines through the link: %v %+v", err, a.Machines)
+	}
+}
+
+func launcherScenario(t *testing.T, backendFor func(cpHome string) controlplane.LauncherBackend) {
+	t.Helper()
 	cpHome, _ := setup(t)
 	startWorker(t, cpHome, "build-1", "JARA_FAKE_ROLLOUTS=1")
 	startWorker(t, cpHome, "build-2", "JARA_FAKE_ROLLOUTS=1")
@@ -29,9 +50,11 @@ func TestTheLauncherStartsMovesStopsAndDeletesWorkspaces(t *testing.T) {
 		windows <- window{conversation, isNew}
 		return nil
 	}
+	backend := backendFor(cpHome)
+	backend.RunWindow = controlplane.RunWindow
 	do := func(a controlplane.LauncherAction) string {
 		t.Helper()
-		notice, err := a.Do(cpHome)
+		notice, err := a.Do(backend)
 		if err != nil {
 			t.Fatalf("%+v: %v", a, err)
 		}
@@ -67,7 +90,7 @@ func TestTheLauncherStartsMovesStopsAndDeletesWorkspaces(t *testing.T) {
 		t.Fatalf("moved to %s at %d", m, epoch)
 	}
 
-	if _, err := (controlplane.LauncherAction{Kind: "delete", Workspace: "demo"}).Do(cpHome); err == nil {
+	if _, err := (controlplane.LauncherAction{Kind: "delete", Workspace: "demo"}).Do(backend); err == nil {
 		t.Fatal("deleted a running workspace")
 	}
 	do(controlplane.LauncherAction{Kind: "stop", Workspace: "demo"})

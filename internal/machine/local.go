@@ -44,6 +44,8 @@ type localRequest struct {
 	// Add and Checkpoint go into the ui header (see wire.UIHeader).
 	Add        *wire.AddParams        `json:"add,omitempty"`
 	Checkpoint *wire.CheckpointParams `json:"checkpoint,omitempty"`
+	// Admin is a launcher's owner command, with wire.UIAdmin.
+	Admin json.RawMessage `json:"admin,omitempty"`
 }
 
 // serveLocal lets this client's interfaces reach the control plane through
@@ -148,7 +150,7 @@ func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[
 		return
 	}
 	stream, err := session.Open(wire.UIHeader{Type: wire.StreamUI, Action: r.Action, Workspace: r.Workspace, Open: r.Open, On: r.On, Prefer: r.Prefer,
-		Add: r.Add, Checkpoint: r.Checkpoint})
+		Add: r.Add, Checkpoint: r.Checkpoint, Admin: r.Admin})
 	if err != nil {
 		fail(err)
 		return
