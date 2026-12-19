@@ -161,6 +161,8 @@ func (t *chatTerminal) suggestionCount(suggestions []chatCompletionChoice) strin
 // or completions for the text being typed.
 func (t *chatTerminal) suggestions() []chatCompletionChoice {
 	switch {
+	case t.history.active:
+		return t.historyChoices()
 	case t.sessionPicker && t.u.sessions != nil:
 		return chatSessionPickerChoices(t.u.sessions, t.sessionSelection)
 	case t.picker.active():

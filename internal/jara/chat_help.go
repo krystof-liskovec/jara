@@ -88,6 +88,7 @@ var chatHelpKeys = [][2]string{
 	{"Ctrl+D", "on an empty input detaches: the session keeps running and the next `jara` comes back to it"},
 	{"←", "on an empty input goes back to the launcher when it opened this window, and otherwise opens recent sessions; in menus `→` chooses and `←` goes back"},
 	{"Ctrl+G", "edits the input in `$VISUAL` or `$EDITOR`; the edited text comes back to the input unsent"},
+	{"Ctrl+R", "searches earlier prompts: type to narrow, `Ctrl+R` again for older matches, `Enter` puts one in the input, `Esc` cancels"},
 	{"Shift+drag", "selects text to copy with your terminal"},
 }
 

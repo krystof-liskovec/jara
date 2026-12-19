@@ -127,6 +127,12 @@ Prompts typed while a window reconnects wait in that window until it is back.
   An editor that fails, or a file left empty, keeps the input as it was. The
   editor runs on the machine running the window, so over SSH it runs there.
   Messages from the agent keep arriving meanwhile.
+- Ctrl+R searches earlier prompts like a shell: a row above the input shows
+  `(history) query: match`. Typing narrows the match (any part of a prompt,
+  ignoring case, newest first); Ctrl+R or ↑ goes to older matches and ↓ to
+  newer ones; Enter puts the match in the input box without sending it, and
+  Escape cancels. It searches the prompts typed in this window, which ↑ steps
+  through, and this conversation's earlier prompts.
 - `/crunch PROMPT` works on the task until it is complete, then stops. If the
   agent stops because usage is exhausted, Jara waits for the reported
   rate-limit reset and continues from the saved conversation. `/goalcrunch

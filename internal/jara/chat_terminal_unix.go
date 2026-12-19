@@ -65,6 +65,7 @@ type chatTerminal struct {
 	copied    string         // what the last copy said, shown for chatCopiedShown
 	copiedAt  time.Time
 
+	history    chatHistorySearch // Ctrl+R's search of the prompt history
 	host       *chatTerminalHost // the terminal, to hand to an editor
 	handoff    bool              // an editor has the terminal: nothing draws
 	handoffErr error             // the terminal could not be taken back
