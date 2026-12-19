@@ -32,6 +32,9 @@ func (t *chatTerminal) redraw(now time.Time) error {
 func (t *chatTerminal) draw() error { return t.drawAt(time.Now()) }
 
 func (t *chatTerminal) drawAt(now time.Time) error {
+	if t.handoff || t.handoffErr != nil {
+		return t.handoffErr // an editor has the terminal
+	}
 	width, height, err := term.GetSize(int(t.output.Fd()))
 	if err != nil {
 		width, height = 80, 24

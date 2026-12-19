@@ -64,6 +64,10 @@ type chatTerminal struct {
 	selection *chatSelection // text selected with the mouse
 	copied    string         // what the last copy said, shown for chatCopiedShown
 	copiedAt  time.Time
+
+	host       *chatTerminalHost // the terminal, to hand to an editor
+	handoff    bool              // an editor has the terminal: nothing draws
+	handoffErr error             // the terminal could not be taken back
 }
 
 func newChatTerminal(u *chatUI, output *os.File) *chatTerminal {
@@ -87,12 +91,12 @@ func chatTerminalLoop(u *chatUI, input, output *os.File) (returnErr error) {
 		return fmt.Errorf("enable interactive terminal: %w", err)
 	}
 	defer func() {
-		_, _ = output.Write([]byte("\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[>4;0m\x1b[<u\x1b[?2026l\x1b[?2004l\x1b[0 q\x1b[?25h\x1b[?1049l"))
+		_, _ = io.WriteString(output, chatTerminalLeaveModes)
 		if restoreErr := term.Restore(int(input.Fd()), state); returnErr == nil && restoreErr != nil {
 			returnErr = fmt.Errorf("restore terminal: %w", restoreErr)
 		}
 	}()
-	if _, err := output.Write([]byte("\x1b[?1049h\x1b[?25l\x1b[2 q\x1b[?2004h\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[>1u\x1b[>4;2m")); err != nil {
+	if _, err := io.WriteString(output, chatTerminalEnterModes); err != nil {
 		return err
 	}
 	t := newChatTerminal(u, output)
@@ -105,7 +109,8 @@ func chatTerminalLoop(u *chatUI, input, output *os.File) (returnErr error) {
 	if err != nil {
 		return fmt.Errorf("read interactive terminal: %w", err)
 	}
-	defer stopReader()
+	t.host = &chatTerminalHost{input: input, normal: state, chunks: inputChunks, errs: inputErrors, stop: stopReader}
+	defer t.host.stopReader()
 
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGWINCH)
@@ -207,6 +212,9 @@ func (t *chatTerminal) handleSignal(received os.Signal) (done bool, err error) {
 		t.dirty = true
 		return false, nil
 	case os.Interrupt:
+		if t.handoff {
+			return false, nil // Ctrl+C in the editor reached Jara too
+		}
 		return t.interrupt()
 	default:
 		terminalGone.Store(true) // SIGHUP or SIGTERM: nobody to show a menu to

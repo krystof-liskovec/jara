@@ -121,6 +121,12 @@ Prompts typed while a window reconnects wait in that window until it is back.
   file changes, oldest first).
   `/export [PATH]` saves the conversation as
   Markdown, by default as `jara-conversation-DATE-TIME.md` in the workspace.
+- Ctrl+G opens the input box's text in `$VISUAL` or `$EDITOR` (`vi` or `nano`
+  when neither is set). The window gives the terminal to the editor and takes
+  it back when the editor exits; the edited text replaces the input, unsent.
+  An editor that fails, or a file left empty, keeps the input as it was. The
+  editor runs on the machine running the window, so over SSH it runs there.
+  Messages from the agent keep arriving meanwhile.
 - `/crunch PROMPT` works on the task until it is complete, then stops. If the
   agent stops because usage is exhausted, Jara waits for the reported
   rate-limit reset and continues from the saved conversation. `/goalcrunch

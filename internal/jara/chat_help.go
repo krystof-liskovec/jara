@@ -87,6 +87,7 @@ var chatHelpKeys = [][2]string{
 	{"Ctrl+C", "stops a running turn; on an idle one it closes the session and the next `jara` starts a new conversation (`jara resume --latest` returns)"},
 	{"Ctrl+D", "on an empty input detaches: the session keeps running and the next `jara` comes back to it"},
 	{"←", "on an empty input goes back to the launcher when it opened this window, and otherwise opens recent sessions; in menus `→` chooses and `←` goes back"},
+	{"Ctrl+G", "edits the input in `$VISUAL` or `$EDITOR`; the edited text comes back to the input unsent"},
 	{"Shift+drag", "selects text to copy with your terminal"},
 }
 
