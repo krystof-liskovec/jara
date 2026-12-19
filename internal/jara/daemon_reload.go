@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/termout"
 )
 
 // The daemon keeps running the binary it started from, so after an install it
@@ -28,17 +29,18 @@ func reloadDaemon() error {
 		return nil // no daemon on this platform: nothing to reload
 	}
 	if _, err = os.Stat(file); err != nil {
-		fmt.Println("No Jara daemon is installed; nothing to restart.")
+		termout.Stdout().Info("No Jara daemon is installed; nothing to restart.")
 		return nil
 	}
 	before, err := callDaemon(daemonMessage{Op: "ping"})
 	if err != nil {
-		fmt.Println("The Jara daemon is not running; it starts on the new binary next time.")
+		termout.Stdout().Info("The Jara daemon is not running; it starts on the new binary next time.")
 		return nil
 	}
 	if blockers := daemonReloadBlockers(); len(blockers) > 0 {
-		fmt.Printf("The Jara daemon keeps running %s until its sessions are idle: %s.\n"+
-			"Run jara daemon reload once they finish.\n", before.Version, strings.Join(blockers, "; "))
+		out := termout.Stdout()
+		out.Warn("The Jara daemon keeps running %s until its sessions are idle: %s", before.Version, strings.Join(blockers, "; "))
+		out.Hint("Run `jara daemon reload` once they finish.")
 		return nil
 	}
 	if err = restartDaemonService(); err != nil {
@@ -48,11 +50,11 @@ func reloadDaemon() error {
 	for {
 		after, pingErr := callDaemon(daemonMessage{Op: "ping"})
 		if pingErr == nil && after.PID != before.PID {
-			fmt.Printf("Restarted the Jara daemon on %s.\n", after.Version)
+			termout.Stdout().Success("Restarted the Jara daemon on %s", after.Version)
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("the Jara daemon did not come back after its restart; see jara status")
+			return termout.Fail("The Jara daemon did not come back after its restart", "See `jara status`, and its log: `journalctl --user -u jara`")
 		}
 		time.Sleep(200 * time.Millisecond)
 	}

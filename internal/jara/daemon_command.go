@@ -9,43 +9,48 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"krystof.liskovec/jara/internal/termout"
 )
 
 const (
 	daemonUnitName = "jara.service"
-	daemonUsage    = "use jara daemon install [--no-linger] | uninstall | reload | run (jara status shows it)"
+	daemonUsage    = "jara daemon install [--no-linger] | uninstall | reload | run"
 )
+
+// errDaemonUsage is how to run jara daemon.
+var errDaemonUsage = termout.Usage(daemonUsage, "`jara status` shows whether it runs")
 
 // daemonCommand is `jara daemon`: the per-user service that keeps a
 // client's link to its control plane.
 func daemonCommand(args []string) error {
 	if len(args) == 0 {
-		return errors.New(daemonUsage)
+		return errDaemonUsage
 	}
 	switch args[0] {
 	case "run":
 		if len(args) != 1 {
-			return errors.New(daemonUsage)
+			return errDaemonUsage
 		}
 		return runDaemon()
 	case "install":
 		noLinger := len(args) == 2 && args[1] == "--no-linger"
 		if len(args) > 2 || len(args) == 2 && !noLinger {
-			return errors.New(daemonUsage)
+			return errDaemonUsage
 		}
 		return installDaemon(!noLinger)
 	case "uninstall":
 		if len(args) != 1 {
-			return errors.New(daemonUsage)
+			return errDaemonUsage
 		}
 		return uninstallDaemon()
 	case "reload":
 		if len(args) != 1 {
-			return errors.New(daemonUsage)
+			return errDaemonUsage
 		}
 		return reloadDaemon()
 	}
-	return errors.New(daemonUsage)
+	return errDaemonUsage
 }
 
 // daemonServiceFile is where the service definition is installed.
@@ -111,7 +116,8 @@ func installDaemon(linger bool) error {
 	if err = runServiceTool("systemctl", "--user", "enable", "--now", daemonUnitName); err != nil {
 		return err
 	}
-	fmt.Println("The Jara daemon runs now and keeps this client linked to its control plane.")
+	out := termout.Stdout()
+	out.Success("The Jara daemon runs now and keeps this client linked to its control plane")
 	// A user service runs inside the user's service manager, which logind
 	// starts at the first login and stops after the last logout unless the
 	// user lingers. Lingering makes it a real background service: running
@@ -119,17 +125,17 @@ func installDaemon(linger bool) error {
 	state := lingering()
 	if state == "no" && linger {
 		if err = runServiceTool("loginctl", "enable-linger"); err != nil {
-			fmt.Println("Could not turn on lingering, so the daemon starts at your next login, not at boot, "+
-				"and stops when you log out of every session:", err)
+			out.Warn("Could not turn on lingering: %v", err)
+			out.Hint("The daemon starts at your next login, not at boot, and stops when you log out of every session.")
 			return nil
 		}
 		state = "yes"
 	}
 	switch state {
 	case "yes":
-		fmt.Println("It starts at boot, without a login, and keeps running after you log out.")
+		out.Hint("It starts at boot, without a login, and keeps running after you log out.")
 	case "no":
-		fmt.Println("It starts at your next login, not at boot, and stops when you log out of every session (--no-linger).")
+		out.Hint("It starts at your next login, not at boot, and stops when you log out of every session (--no-linger).")
 	}
 	return nil
 }
@@ -144,7 +150,9 @@ func uninstallDaemon() error {
 		return err
 	}
 	_ = exec.Command("systemctl", "--user", "daemon-reload").Run()
-	fmt.Println("Removed the Jara daemon; this client's running sessions were handed over to workers.")
+	out := termout.Stdout()
+	out.Success("Removed the Jara daemon")
+	out.Hint("This client's running sessions were handed over to workers.")
 	return nil
 }
 
@@ -170,23 +178,24 @@ func InstallDaemon() error { return installDaemon(true) }
 func DaemonStatus() { _ = daemonStatus() }
 
 func daemonStatus() error {
+	out := termout.Stdout()
 	if answer, err := callDaemon(daemonMessage{Op: "ping"}); err == nil {
-		fmt.Printf("The Jara daemon %s is running (pid %d).\n", answer.Version, answer.PID)
+		out.Success("The Jara daemon %s is running (pid %d)", answer.Version, answer.PID)
 	} else {
-		fmt.Println("The Jara daemon is not running, so this client has no link to its control plane.")
+		out.Warn("The Jara daemon is not running, so this client has no link to its control plane")
 	}
 	if file, err := daemonServiceFile(); err == nil {
 		if _, statErr := os.Stat(file); statErr == nil {
-			fmt.Println("Installed as", file+".")
+			out.Hint("Installed as " + file + ".")
 		} else {
-			fmt.Println("Not installed; jara daemon install sets it up.")
+			out.Hint("Not installed; `jara daemon install` sets it up.")
 		}
 	}
 	switch lingering() {
 	case "yes":
-		fmt.Println("Lingering is on: it runs without a login and starts at boot.")
+		out.Hint("Lingering is on: it runs without a login and starts at boot.")
 	case "no":
-		fmt.Println("Lingering is off: it stops when you log out of every session.")
+		out.Hint("Lingering is off: it stops when you log out of every session.")
 	}
 	return nil
 }

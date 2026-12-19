@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"text/tabwriter"
 
 	"golang.org/x/term"
 
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/termout"
 )
 
 // workspaceAdmin serves the workspace commands of AdminRequest.
@@ -97,7 +97,9 @@ func workspacesCommand(home string, args []string) error {
 			return err
 		}
 		w := a.Workspaces[0]
-		fmt.Printf("Made %s from %s's latest checkpoint, on the branch %s. Start it with jara cp open %s.\n", w.Name, args[1], w.Branch, w.Name)
+		out := termout.Stdout()
+		out.Success("Made %s from %s's latest checkpoint, on the branch %s", w.Name, args[1], w.Branch)
+		out.Hint("Start it with `jara cp open " + w.Name + "`")
 		return nil
 	}
 	if len(args) >= 2 && args[0] == "delete" {
@@ -119,29 +121,30 @@ func workspacesCommand(home string, args []string) error {
 			positional, rest = append(positional, f.Arg(0)), f.Args()[1:]
 		}
 		if len(positional) != 2 {
-			return fmt.Errorf("use jara cp workspaces add NAME ORIGIN [--branch B] [--labels a,b]")
+			return termout.Usage("jara cp workspaces add NAME ORIGIN [--branch B] [--labels a,b]")
 		}
 		a, err := Admin(home, AdminRequest{Command: "workspace-add", Name: positional[0], Origin: positional[1],
 			Branch: *branch, Labels: splitList(*labels)})
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Added workspace %s (%s).\n", a.Workspaces[0].Name, a.Workspaces[0].ID)
+		termout.Stdout().Success("Added the workspace %s (%s)", a.Workspaces[0].Name, a.Workspaces[0].ID)
 		return nil
 	}
 	if len(args) != 0 {
-		return fmt.Errorf("use jara cp workspaces, or jara cp workspaces add NAME ORIGIN")
+		return termout.Usage("jara cp workspaces [add NAME ORIGIN | branch NAME [NEW] | delete NAME [--yes]]")
 	}
 	a, err := Admin(home, AdminRequest{Command: "workspaces"})
 	if err != nil {
 		return err
 	}
+	out := termout.Stdout()
 	if len(a.Workspaces) == 0 {
-		fmt.Println("No workspaces: jara cp workspaces add NAME ORIGIN")
+		out.Info("No workspaces yet.")
+		out.Hint("Add one with `jara cp workspaces add NAME ORIGIN`")
 		return nil
 	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tORIGIN\tLABELS\tMACHINE\tEPOCH\tLEASE\tSESSION")
+	table := out.Table("NAME", "ORIGIN", "LABELS", "MACHINE", "EPOCH", "LEASE", "SESSION")
 	for _, ws := range a.Workspaces {
 		machine, epoch, lease := "-", "-", "-"
 		if ws.Lease != nil {
@@ -150,10 +153,10 @@ func workspacesCommand(home string, args []string) error {
 				machine += " (away)"
 			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", ws.Name, ws.Origin, dash(strings.Join(ws.Labels, ",")),
-			machine, epoch, lease, dash(ws.Session))
+		table.Row(ws.Name, ws.Origin, dash(strings.Join(ws.Labels, ",")), machine, epoch, lease, dash(ws.Session))
 	}
-	return w.Flush()
+	table.Flush()
+	return nil
 }
 
 func openCommand(home string, args []string) error {
@@ -170,12 +173,12 @@ func openCommand(home string, args []string) error {
 	if name == "" && f.NArg() == 1 {
 		name = f.Arg(0)
 	} else if name == "" || f.NArg() != 0 {
-		return fmt.Errorf("use jara cp open WORKSPACE [--on WORKER] [--prompt TEXT]")
+		return termout.Usage("jara cp open WORKSPACE [--on WORKER] [--prompt TEXT]")
 	}
 	a, err := Admin(home, AdminRequest{Command: "open", Target: name, On: *on, Prompt: *prompt})
 	if len(a.Workspaces) == 1 && a.Workspaces[0].Lease != nil {
 		ws := a.Workspaces[0]
-		fmt.Printf("%s runs on %s (epoch %d).\n", ws.Name, ws.Machine, ws.Lease.Epoch)
+		termout.Stdout().Success("%s runs on %s (epoch %d)", ws.Name, ws.Machine, ws.Lease.Epoch)
 	}
 	if err != nil {
 		return err
@@ -198,22 +201,24 @@ func dash(s string) string {
 func deleteWorkspaceCommand(home string, args []string, in *os.File) error {
 	name, yes := args[0], len(args) == 2 && args[1] == "--yes"
 	if len(args) > 2 || (len(args) == 2 && !yes) {
-		return fmt.Errorf("use jara cp workspaces delete NAME [--yes]")
+		return termout.Usage("jara cp workspaces delete NAME [--yes]")
 	}
+	out := termout.Stdout()
 	if !yes {
 		if !term.IsTerminal(int(in.Fd())) {
-			return fmt.Errorf("deleting %s removes its conversations and checkpoints for good; confirm with --yes", name)
+			return termout.Fail("Deleting "+name+" removes its conversations and checkpoints for good",
+				"Confirm with `jara cp workspaces delete "+name+" --yes`")
 		}
-		fmt.Printf("Delete %s with its conversations and checkpoints? They cannot be recovered. [y/N] ", name)
+		out.Ask("Delete %s with its conversations and checkpoints? They cannot be recovered. [y/N]", name)
 		answer, _ := bufio.NewReader(in).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
-			fmt.Println("Kept it.")
+			out.Info("Kept it.")
 			return nil
 		}
 	}
 	if _, err := Admin(home, AdminRequest{Command: "workspace-delete", Target: name}); err != nil {
 		return err
 	}
-	fmt.Printf("Deleted %s with its conversations and checkpoints.\n", name)
+	out.Success("Deleted %s with its conversations and checkpoints", name)
 	return nil
 }

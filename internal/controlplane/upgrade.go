@@ -16,6 +16,7 @@ import (
 
 	"krystof.liskovec/jara/internal/buildinfo"
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -114,7 +115,7 @@ func (s *Server) publishSelf(ctx context.Context) {
 // switch to it.
 func upgradeCommand(home string, args []string, out io.Writer) error {
 	if len(args) != 2 {
-		return fmt.Errorf("use jara cp upgrade VERSION BINARY")
+		return termout.Usage("jara cp upgrade VERSION BINARY")
 	}
 	version, binary := args[0], args[1]
 	if !cpstore.VersionRE.MatchString(version) {
@@ -124,8 +125,9 @@ func upgradeCommand(home string, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	p := termout.New(out)
 	if running.Value == version {
-		fmt.Fprintf(out, "The control plane already runs %s.\n", version)
+		p.Success("The control plane already runs %s", version)
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -145,9 +147,13 @@ func upgradeCommand(home string, args []string, out io.Writer) error {
 	result, err := exec.CommandContext(ctx, binary, "cp", "_check", check).CombinedOutput()
 	cancel()
 	if err != nil {
-		return fmt.Errorf("version %s cannot use this store, so nothing changed: %v\n%s", version, err, result)
+		var hints []string
+		if text := strings.TrimSpace(string(result)); text != "" {
+			hints = strings.Split(text, "\n")
+		}
+		return termout.Wrap(err, "Version "+version+" cannot use this store, so nothing changed", hints...)
 	}
-	fmt.Fprintf(out, "Version %s migrated a copy of the store.\n", version)
+	p.Success("Version %s migrated a copy of the store", version)
 	installed := filepath.Join(versionsDir(home), version, "jara")
 	if _, _, err = copyArtifact(binary, installed, false); err != nil {
 		return err
@@ -158,7 +164,7 @@ func upgradeCommand(home string, args []string, out io.Writer) error {
 	if _, err = Admin(home, AdminRequest{Command: "upgrade", Target: version}); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Upgrading from %s to %s…\n", running.Value, version)
+	p.Info("Upgrading from %s to %s…", running.Value, version)
 	deadline := time.Now().Add(upgradeHealthy + 30*time.Second)
 	for time.Now().Before(deadline) {
 		time.Sleep(time.Second)
@@ -168,13 +174,16 @@ func upgradeCommand(home string, args []string, out io.Writer) error {
 		}
 		switch {
 		case a.Value == version:
-			fmt.Fprintf(out, "The control plane runs %s; workers update to it one at a time (jara cp release).\n", version)
+			p.Success("The control plane runs %s", version)
+			p.Hint("Workers update to it one at a time; follow them with `jara cp release`.")
 			return nil
 		case readVersion(home, "current") != version:
-			return fmt.Errorf("version %s did not come up; the control plane went back to %s on the store as it was", version, a.Value)
+			return termout.Fail("Version "+version+" did not come up; the control plane went back to "+a.Value+" on the store as it was",
+				"Its log says why: `docker logs jara-cp`, or `journalctl -u jara-cp`")
 		}
 	}
-	return fmt.Errorf("the control plane did not answer after the upgrade; see its log")
+	return termout.Fail("The control plane did not answer after the upgrade",
+		"Its log says why: `docker logs jara-cp`, or `journalctl -u jara-cp`")
 }
 
 // checkCommand is jara cp _check DIR, run by the new version on a copy.

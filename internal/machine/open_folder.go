@@ -15,6 +15,7 @@ import (
 	"golang.org/x/term"
 
 	"krystof.liskovec/jara/internal/checkpoint"
+	"krystof.liskovec/jara/internal/termout"
 )
 
 // On a client, `jara` in a folder opens the folder's workspace through the
@@ -47,7 +48,7 @@ func OpenFolderCommand(args []string) error {
 		return err
 	}
 	if f.NArg() > 0 {
-		return fmt.Errorf("use jara %s [--on WORKER|here] [--yes]", action)
+		return termout.Usage("jara " + action + " [--on WORKER|here] [--yes]")
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -82,17 +83,19 @@ func prepareWindow(dir string) (done bool, err error) {
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return false, nil
 	}
+	out := termout.Stderr()
 	if installed, updateErr := offerUpdate(dir, os.Stdin, os.Stderr, time.Now()); updateErr != nil {
-		fmt.Fprintln(os.Stderr, "The update failed:", updateErr)
+		out.Warn("The update failed: %v", updateErr)
 	} else if installed {
-		fmt.Fprintln(os.Stderr, "Run jara again to use it.")
+		out.Hint("Run `jara` again to use it.")
 		return true, nil
 	}
 	if err = offerNewerAgents(dir, os.Stdin, os.Stderr, time.Now()); err != nil {
-		fmt.Fprintln(os.Stderr, "The agent update failed:", err)
+		out.Warn("The agent update failed: %v", err)
 	}
 	if err = syncClientAgents(dir, os.Stderr); err != nil {
-		fmt.Fprintln(os.Stderr, "Could not fetch the control plane's agents; sessions here run your own for now:", err)
+		out.Warn("Could not fetch the control plane's agents: %v", err)
+		out.Hint("Sessions here run your own for now.")
 	}
 	return false, waitForUpdate(dir)
 }
@@ -107,6 +110,7 @@ func folderWorkspace(dir, path string, yes bool, in io.Reader, out io.Writer) (A
 	if resolved, err := filepath.EvalSymlinks(path); err == nil {
 		path = resolved
 	}
+	p := termout.New(out)
 	best := Added{}
 	for _, a := range folders(dir) {
 		if within(path, a.Path) && len(a.Path) > len(best.Path) {
@@ -121,14 +125,16 @@ func folderWorkspace(dir, path string, yes bool, in io.Reader, out io.Writer) (A
 		root = top
 	}
 	if home, _ := os.UserHomeDir(); root == home || root == "/" {
-		return Added{}, fmt.Errorf("%s is not a workspace; run jara in a project's folder, or jara open WORKSPACE", root)
+		return Added{}, termout.Fail(root+" is not a workspace",
+			"Run `jara` in a project's folder, or open a workspace with `jara open WORKSPACE`")
 	}
 	if !yes {
 		file, ok := in.(*os.File)
 		if !ok || !term.IsTerminal(int(file.Fd())) {
-			return Added{}, fmt.Errorf("%s is not a workspace yet; add it with jara add, or run jara --yes", root)
+			return Added{}, termout.Fail(root+" is not a workspace yet", "Add it with `jara add`, or run `jara --yes`")
 		}
-		fmt.Fprintf(out, "%s is not a workspace yet. Add it to the control plane as it is now, with its earlier conversations? [Y/n] ", root)
+		p.Info("%s is not a workspace yet.", root)
+		p.Ask("Add it to the control plane as it is now, with its earlier conversations? [Y/n]")
 		answer, _ := bufio.NewReader(in).ReadString('\n')
 		if answer = strings.ToLower(strings.TrimSpace(answer)); answer != "" && answer != "y" && answer != "yes" {
 			return Added{}, errors.New("not added")
@@ -139,10 +145,10 @@ func folderWorkspace(dir, path string, yes bool, in io.Reader, out io.Writer) (A
 		return Added{}, err
 	}
 	if added.Offline {
-		fmt.Fprintf(out, "Added %s as %s while offline; the control plane learns of it at the next link.\n", root, added.Name)
+		p.Success("Added %s as %s while offline; the control plane learns of it at the next link", root, added.Name)
 		return added, nil
 	}
-	fmt.Fprintf(out, "Added %s as %s.\n", root, added.Name)
+	p.Success("Added %s as %s", root, added.Name)
 	return added, nil
 }
 

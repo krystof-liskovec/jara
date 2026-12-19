@@ -18,6 +18,7 @@ import (
 	"krystof.liskovec/jara/internal/buildinfo"
 	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -157,16 +158,16 @@ func UpdateClient(dir string, out io.Writer) error {
 		return err
 	}
 	if c.Role != "client" {
-		return fmt.Errorf("this machine is a worker; the control plane updates it")
+		return termout.Fail("This machine is a worker; the control plane updates it", "Follow its updates with `jara cp release` on the control plane's host")
 	}
 	version, err := InstallUpdate(dir)
 	if err != nil {
 		return err
 	}
 	if version == "" {
-		fmt.Fprintf(out, "Jara %s is the newest release the control plane offers.\n", buildinfo.Version())
+		termout.New(out).Success("Jara %s is the newest release the control plane offers", buildinfo.Version())
 		return nil
 	}
-	fmt.Fprintf(out, "Installed Jara %s.\n", version)
+	termout.New(out).Success("Installed Jara %s", version)
 	return ReloadDaemon()
 }

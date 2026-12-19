@@ -64,7 +64,7 @@ func run(args []string) error {
 		case "_git-stream":
 			return machine.GitStream(args[1:])
 		case "help", "--help", "-h":
-			fmt.Print(usage)
+			termout.Stdout().Help(usage)
 			return nil
 		}
 	}
@@ -89,7 +89,7 @@ func run(args []string) error {
 			"",
 			"No control plane yet? deploy/README.md sets one up with Docker Compose.")
 	}
-	return fmt.Errorf("unknown command %q; see jara help", args[0])
+	return termout.Fail(fmt.Sprintf("Unknown command %q", args[0]), "See `jara help`")
 }
 
 const usage = `jara: agent sessions run by a control plane on its workers and clients

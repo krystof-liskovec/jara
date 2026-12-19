@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/creack/pty"
+
+	"krystof.liskovec/jara/internal/termout"
 )
 
 var (
@@ -206,21 +208,22 @@ type Terminal struct {
 
 // ShowLink prints the link to open.
 func (t Terminal) ShowLink(link string) {
-	fmt.Fprintln(t.Out, "Sign in to your Claude account (a subscription such as Pro or Max) at:")
-	fmt.Fprintln(t.Out)
-	fmt.Fprintln(t.Out, "  "+link)
-	fmt.Fprintln(t.Out)
+	p := termout.New(t.Out)
+	p.Heading("Sign in to your Claude account (a subscription such as Pro or Max):")
+	p.Info("")
+	p.Info("  `%s`", link)
+	p.Info("")
 	if t.Browser {
-		fmt.Fprintln(t.Out, "If a browser opened it here, finish there. Otherwise open it anywhere,")
-		fmt.Fprintln(t.Out, "on your phone too, and paste the code the page shows.")
+		p.Hint("If a browser opened it here, finish there. Otherwise open it anywhere,",
+			"on your phone too, and paste the code the page shows.")
 	} else {
-		fmt.Fprintln(t.Out, "Open it in any browser, on your phone too, and paste the code the page shows.")
+		p.Hint("Open it in any browser, on your phone too, and paste the code the page shows.")
 	}
 }
 
 // Code reads the code from a line of input.
 func (t Terminal) Code(ctx context.Context) (string, error) {
-	fmt.Fprint(t.Out, "Code: ")
+	termout.New(t.Out).Ask("Code:")
 	line := make(chan string, 1)
 	go func() {
 		var b strings.Builder

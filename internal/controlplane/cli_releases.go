@@ -2,33 +2,36 @@ package controlplane
 
 import (
 	"flag"
-	"fmt"
 	"io"
-	"os"
 	"path/filepath"
-	"text/tabwriter"
+	"strings"
 	"time"
+
+	"krystof.liskovec/jara/internal/termout"
 )
 
 func releasesCommand(home string, args []string) error {
 	if len(args) != 0 {
-		return fmt.Errorf("use jara cp release")
+		return termout.Usage("jara cp release")
 	}
 	a, err := Admin(home, AdminRequest{Command: "releases"})
 	if err != nil {
 		return err
 	}
+	out := termout.Stdout()
 	if a.Value != "" {
-		fmt.Printf("Workers run %s (jara cp config set codex-version|claude-version).\n\n", a.Value)
+		out.Info("Workers run %s.", a.Value)
+		out.Hint("Pin a version with `jara cp config set codex-version|claude-version VERSION`")
+		out.Info("")
 	}
 	if len(a.Releases) == 0 {
-		fmt.Println("No releases published: jara cp release publish VERSION BINARY")
+		out.Info("No releases published.")
+		out.Hint("Publish one with `jara cp release publish VERSION BINARY`")
 		if len(a.Updates) == 0 {
 			return nil
 		}
 	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(w, "VERSION\tPUBLISHED\tPLATFORMS")
+	table := out.Table("VERSION", "PUBLISHED", "PLATFORMS")
 	for _, r := range a.Releases {
 		platforms := ""
 		for i, artifact := range r.Artifacts {
@@ -37,10 +40,13 @@ func releasesCommand(home string, args []string) error {
 			}
 			platforms += artifact.OS + "/" + artifact.Arch
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\n", r.Version, time.Unix(r.PublishedAt, 0).Format("2006-01-02 15:04"), platforms)
+		table.Row(r.Version, time.Unix(r.PublishedAt, 0).Format("2006-01-02 15:04"), platforms)
 	}
-	if err = w.Flush(); err != nil || len(a.Updates) == 0 {
-		return err
+	if len(a.Releases) > 0 {
+		table.Flush()
+	}
+	if len(a.Updates) == 0 {
+		return nil
 	}
 	names := map[string]string{}
 	if m, err := Admin(home, AdminRequest{Command: "machines"}); err == nil {
@@ -48,14 +54,29 @@ func releasesCommand(home string, args []string) error {
 			names[machine.ID] = machine.Name
 		}
 	}
-	fmt.Println()
-	w = tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(w, "WORKER\tVERSION\tUPDATE\tSINCE\tREASON")
+	out.Info("")
+	table = out.Table("WORKER", "VERSION", "UPDATE", "SINCE", "REASON")
 	for _, u := range a.Updates {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", or(names[u.Machine], u.Machine), u.Version, u.State,
+		table.Row(or(names[u.Machine], u.Machine), u.Version, u.State,
 			time.Unix(u.UpdatedAt, 0).Format("2006-01-02 15:04"), u.Reason)
 	}
-	return w.Flush()
+	table.Flush()
+	return nil
+}
+
+// tellResult prints what the control plane answered, one line a mark: a
+// warning where something failed.
+func tellResult(value string) {
+	out := termout.Stdout()
+	for _, line := range strings.Split(value, "\n") {
+		switch line = strings.TrimSpace(line); {
+		case line == "":
+		case strings.Contains(line, "failed"):
+			out.Warn("%s", line)
+		default:
+			out.Success("%s", line)
+		}
+	}
 }
 
 func or(a, b string) string {
@@ -66,7 +87,7 @@ func or(a, b string) string {
 }
 
 func releaseCommand(home string, args []string) error {
-	usage := fmt.Errorf("use jara cp release [publish VERSION BINARY [--arch amd64|arm64] | retry | force WORKER]")
+	usage := termout.Usage("jara cp release [publish VERSION BINARY [--arch amd64|arm64] | retry | force WORKER]")
 	if len(args) == 0 {
 		return releasesCommand(home, nil)
 	}
@@ -95,7 +116,9 @@ func releaseCommand(home string, args []string) error {
 		if _, err = Admin(home, AdminRequest{Command: "release-publish", Target: positional[0], Value: binary, Key: *arch}); err != nil {
 			return err
 		}
-		fmt.Printf("Published %s. Workers update to it one at a time; follow it with jara cp release.\n", positional[0])
+		out := termout.Stdout()
+		out.Success("Published %s", positional[0])
+		out.Hint("Workers update to it one at a time; follow them with `jara cp release`")
 		return nil
 	case "retry", "force":
 		request := AdminRequest{Command: "release-" + args[0]}
@@ -108,7 +131,7 @@ func releaseCommand(home string, args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Println(a.Value)
+		tellResult(a.Value)
 		return nil
 	}
 	return usage
@@ -122,13 +145,11 @@ func agentsUpdateCommand(home string, args []string) error {
 	case 2:
 		request.Key, request.Value = args[0], args[1]
 	default:
-		return fmt.Errorf("use jara cp update [codex|claude VERSION]")
+		return termout.Usage("jara cp update [codex|claude VERSION]")
 	}
-	fmt.Println("Looking for newer agent versions; fetching one takes a minute or two…")
+	termout.Stdout().Info("Looking for newer agent versions; fetching one takes a minute or two…")
 	a, err := Admin(home, request)
-	if a.Value != "" {
-		fmt.Println(a.Value)
-	}
+	tellResult(a.Value)
 	return err
 }
 
@@ -136,15 +157,13 @@ func agentsUpdateCommand(home string, args []string) error {
 // compacts the mirrors now.
 func gcCommand(home string, args []string) error {
 	if len(args) > 1 {
-		return fmt.Errorf("use jara cp gc [WORKSPACE]")
+		return termout.Usage("jara cp gc [WORKSPACE]")
 	}
 	request := AdminRequest{Command: "gc"}
 	if len(args) == 1 {
 		request.Key = args[0]
 	}
 	a, err := Admin(home, request)
-	if a.Value != "" {
-		fmt.Println(a.Value)
-	}
+	tellResult(a.Value)
 	return err
 }

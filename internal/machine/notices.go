@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"krystof.liskovec/jara/internal/termout"
 )
 
 // noticesPath holds what the user is told the next time they open a window
@@ -39,9 +41,10 @@ func tellNotices(dir string, out io.Writer) {
 	if err != nil {
 		return
 	}
+	p := termout.New(out)
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		if line != "" {
-			fmt.Fprintln(out, line)
+			p.Warn("%s", line)
 		}
 	}
 }

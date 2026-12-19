@@ -12,6 +12,7 @@ import (
 
 	"krystof.liskovec/jara/internal/access"
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -132,7 +133,7 @@ func DialAccess(home string, header any) (net.Conn, error) {
 // shellCommand is jara cp shell MACHINE.
 func shellCommand(home string, args []string) error {
 	if len(args) != 1 {
-		return fmt.Errorf("use jara cp shell MACHINE")
+		return termout.Usage("jara cp shell MACHINE")
 	}
 	conn, err := DialAccess(home, access.Header(args[0]))
 	if err != nil {
@@ -145,7 +146,7 @@ func shellCommand(home string, args []string) error {
 // forwardCommand is jara cp forward MACHINE PORT [LOCAL].
 func forwardCommand(home string, args []string) error {
 	if len(args) < 2 || len(args) > 3 {
-		return fmt.Errorf("use jara cp forward MACHINE PORT [LOCAL_PORT]")
+		return termout.Usage("jara cp forward MACHINE PORT [LOCAL_PORT]")
 	}
 	port, err := strconv.Atoi(args[1])
 	local := port
@@ -161,11 +162,13 @@ func forwardCommand(home string, args []string) error {
 		return err
 	}
 	conn.Close()
-	fmt.Printf("Forwarding 127.0.0.1:%d to port %d on %s; stop with Ctrl-C.\n", local, port, args[0])
+	out := termout.Stdout()
+	out.Success("Forwarding 127.0.0.1:%d to port %d on %s", local, port, args[0])
+	out.Hint("Stop with Ctrl-C.")
 	ctx, stop := interruptContext()
 	defer stop()
 	return access.Listen(ctx, local, func() (net.Conn, error) { return DialAccess(home, header) },
-		func(format string, a ...any) { fmt.Printf(format+"\n", a...) })
+		func(format string, a ...any) { out.Info(format, a...) })
 }
 
 func interruptContext() (context.Context, context.CancelFunc) {

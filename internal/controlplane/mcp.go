@@ -3,11 +3,10 @@ package controlplane
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
-	"text/tabwriter"
 	"time"
 
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -80,23 +79,25 @@ func mcpCommand(home string, args []string) error {
 		if err != nil {
 			return err
 		}
+		out := termout.Stdout()
 		if len(a.MCP) == 0 {
-			fmt.Println("No MCP servers; add one with jara cp mcp add.")
+			out.Info("No MCP servers yet.")
+			out.Hint("Add one with `jara cp mcp add`; `jara cp mcp help` says how")
 			return nil
 		}
-		w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-		fmt.Fprintln(w, "NAME\tFOR\tKIND\tUPDATED")
+		table := out.Table("NAME", "FOR", "KIND", "UPDATED")
 		for _, e := range a.MCP {
 			scope := e.Scope
 			if scope == "" {
 				scope = "every session"
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", e.Name, scope, e.Kind, time.Unix(e.UpdatedAt, 0).Format("2006-01-02 15:04"))
+			table.Row(e.Name, scope, e.Kind, time.Unix(e.UpdatedAt, 0).Format("2006-01-02 15:04"))
 		}
-		return w.Flush()
+		table.Flush()
+		return nil
 	}
 	if args[0] == "help" || args[0] == "--help" || len(args) < 2 || args[0] != "add" && args[0] != "remove" {
-		fmt.Print(mcpUsage)
+		termout.Stdout().Help(mcpUsage)
 		return nil
 	}
 	r := AdminRequest{Command: "mcp-remove", Name: args[1]}
@@ -106,13 +107,13 @@ func mcpCommand(home string, args []string) error {
 		flag := rest[0]
 		if flag == "--" && args[0] == "add" {
 			if len(rest) < 2 {
-				return fmt.Errorf("give the server's command after --")
+				return termout.Fail("Give the server's command after `--`", "See `jara cp mcp help`")
 			}
 			server.Command, server.Args = rest[1], rest[2:]
 			break
 		}
 		if len(rest) < 2 {
-			return fmt.Errorf("%s needs a value; see jara cp mcp help", flag)
+			return termout.Fail(flag+" needs a value", "See `jara cp mcp help`")
 		}
 		value := rest[1]
 		rest = rest[2:]
@@ -124,7 +125,7 @@ func mcpCommand(home string, args []string) error {
 		case (flag == "--env" || flag == "--header") && args[0] == "add":
 			key, val, ok := strings.Cut(value, "=")
 			if !ok || key == "" {
-				return fmt.Errorf("%s takes KEY=VALUE", flag)
+				return termout.Fail(flag+" takes KEY=VALUE", "See `jara cp mcp help`")
 			}
 			m := &server.Env
 			if flag == "--header" {
@@ -135,7 +136,7 @@ func mcpCommand(home string, args []string) error {
 			}
 			(*m)[key] = val
 		default:
-			return fmt.Errorf("unknown option %s; see jara cp mcp help", flag)
+			return termout.Fail("Unknown option "+flag, "See `jara cp mcp help`")
 		}
 	}
 	if args[0] == "add" {
@@ -148,6 +149,8 @@ func mcpCommand(home string, args []string) error {
 	if args[0] == "add" {
 		verb = "Added"
 	}
-	fmt.Printf("%s MCP server %s; sessions get the change when they next start.\n", verb, r.Name)
+	out := termout.Stdout()
+	out.Success("%s the MCP server %s", verb, r.Name)
+	out.Hint("Sessions get the change when they next start.")
 	return nil
 }

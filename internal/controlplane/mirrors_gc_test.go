@@ -124,7 +124,7 @@ func TestDeletingAWorkspaceWithoutATerminalNeedsYes(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("deleted without asking: %v", err)
 	}
-	if err = deleteWorkspaceCommand(t.TempDir(), []string{"demo", "--force"}, r); err == nil || !strings.Contains(err.Error(), "use ") {
+	if err = deleteWorkspaceCommand(t.TempDir(), []string{"demo", "--force"}, r); err == nil || !strings.Contains(err.Error(), "Usage") {
 		t.Fatalf("an unknown flag: %v", err)
 	}
 }

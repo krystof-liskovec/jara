@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -168,7 +169,8 @@ func dialLocal(dir string, r localRequest) (net.Conn, error) {
 		if _, loadErr := Load(dir); errors.Is(loadErr, ErrNotJoined) {
 			return nil, loadErr
 		}
-		return nil, fmt.Errorf("the Jara daemon is not running, so this client has no link to the control plane (jara daemon install): %w", err)
+		return nil, termout.Wrap(err, "The Jara daemon is not running, so this client has no link to the control plane",
+			"Start it with `jara daemon install`, or see `jara daemon status`")
 	}
 	if err = wire.WriteJSONLine(conn, r); err != nil {
 		conn.Close()

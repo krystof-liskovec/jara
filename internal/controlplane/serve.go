@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -214,7 +215,8 @@ func dial(home string, r request) (net.Conn, error) {
 	conn, err := net.Dial("unix", SocketPath(home))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, errConnRefused) {
-			return nil, fmt.Errorf("the control plane is not running (jara cp serve)")
+			return nil, termout.Fail("The control plane is not running here",
+				"Start it with `jara cp run`, or run this inside its container: `docker exec -u cp jara-cp jara cp …`")
 		}
 		return nil, fmt.Errorf("reach the control plane: %w", err)
 	}

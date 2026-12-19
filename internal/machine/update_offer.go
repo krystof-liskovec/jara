@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/termout"
 )
 
 // updateSnooze is how long "no" holds back the offer of one release.
@@ -30,7 +31,7 @@ func offerUpdate(dir string, in io.Reader, out io.Writer, now time.Time) (bool, 
 	if info, err := os.Stat(snoozePath(dir, p.Version)); err == nil && now.Sub(info.ModTime()) < updateSnooze {
 		return false, nil
 	}
-	fmt.Fprintf(out, "Jara %s is available from your control plane. Install it now? [Y/n] ", p.Version)
+	termout.New(out).Ask("Jara %s is available from your control plane. Install it now? [Y/n]", p.Version)
 	answer, err := bufio.NewReader(in).ReadString('\n')
 	if err != nil && answer == "" {
 		fmt.Fprintln(out)
