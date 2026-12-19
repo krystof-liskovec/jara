@@ -3,8 +3,8 @@
 #   cp deploy/compose/control-plane.env.example deploy/compose/.env   # then edit it
 #   docker compose -f deploy/compose/control-plane.yaml up -d --build
 #
-# To upgrade: check out the new version and run the same command with its
-# JARA_RELEASE. The control plane switches to the new binary (backing up its
+# To upgrade: check out the new version and run the same command. The control
+# plane switches to the new binary (backing up its
 # store), workers follow one at a time, and clients are offered it.
 name: jara-cp
 services:
@@ -13,8 +13,9 @@ services:
       context: ../..
       dockerfile: deploy/cp/Dockerfile
       args:
-        JARA_RELEASE: ${JARA_RELEASE:?set JARA_RELEASE, e.g. JARA_RELEASE=$(git describe --tags --always)}
-    image: jara-cp:${JARA_RELEASE}
+        # Empty: the Git commit names the version (deploy/version.sh).
+        JARA_RELEASE: ${JARA_RELEASE:-}
+    image: jara-cp:${JARA_RELEASE:-latest}
     restart: unless-stopped
     # Docker keeps at most JARA_LOG_FILES files of JARA_LOG_SIZE each.
     logging:

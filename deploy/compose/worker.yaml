@@ -14,8 +14,9 @@ services:
       context: ../..
       dockerfile: deploy/worker/Dockerfile
       args:
-        JARA_RELEASE: ${JARA_RELEASE:?set JARA_RELEASE, e.g. JARA_RELEASE=$(git describe --tags --always)}
-    image: jara-worker:${JARA_RELEASE}
+        # Empty: the Git commit names the version (deploy/version.sh).
+        JARA_RELEASE: ${JARA_RELEASE:-}
+    image: jara-worker:${JARA_RELEASE:-latest}
     restart: unless-stopped
     # Docker keeps at most JARA_LOG_FILES files of JARA_LOG_SIZE each.
     logging:

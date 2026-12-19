@@ -8,6 +8,14 @@
 ARG GO_BUILD_VERSION=1.27.3
 ARG NODE_VERSION=22.22.0
 ARG MISE_VERSION=2026.10.24
+# The version this build is named (deploy/version.sh): JARA_RELEASE, or the
+# Git commit, so that a change to the code always reaches the machines.
+FROM golang:${GO_BUILD_VERSION}-bookworm AS version
+WORKDIR /src
+COPY . .
+ARG JARA_RELEASE=
+RUN JARA_RELEASE="$JARA_RELEASE" sh deploy/version.sh > /version && cat /version
+
 FROM ghcr.io/jdx/mise:${MISE_VERSION} AS mise
 FROM golang:${GO_BUILD_VERSION}-bookworm AS build
 WORKDIR /src
@@ -16,10 +24,10 @@ RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY deploy ./deploy
-# A release build names its version (jara cp release publish checks it).
-ARG JARA_RELEASE=
+# The version the control plane knows this binary by.
+COPY --from=version /version /version
 RUN CGO_ENABLED=0 go build -trimpath \
-      -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=${JARA_RELEASE}" -o /out/jara ./cmd/jara \
+      -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=$(cat /version)" -o /out/jara ./cmd/jara \
  && /out/jara _worker-image > /out/worker-image
 
 FROM node:${NODE_VERSION}-bookworm-slim

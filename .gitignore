@@ -3,4 +3,5 @@
 *.test
 __pycache__/
 /deploy/.env*
+/deploy/compose/.env
 /deploy/authorized_keys*

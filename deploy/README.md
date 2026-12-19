@@ -2,9 +2,16 @@
 
 The control plane and the workers run on their hosts, set up by hand: with
 Docker Compose, or as a built binary under systemd. Run every command below
-from a checkout of this repository on that host. Name the version you deploy
-in `JARA_RELEASE` (for example `JARA_RELEASE=$(git describe --tags --always)`):
-the control plane publishes it to its machines under that name.
+from a checkout of this repository on that host.
+
+Every build is named by a version, which the control plane publishes to its
+machines: a machine whose Jara has another name is updated or offered the
+update. [version.sh](version.sh) names it: `JARA_RELEASE` when set, or else
+the Git commit (`git describe`: a tag, or the commit's hash), with
+`-dirty-<hash>` when the sources differ from it. A change to the code always
+changes the name, so leave `JARA_RELEASE` empty unless you want names of
+your own; then give every build a new one, or the machines keep the code
+they have.
 
 ## Control plane
 
@@ -18,7 +25,7 @@ docker compose -f deploy/compose/control-plane.yaml exec -u cp control-plane jar
 
 | Variable | Meaning |
 |---|---|
-| `JARA_RELEASE` | the version you build |
+| `JARA_RELEASE` | the version's name (default: the Git commit) |
 | `JARA_CP_ADDRESS` | the `host:port` machines reach the control plane's SSH at |
 | `JARA_CP_PORT` | the host port for its SSH (default 2222) |
 | `JARA_CP_AUTHORIZED_KEYS` | a file with your SSH public key: you log in as `cp` |
@@ -49,8 +56,8 @@ worker's link is up. `docker compose ps` shows them.
 
 ### Upgrading the control plane
 
-Check out the new version and run the same `docker compose … up -d --build`
-with its `JARA_RELEASE`, or replace the binaries and `systemctl restart
+Check out the new version and run the same `docker compose … up -d --build`,
+or replace the binaries and `systemctl restart
 jara-cp`. When the control plane starts on a different binary it backs up
 its store under `backups/`, runs the new binary, and publishes it:
 
@@ -68,7 +75,7 @@ Get a code on the control plane first: `jara cp invite --worker --name build-1`.
 ### Docker Compose
 
 ```sh
-cp deploy/compose/worker.env.example deploy/compose/.env   # JARA_RELEASE, JARA_JOIN_CODE, JARA_WORKER_NAME
+cp deploy/compose/worker.env.example deploy/compose/.env   # JARA_JOIN_CODE, JARA_WORKER_NAME
 docker compose -f deploy/compose/worker.yaml up -d --build
 ```
 

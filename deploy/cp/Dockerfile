@@ -1,9 +1,17 @@
 # The control plane: sshd plus `jara cp run`. It runs no agents; it keeps
 # the agent packages and the Jara binaries for every platform, which it hands
-# to its machines. Build from the repository root, naming the version:
-#   docker build -f deploy/cp/Dockerfile --build-arg JARA_RELEASE=1.2.3 -t jara-cp .
+# to its machines. Build from the repository root (JARA_RELEASE optional):
+#   docker build -f deploy/cp/Dockerfile [--build-arg JARA_RELEASE=1.2.3] -t jara-cp .
 # or with deploy/compose/control-plane.yaml.
 ARG GO_BUILD_VERSION=1.27.3
+# The version this build is named (deploy/version.sh): JARA_RELEASE, or the
+# Git commit, so that a change to the code always reaches the machines.
+FROM golang:${GO_BUILD_VERSION}-bookworm AS version
+WORKDIR /src
+COPY . .
+ARG JARA_RELEASE=
+RUN JARA_RELEASE="$JARA_RELEASE" sh deploy/version.sh > /version && cat /version
+
 FROM golang:${GO_BUILD_VERSION}-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -11,11 +19,11 @@ RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY deploy ./deploy
-# A version names the release workers update to and clients are offered.
-ARG JARA_RELEASE=
+# The version names the release workers update to and clients are offered.
+COPY --from=version /version /version
 RUN for arch in amd64 arm64; do \
       CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
-        -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=${JARA_RELEASE}" \
+        -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=$(cat /version)" \
         -o /out/jara-linux-$arch ./cmd/jara || exit 1; \
     done \
  && cp /out/jara-linux-$(go env GOARCH) /out/jara

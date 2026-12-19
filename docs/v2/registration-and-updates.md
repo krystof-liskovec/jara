@@ -125,8 +125,11 @@ key forced to `jara cp connect`, a window on a workspace chosen from a list.
 
 A release is the Jara binary for linux amd64 and arm64; one binary serves
 every role. A release build names its version
-(`-ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=VERSION"`,
-or `--build-arg JARA_RELEASE=VERSION` for `deploy/worker/Dockerfile`).
+(`-ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=VERSION"`).
+The images and `scripts/build-release.sh` name it with `deploy/version.sh`:
+`JARA_RELEASE` (`--build-arg`), or else the Git commit, with a hash of the
+sources when they differ from it, so that changed code always has a new
+name.
 
 ```sh
 jara cp release publish VERSION BINARY [--arch amd64|arm64]

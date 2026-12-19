@@ -1,6 +1,6 @@
-.git
 bin
 **/*_test.go
 dist
 deploy/.env*
+deploy/compose/.env*
 deploy/authorized_keys*
