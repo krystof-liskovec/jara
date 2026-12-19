@@ -101,6 +101,11 @@ Prompts typed while a window reconnects wait in that window until it is back.
   `/undo`, until the next turn starts; if files changed since the undo it
   refuses, and `/redo force` overwrites them. Neither runs during a turn.
   They work in Git checkouts, on workers and on clients.
+- `/commit [MESSAGE]` stages every change that is not ignored and commits it
+  with the checkout's own Git identity. Without MESSAGE the agent writes the
+  message from the diff in a side request, as `/btw` asks, so it stays out of
+  the conversation; the message is shown and committed. A clean tree is
+  refused.
 - `@` lists the workspace's files; `@folder/` lists that folder (dotfiles after `.`), other text adds fuzzy
   search. Enter or Tab inserts `@path`; a folder inserts `@folder/` and lists it.
 - Images join a prompt as `[Image #N]` placeholders: paste or drop an image
