@@ -36,6 +36,7 @@ type chatUI struct {
 	chatComposerState
 	chatBrowserState
 	chatExtras
+	chatAgentTools
 	chatReconnectState
 }
 

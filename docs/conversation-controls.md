@@ -73,6 +73,19 @@ Prompts typed while a window reconnects wait in that window until it is back.
   not added to the conversation. Codex answers in an ephemeral, read-only fork
   of the thread; Claude Code answers in a forked, unsaved session without tools.
   A completed Plan item is shown in chat.
+- `/review [codex|claude] [FOCUS]` asks the agent not running the
+  conversation (or the one named) for a second opinion on the workspace's
+  uncommitted changes, tracked and untracked; with none, on the commits the
+  branch has that its upstream does not. Uncommitted changes are the default
+  because that is where an agent's work usually is. Like `/btw` it runs beside
+  the conversation and stays out of its context: Codex reviews in an
+  ephemeral read-only thread, Claude Code in an unsaved session that may only
+  read files (Read, Grep, Glob). The prompt asks for correctness bugs first,
+  then risks, as short `path:line` findings; diffs over 96 KiB are cut at a
+  file boundary and the rest named for the reviewer to read itself. The
+  findings show as a "Review by …" block; `/review send` hands them to the
+  conversation's agent to check and fix. A reviewer that is not installed on
+  the machine is named, and the review times out after 10 minutes.
 - The controls bar shows how much of the model's context window is left once
   the agent reports usage (`◔ Context 72% left`; `/status` shows the token
   counts). `/compact` compacts the context now: Codex runs its compaction, and

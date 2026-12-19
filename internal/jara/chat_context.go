@@ -179,7 +179,7 @@ func (u *chatUI) acceptChatExtraResponse(m appMessage, p chatPending) bool {
 	case chatProjectLocationMethod:
 		u.acceptChatProjectLocation(m)
 	default:
-		return false
+		return u.acceptChatToolReply(m, p)
 	}
 	return true
 }
@@ -202,7 +202,7 @@ func (u *chatUI) expireChatExtraRequest(id string, pending chatPending) bool {
 	case "thread/compact/start":
 		u.failChatCompact("no response")
 	default:
-		return false
+		return u.expireChatToolRequest(id, pending)
 	}
 	delete(u.pending, id)
 	return true

@@ -41,6 +41,7 @@ var chatHelpSections = []struct {
 		{"/answer", "N X", "Answer question N with option X or text"},
 		{"/queue", "[run or clear or edit N]", "Inspect or manage queued prompts"},
 		{"/btw", "QUESTION", "Ask a side question; works during a turn and is not saved"},
+		{"/review", "[codex or claude] [FOCUS]", "A second opinion on the changes from the other agent; /review send hands it to this one"},
 	}},
 	{"Working modes", []chatHelpEntry{
 		{"/plan", "[PROMPT or off or status]", "Use Plan mode for this and later turns"},

@@ -245,7 +245,7 @@ func TestSlashMenuRanksFuzzyMatchesAndCountsThem(t *testing.T) {
 		}
 		return out
 	}
-	if got := names("/re"); len(got) < 4 || got[0] != "/resume" || got[1] != "/rewind" || got[2] != "/reasoning" {
+	if got := names("/re"); len(got) < 5 || got[0] != "/resume" || got[1] != "/rewind" || got[2] != "/review" || got[3] != "/reasoning" {
 		t.Fatalf("prefix matches come first, in /help order: %v", got)
 	}
 	if got := names("/re"); !strings.Contains(strings.Join(got, " "), "/approve") {

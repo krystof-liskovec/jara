@@ -44,6 +44,9 @@ func expandChatTranscript(messages []chatViewMessage, width int) []chatViewLine 
 		case "btw":
 			label, kind = "◇ By the way · not saved", "role-subagent"
 		}
+		if reviewer, ok := strings.CutPrefix(role, "review:"); ok {
+			label, kind = "◆ Review by "+reviewer+" · not in the conversation", "role-subagent"
+		}
 		if chatViewNeedsMessageGap(previousRole, role) {
 			lines = append(lines, chatViewLine{kind: "message-gap"})
 		}

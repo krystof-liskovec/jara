@@ -19,6 +19,7 @@ import (
 // session that is not saved. Either way the main turn keeps running.
 const (
 	BtwTimeout      = 3 * time.Minute
+	btwTimedOut     = "the side question timed out"
 	btwInstructions = "The user is asking a quick side question (/btw) while the main conversation continues. " +
 		"Answer it briefly and directly from the conversation so far. Do not run commands, use tools, or change files; " +
 		"if answering would need that, say what you would check instead."
@@ -28,6 +29,7 @@ type btwFork struct {
 	uiID   json.RawMessage
 	answer strings.Builder
 	timer  *time.Timer
+	review *ReviewResult // set for a /review, which answers with it
 }
 
 type btwRequest struct {
@@ -148,8 +150,17 @@ func (r *agentRouter) finishBtw(forkID, answer, failure string) {
 	}
 	params, _ := json.Marshal(map[string]any{"threadId": forkID})
 	_ = r.callCodex(codexCall{method: "thread/unsubscribe", callback: func(json.RawMessage, json.RawMessage) {}}, params)
+	if failure == btwTimedOut && fork.review != nil {
+		failure = "the review timed out"
+	}
 	if failure != "" {
 		r.fail(fork.uiID, failure)
+		return
+	}
+	if fork.review != nil {
+		result := *fork.review
+		result.Review = answer
+		r.reply(fork.uiID, result)
 		return
 	}
 	r.reply(fork.uiID, map[string]any{"answer": answer})
@@ -177,7 +188,16 @@ func (r *agentRouter) askClaudeBtw(id json.RawMessage, thread *Thread, segment T
 }
 
 func runClaudeBtw(cwd string, args []string, question string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), BtwTimeout)
+	answer, err := runClaudeOneShot(cwd, args, question, BtwTimeout)
+	if err != nil {
+		return "", fmt.Errorf("Claude Code could not answer the side question: %w", err)
+	}
+	return answer, nil
+}
+
+// runClaudeOneShot runs `claude -p` with input on stdin and returns its result.
+func runClaudeOneShot(cwd string, args []string, input string, timeout time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, protocol.ClaudeExecutable(), args...)
 	cmd.Dir = cwd
@@ -185,7 +205,7 @@ func runClaudeBtw(cwd string, args []string, question string) (string, error) {
 	if _, started, lent := lendClaude(cmd, cmd.Env); lent {
 		defer started()
 	}
-	cmd.Stdin = strings.NewReader(question)
+	cmd.Stdin = strings.NewReader(input)
 	stderr := &tailBuffer{}
 	cmd.Stderr = stderr
 	output, err := cmd.Output()
@@ -195,10 +215,10 @@ func runClaudeBtw(cwd string, args []string, question string) (string, error) {
 	}
 	if parseErr := json.Unmarshal(bytes.TrimSpace(output), &result); parseErr != nil {
 		detail := textutil.FirstNonEmpty(stderr.String(), fmt.Sprint(err), parseErr.Error())
-		return "", fmt.Errorf("Claude Code could not answer the side question: %s", detail)
+		return "", fmt.Errorf("%s", detail)
 	}
 	if result.IsError {
-		return "", fmt.Errorf("Claude Code could not answer the side question: %s", result.Result)
+		return "", fmt.Errorf("%s", result.Result)
 	}
 	return result.Result, nil
 }

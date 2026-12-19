@@ -38,6 +38,7 @@ type routerEvent struct {
 	process   *exec.Cmd // Claude process that produced the event
 	thread    string    // goal continuation target
 	btwThread string    // side-question fork that timed out
+	apply     func()    // work finished off the loop, applied on it
 	line      []byte
 	exited    error
 	closed    bool
@@ -204,7 +205,10 @@ func (r *agentRouter) handle(event routerEvent) error {
 		r.continueGoal(event.thread)
 		return nil
 	case "btw":
-		r.finishBtw(event.btwThread, "", "the side question timed out")
+		r.finishBtw(event.btwThread, "", btwTimedOut)
+		return nil
+	case "apply":
+		event.apply()
 		return nil
 	case "claude":
 		if event.process != event.session.cmd {
@@ -380,6 +384,8 @@ func (r *agentRouter) fromUI(m rpcMessage) error {
 		}
 	case "jara/btw":
 		return r.askBtw(m.ID, params)
+	case "jara/review":
+		return r.askReview(m.ID, params)
 	case "jara/accounts/list", "jara/accounts/use", "jara/accounts/remove":
 		r.handleAccountRequest(m.ID, m.Method, params)
 		return nil

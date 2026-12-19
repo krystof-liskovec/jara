@@ -77,6 +77,10 @@ func (o *chatTerminalOutput) ChatMarkdown() string {
 			}
 		case "subagent", "btw":
 			fmt.Fprintf(&b, "> %s\n\n", strings.ReplaceAll(text, "\n", "\n> "))
+		default:
+			if reviewer, ok := strings.CutPrefix(entry.role, "review:"); ok {
+				fmt.Fprintf(&b, "> **Review by %s**\n>\n> %s\n\n", reviewer, strings.ReplaceAll(text, "\n", "\n> "))
+			}
 		}
 	}
 	if o.trimmed {
