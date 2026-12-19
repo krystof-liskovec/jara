@@ -11,6 +11,9 @@ func (t *chatTerminal) handleKey(event chatTerminalKeyEvent) (done bool, err err
 	if t.selectMouse(&event) {
 		return false, nil
 	}
+	if handled, err := t.handleComposerKey(event); handled || err != nil {
+		return false, err
+	}
 	if event.leave {
 		// Ctrl+D on an empty input box detaches: the window closes and the
 		// session keeps running, idle or not, to come back to later. With

@@ -20,6 +20,7 @@ var chatHelpSections = []struct {
 		{"/resume", "[N or ID]", "Browse recent sessions or resume one"},
 		{"/rewind", "[N]", "Go back to before prompt N and edit it; files are not reverted"},
 		{"/export", "[PATH]", "Save the conversation as Markdown"},
+		{"/share", "[PATH]", "Save the conversation as one HTML page to open in a browser or send as a file"},
 		{"/copy", "[code [N]]", "Copy the last answer, or its last (or Nth) code block, to the clipboard"},
 		{"/find", "TEXT", "Search the conversation (Ctrl+F); Enter goes to older matches"},
 		{"/compose", "", "Compose a multi-line message"},
@@ -88,6 +89,8 @@ var chatHelpKeys = [][2]string{
 	{"Ctrl+C", "stops a running turn; on an idle one it closes the session and the next `jara` starts a new conversation (`jara resume --latest` returns)"},
 	{"Ctrl+D", "on an empty input detaches: the session keeps running and the next `jara` comes back to it"},
 	{"←", "on an empty input goes back to the launcher when it opened this window, and otherwise opens recent sessions; in menus `→` chooses and `←` goes back"},
+	{"Ctrl+G", "edits the input in `$VISUAL` or `$EDITOR`; the edited text comes back to the input unsent"},
+	{"Ctrl+R", "searches earlier prompts: type to narrow, `Ctrl+R` again for older matches, `Enter` puts one in the input, `Esc` cancels"},
 	{"Shift+drag", "selects text to copy with your terminal"},
 }
 

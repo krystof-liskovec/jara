@@ -25,17 +25,7 @@ func (u *chatUI) runChatExportCommand(args string) {
 		u.printRole("system", "There is nothing to export yet.\n")
 		return
 	}
-	path := chatPastedPath(args)
-	if path == "" {
-		path = "jara-conversation-" + time.Now().Format("20060102-150405") + ".md"
-	}
-	if !filepath.IsAbs(path) {
-		base := u.cwd
-		if info, err := os.Stat(base); err != nil || !info.IsDir() {
-			base, _ = os.Getwd() // the workspace lives on another host
-		}
-		path = filepath.Join(base, path)
-	}
+	path := u.chatExportPath(args, ".md")
 	header := "# Jara conversation\n\n"
 	if u.thread != "" {
 		header += "Conversation `" + u.thread + "` · exported " + time.Now().Format("2006-01-02 15:04") + "\n\n"
@@ -45,6 +35,23 @@ func (u *chatUI) runChatExportCommand(args string) {
 		return
 	}
 	u.printRole("system", "Exported the conversation to "+path+"\n")
+}
+
+// chatExportPath is where /export and /share write: PATH, relative to the
+// workspace, or jara-conversation-DATE-TIME with extension there.
+func (u *chatUI) chatExportPath(args, extension string) string {
+	path := chatPastedPath(args)
+	if path == "" {
+		path = "jara-conversation-" + time.Now().Format("20060102-150405") + extension
+	}
+	if !filepath.IsAbs(path) {
+		base := u.cwd
+		if info, err := os.Stat(base); err != nil || !info.IsDir() {
+			base, _ = os.Getwd() // the workspace lives on another host
+		}
+		path = filepath.Join(base, path)
+	}
+	return path
 }
 
 // ChatMarkdown renders the transcript: prompts and replies as sections,

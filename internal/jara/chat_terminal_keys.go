@@ -105,6 +105,7 @@ func (p *chatTerminalKeyParser) feed(data []byte) []chatTerminalKeyEvent {
 		default:
 			if b < 0x20 {
 				p.buffer = p.buffer[1:]
+				events = append(events, chatTerminalControlKeys(rune(b)+0x60, 4)...)
 				continue
 			}
 			if !utf8.FullRune(p.buffer) {
@@ -491,7 +492,7 @@ func chatTerminalCodedKey(sequence string) *chatTerminalKeyEvent {
 		event := editorEvent(chatEditorText, string(rune(code)))
 		return &event
 	default:
-		return nil
+		return chatTerminalComposerKey(code, modifiers)
 	}
 	event := editorEvent(key)
 	return &event

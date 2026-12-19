@@ -32,6 +32,9 @@ func (t *chatTerminal) redraw(now time.Time) error {
 func (t *chatTerminal) draw() error { return t.drawAt(time.Now()) }
 
 func (t *chatTerminal) drawAt(now time.Time) error {
+	if t.handoff || t.handoffErr != nil {
+		return t.handoffErr // an editor has the terminal
+	}
 	width, height, err := term.GetSize(int(t.output.Fd()))
 	if err != nil {
 		width, height = 80, 24
@@ -159,6 +162,8 @@ func (t *chatTerminal) suggestionCount(suggestions []chatCompletionChoice) strin
 // or completions for the text being typed.
 func (t *chatTerminal) suggestions() []chatCompletionChoice {
 	switch {
+	case t.history.active:
+		return t.historyChoices()
 	case t.sessionPicker && t.u.sessions != nil:
 		return chatSessionPickerChoices(t.u.sessions, t.sessionSelection)
 	case t.picker.active():
