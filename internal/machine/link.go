@@ -44,7 +44,6 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	sess.worker, sess.client = c.Role == "worker", c.Role == "client"
 	useSelectedAgents(dir)
 	if sess.worker {
-		checkTrialAgents(dir)
 		if onTrial(dir) {
 			if err = selfCheck(dir); err != nil {
 				// Exiting before the link makes the supervisor go back.
@@ -172,6 +171,13 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 		}
 		if note && method != wire.MethodSessionNotice {
 			return nil, nil
+		}
+		if method == wire.MethodAgentsInstall { // workers and clients, with sessions or not
+			p, err := decode[wire.AgentsInstallParams](params)
+			if err != nil {
+				return nil, err
+			}
+			return sess.installAgentsNow(ctx, session, p)
 		}
 		return sess.handle(ctx, method, params)
 	})

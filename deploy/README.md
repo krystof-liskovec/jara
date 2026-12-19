@@ -94,8 +94,8 @@ at the top of [systemd/jara-worker.service](systemd/jara-worker.service): a
 ### Updates
 
 The control plane updates its workers itself: Jara when it runs a new
-version, and Codex and Claude Code when it takes new versions of them. Each
-worker switches once its turns finish. Rebuild a worker's image only when
+version, each worker once its turns finish, and Codex and Claude Code when it
+takes new versions of them, installed at once beside the running ones. Rebuild a worker's image only when
 `jara cp machines` reports it as `image outdated`.
 
 ## Codex and Claude Code
@@ -111,8 +111,12 @@ them.
   exact version.
 - `jara cp config set codex-version 0.180.0` (or `claude-version`) pins a
   version; the newest then no longer replaces it.
-- A client installs the control plane's agents in its machine folder when
-  `jara` starts; your own `codex` and `claude` stay as they are. When yours
-  is newer, `jara` asks whether to move every machine to it.
-- A window opened while workers restart into an update, or while the control
-  plane upgrades itself, waits for it (Esc opens it anyway).
+- Every linked worker and client installs a new version at once, busy or
+  not, without restarting, once it checked that the version runs. New
+  sessions start on it; running ones keep theirs, and a window on one shows
+  `Codex 0.180.0 ready · /restart`. An idle session with no window attached
+  restarts onto it by itself. `jara cp machines` shows a machine whose
+  install failed. Your own `codex` and `claude` on a client stay as they
+  are; when yours is newer, `jara` asks whether to move every machine to it.
+- A window opened while workers restart into a Jara update, or while the
+  control plane upgrades itself, waits for it (Esc opens it anyway).

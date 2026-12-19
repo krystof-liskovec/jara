@@ -138,13 +138,15 @@ it (`jara cp workspaces branch NAME` does the same).
   update one at a time, each after its turns finish, and clients are offered
   the update when `jara` starts (`jara update` installs it now).
 - **Codex and Claude Code**: the control plane looks for new versions on npm
-  every hour (`JARA_AUTO_UPDATE=off` stops that), fetches them and hands them
-  to every machine: workers switch once their turns finish, clients when
-  `jara` starts. `/update` in a chat window looks now. A client never needs
+  every hour (`JARA_AUTO_UPDATE=off` stops that), fetches them, and every
+  worker and client installs them at once, without a restart or a wait:
+  new sessions start on them, a window on an older session shows
+  `Codex 0.180.0 ready · /restart`, and an idle session with no window
+  restarts onto them by itself. `/update` in a chat window looks now. A client never needs
   its own Codex or Claude Code; when yours is newer than the control plane's,
   `jara` offers to move every machine to it. `jara cp config set
   codex-version|claude-version VERSION` pins a version.
-- A window opened while an update restarts the swarm waits for it.
+- A window opened while a Jara update restarts the swarm waits for it.
 
 `jara cp release force WORKER` updates a busy worker now. When a release
 needs a newer worker image, `jara cp machines` says so. See

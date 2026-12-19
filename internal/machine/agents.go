@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
@@ -31,16 +32,14 @@ import (
 //	agents/selected.json                the launcher of each agent
 //
 // A machine sets JARA_CODEX_BIN and JARA_CLAUDE_BIN to the selected
-// launchers, so its sessions and what they start run those.
+// launchers for each session it starts (AgentEnviron), so a new session and
+// what it starts run those, while a running session keeps the launchers it
+// started with: a version is removed only once no live session uses it.
 var agentEnv = map[string]string{"codex": "JARA_CODEX_BIN", "claude": "JARA_CLAUDE_BIN"}
 
 func agentsDir(dir string) string { return filepath.Join(dir, "agents") }
 
 func selectedAgentsPath(dir string) string { return filepath.Join(agentsDir(dir), "selected.json") }
-
-// agentsTrialPath marks agents installed by an update that the restarted
-// worker has not checked yet; it holds the selection to go back to.
-func agentsTrialPath(dir string) string { return filepath.Join(agentsDir(dir), "trial.json") }
 
 func readSelectedAgents(dir string) map[string]string {
 	selected := map[string]string{}
@@ -49,16 +48,6 @@ func readSelectedAgents(dir string) map[string]string {
 		_ = json.Unmarshal(data, &selected)
 	}
 	return selected
-}
-
-// useSelectedAgents points this process, and so everything it starts, at
-// the agents the control plane handed out.
-func useSelectedAgents(dir string) {
-	for agent, launcher := range readSelectedAgents(dir) {
-		if env := agentEnv[agent]; env != "" && fileExists(launcher) {
-			_ = os.Setenv(env, launcher)
-		}
-	}
 }
 
 // agentBinary is the agent CLI sessions run: the configured one, or the
@@ -158,11 +147,17 @@ func agentVersion(path string) string {
 }
 
 // installAgents installs the agent packages that are not installed yet,
-// fetching each with fetch, and selects them. Nothing is selected unless
-// every package installed. It returns the selection before, and whether
-// it changed.
+// fetching each with fetch, checks that each new one runs, and selects
+// them for new sessions. Nothing is selected unless every package installed
+// and passed its check. It returns the selection before, and whether it
+// changed.
 func installAgents(ctx context.Context, dir string, artifacts []wire.AgentArtifact,
 	fetch func(wire.AgentArtifact) (io.ReadCloser, error)) (map[string]string, bool, error) {
+	unlock, err := lockAgents(dir)
+	if err != nil {
+		return nil, false, err
+	}
+	defer unlock()
 	selected := readSelectedAgents(dir)
 	next := maps.Clone(selected)
 	for _, a := range artifacts {
@@ -178,11 +173,37 @@ func installAgents(ctx context.Context, dir string, artifacts []wire.AgentArtifa
 	if maps.Equal(selected, next) {
 		return selected, false, nil
 	}
+	for agent, launcher := range next {
+		if launcher == selected[agent] {
+			continue
+		}
+		if err := verifyAgent(agent, launcher); err != nil {
+			return selected, false, fmt.Errorf("%s %s failed its check (%w); new sessions keep the version before",
+				agentLabel(agent), LauncherVersion(launcher), err)
+		}
+	}
 	if err := writeAgents(selectedAgentsPath(dir), next); err != nil {
 		return selected, false, err
 	}
 	removeUnusedAgents(dir, selected, next)
 	return selected, true, nil
+}
+
+// lockAgents keeps one install at a time on the machine: a client's daemon
+// and its jara both install.
+func lockAgents(dir string) (func(), error) {
+	if err := os.MkdirAll(agentsDir(dir), 0700); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(agentsDir(dir), ".lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() { f.Close() }, nil
 }
 
 func writeAgents(path string, agents map[string]string) error {
@@ -194,31 +215,6 @@ func writeAgents(path string, agents map[string]string) error {
 		return err
 	}
 	return fsutil.WritePrivateFile(path, append(data, '\n'))
-}
-
-// checkTrialAgents checks agents an update installed, going back to the
-// ones selected before when they fail.
-func checkTrialAgents(dir string) {
-	data, err := os.ReadFile(agentsTrialPath(dir))
-	if err != nil {
-		return
-	}
-	defer os.Remove(agentsTrialPath(dir))
-	if err = selfCheck(dir); err == nil {
-		return
-	}
-	previous := map[string]string{}
-	_ = json.Unmarshal(data, &previous)
-	recordUpdateFailure(dir, fmt.Sprintf("the new agents failed their check (%v); went back to the ones before", err))
-	if writeAgents(selectedAgentsPath(dir), previous) != nil {
-		return
-	}
-	for agent, env := range agentEnv { // back to the image's own CLI
-		if previous[agent] == "" && strings.HasPrefix(os.Getenv(env), agentsDir(dir)+string(filepath.Separator)) {
-			_ = os.Unsetenv(env)
-		}
-	}
-	useSelectedAgents(dir)
 }
 
 // installAgent installs one agent package, unless it is installed, and
@@ -345,7 +341,7 @@ func launcherScript(agent, version, target string) string {
 }
 
 // removeUnusedAgents deletes installed versions neither selected now nor
-// before, which a rollback might want.
+// before (which a rollback might want), nor run by a live session.
 func removeUnusedAgents(dir string, before, now map[string]string) {
 	keep := map[string]bool{}
 	for _, launcher := range before {
@@ -353,6 +349,11 @@ func removeUnusedAgents(dir string, before, now map[string]string) {
 	}
 	for _, launcher := range now {
 		keep[filepath.Dir(launcher)] = true
+	}
+	if AgentsInUse != nil {
+		for _, launcher := range AgentsInUse() {
+			keep[filepath.Dir(launcher)] = true
+		}
 	}
 	entries, _ := os.ReadDir(agentsDir(dir))
 	for _, e := range entries {

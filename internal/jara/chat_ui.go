@@ -181,6 +181,10 @@ func (u *chatUI) response(m appMessage) error {
 		u.acceptChatUpdate(m)
 		return nil
 	}
+	if p.method == chatRestartMethod {
+		u.acceptChatRestart(m)
+		return nil
+	}
 	if p.method == "jara/btw" {
 		u.acceptChatBtwResponse(m)
 		return nil

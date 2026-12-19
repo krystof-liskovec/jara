@@ -31,6 +31,10 @@ type link struct {
 	limited bool
 	// serves: a client that also serves as a worker (wire.CapabilityServes).
 	serves atomic.Bool
+	// agentsInstalling: an agents.install to it runs; agentsFailure holds
+	// why its last one failed (a string, "" once one succeeds).
+	agentsInstalling atomic.Bool
+	agentsFailure    atomic.Value
 }
 
 // runsAnything says whether any workspace may run on the machine when
@@ -125,6 +129,7 @@ func (s *Server) serveLink(ctx context.Context, conn net.Conn, machineID string)
 		return
 	}
 	go s.serveStreams(ctx, l)
+	s.installAgentsOn(ctx, l) // when it links on other agent versions
 	s.watchLink(ctx, l)
 }
 

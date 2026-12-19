@@ -75,6 +75,10 @@ func (u *chatUI) connectionLost(cause error) bool {
 	if u.sessionEnded {
 		return false
 	}
+	if u.restarting {
+		u.startReconnect(u.reconnect, "Restarting", "restarting", "")
+		return true
+	}
 	u.startReconnect(u.reconnect, "Reconnecting", "connection lost",
 		"Reconnecting ("+chatText(cause.Error())+"); prompts you send wait in the queue. /quit stops waiting.")
 	return true
@@ -197,7 +201,11 @@ func (u *chatUI) adoptReconnect(result chatReconnectResult) {
 	u.reconnectEvent = [2]string{chatEventNote, "reconnected"}
 	if result.ready.Machine != "" && u.machine != "" && result.ready.Machine != u.machine {
 		u.reconnectEvent = [2]string{chatEventMove, "moved to " + chatText(result.ready.Machine)}
+	} else if u.restarting {
+		u.reconnectEvent = [2]string{chatEventNote, restartedEvent(changedChatAgents(u.agentsRunning, result.ready.Agents))}
 	}
+	u.restarting = false
+	u.agentsRunning, u.agentsNewer = result.ready.Agents, result.ready.NewerAgents
 	// The conversation may now run on another machine, with its checkout
 	// at another path.
 	if result.ready.CWD != "" {

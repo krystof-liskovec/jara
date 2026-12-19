@@ -37,6 +37,7 @@ type chatUI struct {
 	chatBrowserState
 	chatExtras
 	chatReconnectState
+	chatAgentState
 }
 
 // chatSessionOptions describe how this interface was started.

@@ -62,6 +62,9 @@ type MachineStatus struct {
 	cpstore.Machine
 	Linked bool `json:"linked"`
 	Serves bool `json:"serves,omitempty"` // a linked client that serves as a worker
+	// AgentsFailure is why the machine's last agent install failed; it
+	// keeps the versions before.
+	AgentsFailure string `json:"agents_failure,omitempty"`
 }
 
 // Settings the owner may change.
@@ -110,6 +113,7 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 			if l := s.linkOf(m.ID); l != nil {
 				status.Serves = m.Role == cpstore.RoleClient && l.serves.Load()
 				status.LastSeen = max(status.LastSeen, time.Unix(0, l.lastBeat.Load()).Unix())
+				status.AgentsFailure = l.agentsFailureOf()
 			}
 			a.Machines = append(a.Machines, status)
 		}

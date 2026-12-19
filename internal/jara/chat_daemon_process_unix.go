@@ -5,6 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+
+	"krystof.liskovec/jara/internal/machine"
 )
 
 func startChatDaemonProcess(request Request, logPath string) (int, error) {
@@ -29,6 +31,9 @@ func startDetachedJara(command string, request Request, logPath string) (int, er
 		return 0, err
 	}
 	cmd := exec.Command(executable, command, token(request))
+	// The newest agent versions the machine installed, not the ones this
+	// process started with: a restarted session moves to them.
+	cmd.Env = machine.AgentEnviron(os.Environ())
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = input, log, log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err = cmd.Start(); err != nil {

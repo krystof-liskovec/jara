@@ -79,7 +79,7 @@ func (s *Server) releaseAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 	case "release-retry":
 		p, err := s.updatePlan(ctx)
 		if err != nil || p.label == "" {
-			return errors.Join(err, errors.New("no release published and no agent versions pinned"))
+			return errors.Join(err, errors.New("no release published"))
 		}
 		n, err := s.store.RetryUpdates(ctx, p.label)
 		a.Value = fmt.Sprintf("Retrying %s on %d worker(s) whose update failed.", p.label, n)

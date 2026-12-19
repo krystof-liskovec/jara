@@ -19,8 +19,9 @@ import (
 // ones, unless JARA_AUTO_UPDATE turns that off, and whenever someone asks
 // (/update, jara cp update, a client whose own agent is newer). A version is
 // taken once its packages for every platform the machines run are fetched;
-// the rolling update then moves each worker to it once its turns finish,
-// and clients fetch it when Jara starts.
+// every linked worker and client then installs it at once, without a
+// restart (agents_install.go): new sessions start on it, and running ones
+// move to it when they restart.
 
 // How often the agent loop runs, and looks at npm; tests shorten them.
 var (
@@ -117,7 +118,8 @@ func (s *Server) agentCheckDue(ctx context.Context) bool {
 	return time.Since(time.Unix(at, 0)) >= agentCheckInterval
 }
 
-// fetchPinned fetches the pinned versions' packages for every platform.
+// fetchPinned fetches the pinned versions' packages for every platform,
+// and has the machines that lack them install them.
 func (s *Server) fetchPinned(ctx context.Context) error {
 	s.agentMu.Lock()
 	defer s.agentMu.Unlock()
@@ -140,6 +142,8 @@ func (s *Server) fetchPinned(ctx context.Context) error {
 	}
 	if changed {
 		s.announceAgents(ctx)
+	} else {
+		s.installAgentsEverywhere(ctx) // a machine that missed them, or a pin moved back
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("%s", strings.Join(errs, "; "))
@@ -202,7 +206,7 @@ func (s *Server) updateAgents(ctx context.Context, requested map[string]string, 
 		}
 		s.pruneAgents(agent, want, current)
 		s.log.Printf("%s: %s %s → %s", actor, agent, textOr(current, "the machines' own"), want)
-		notes = append(notes, fmt.Sprintf("%s %s → %s: workers switch once their turns finish, clients when Jara starts", agentName(agent), textOr(current, "(their own)"), want))
+		notes = append(notes, fmt.Sprintf("%s %s → %s: every machine installs it now; new sessions start on it, running ones on /restart", agentName(agent), textOr(current, "(their own)"), want))
 		changed = true
 	}
 	if changed {
@@ -246,13 +250,14 @@ func (s *Server) agentsUpdateFor(ctx context.Context, l *link, p wire.AgentsUpda
 	return wire.AgentsUpdateResult{Message: message, Versions: pins, Artifacts: s.agentArtifactsFor(pins, m.Arch)}, nil
 }
 
-// announceAgents tells the linked clients the packages of the pinned
-// versions for their platform.
+// announceAgents has every linked machine install the pinned versions, and
+// tells the linked clients their packages for their platform.
 func (s *Server) announceAgents(ctx context.Context) {
 	pins, err := s.agentPins(ctx)
 	if err != nil {
 		return
 	}
+	s.installAgentsEverywhere(ctx)
 	for _, l := range s.linkedClients() {
 		m, err := s.store.Machine(ctx, l.machine.ID)
 		if err != nil {

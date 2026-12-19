@@ -24,6 +24,7 @@ type chatLoopOptions struct {
 	reconnect               chatReconnector               // nil when a lost connection ends the interface
 	linkLatency             func() (time.Duration, error) // this device's link, for /status
 	notice                  string                        // shown in the transcript once it loads
+	agents, newerAgents     map[string]string             // the session's agent versions, and newer ones ready
 }
 
 func chatLoopWithOptions(c *appConnection, input io.Reader, output io.Writer, options chatLoopOptions) error {
@@ -41,6 +42,7 @@ func chatLoopWithOptions(c *appConnection, input io.Reader, output io.Writer, op
 	if options.attachedTurnActive {
 		u.turn = options.attachedTurn // so /cancel and steering reach it
 	}
+	u.agentsRunning, u.agentsNewer = options.agents, options.newerAgents
 	if options.notice != "" {
 		u.afterHistory = options.notice + "\n"
 	}

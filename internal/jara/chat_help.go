@@ -65,6 +65,7 @@ var chatHelpSections = []struct {
 		{"/mcp", "", "Show the MCP servers this conversation loaded (the control plane defines them)"},
 		{"/usage", "", "Show the usage limits of the Codex and Claude Code logins the control plane lends"},
 		{"/update", "", "Have the control plane update Codex and Claude Code on every machine now"},
+		{"/restart", "", "Restart the session on the newest installed Codex and Claude Code; the conversation continues"},
 		{"/menu", "", "Back to the launcher; the session keeps running"},
 		{"/detach", "", "Disconnect and leave the session running"},
 		{"/quit", "", "Stop idle sessions; leave active agents running"},

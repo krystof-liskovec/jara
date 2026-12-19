@@ -85,6 +85,7 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 		_ = writeChatDaemonState(paths, snapshot)
 		stateWriteMu.Unlock()
 	}
+	agents := newChatAgentWatch(initial.AgentLaunchers)
 	compactor := newChatIdleCompactor()
 	compactor.begin = func(requestID string, notice []byte) {
 		pendingMu.Lock()
@@ -175,6 +176,12 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 	var result error
 	serverExited := false
 	reconnect := false // tells attached clients whether to reconnect after shutdown
+	restart := false   // the session starts again once it ended
+	restartNow := func() {
+		markChatRestart(paths) // before the PID file goes
+		restart, reconnect = true, true
+		shutdown.Store(true)
+	}
 running:
 	for {
 		select {
@@ -183,6 +190,7 @@ running:
 			ready := remoteChatServerReady{
 				CWD: state.CWD, Workspace: state.Workspace, Conversation: state.Conversation, Machine: state.Machine,
 				Initialized: state.Initialized, ActiveTurn: state.ActiveTurn, TurnID: state.TurnID, TurnSelection: true,
+				Agents: agents.runningVersions(), NewerAgents: agents.newer,
 			}
 			stateMu.Unlock()
 			client, err := clients.attach(conn, ready)
@@ -238,6 +246,16 @@ running:
 				shutdown.Store(true)
 				break running
 			}
+		case ask := <-clients.restarts:
+			stateMu.Lock()
+			active := state.ActiveTurn
+			stateMu.Unlock()
+			refusal := chatRestartRefusal(active, schedules, crunch, compactor)
+			answerChatRestart(ask, refusal)
+			if refusal == "" {
+				restartNow()
+				break running
+			}
 		case <-idleSignal:
 			if isDetachedAndIdle() {
 				shutdown.Store(true)
@@ -279,6 +297,16 @@ running:
 			}
 			if isDetachedAndIdle() {
 				shutdown.Store(true)
+				break running
+			}
+			if agents.poll(time.Now()) {
+				clients.broadcast(agents.notification(), appMessage{Method: chatAgentsMethod})
+			}
+			// Unattended and idle on older agents: restart onto the new ones.
+			if len(agents.newer) > 0 && clients.count() == 0 && len(accepted) == 0 &&
+				chatRestartRefusal(snapshot.ActiveTurn, schedules, crunch, compactor) == "" &&
+				restartsUnattended(schedules, time.Now(), snapshot.Workspace) {
+				restartNow()
 				break running
 			}
 		case err := <-serverDone:
@@ -333,6 +361,9 @@ drained:
 	stateMu.Unlock()
 	_ = writeChatDaemonState(paths, snapshot)
 	stateWriteMu.Unlock()
+	if restart && result == nil {
+		return errChatDaemonRestart
+	}
 	return result
 }
 

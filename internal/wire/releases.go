@@ -54,16 +54,13 @@ func ReleaseReader(r io.Reader) (io.ReadCloser, error) {
 }
 
 // UpdateParams names the release and the artifact the worker installs.
-// To a worker, an empty Version keeps its binary, Agents names the agent
-// CLI versions it is to run, and AgentArtifacts their packages for its
-// platform, which it fetches on agent streams.
+// Agent versions do not come this way: agents.install installs them
+// without a restart.
 type UpdateParams struct {
-	Version        string            `json:"version"`
-	Name           string            `json:"name"`
-	SHA256         string            `json:"sha256"`
-	Size           int64             `json:"size"`
-	Agents         map[string]string `json:"agents,omitempty"`
-	AgentArtifacts []AgentArtifact   `json:"agent_artifacts,omitempty"`
+	Version string `json:"version"`
+	Name    string `json:"name"`
+	SHA256  string `json:"sha256"`
+	Size    int64  `json:"size"`
 }
 
 // Agent CLIs the control plane distributes, and their npm packages.
