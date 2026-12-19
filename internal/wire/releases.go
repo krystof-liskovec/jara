@@ -1,6 +1,13 @@
 package wire
 
-import "regexp"
+import (
+	"bufio"
+	"bytes"
+	"io"
+	"regexp"
+
+	"github.com/klauspost/compress/zstd"
+)
 
 // MethodWorkerUpdate asks a worker to install a release and restart into
 // it (CP → worker). MethodReleaseAvailable tells a client of a newly
@@ -12,11 +19,38 @@ const (
 )
 
 // ReleaseHeader opens a release stream: the CP answers with the artifact's
-// bytes, then closes the stream.
+// bytes, then closes the stream. With Encoding EncodingZstd it may send
+// them zstd-compressed; a CP from before it sends them as they are, so the
+// reader tells by the first bytes (ReleaseReader).
 type ReleaseHeader struct {
-	Type    string `json:"type"` // StreamRelease
-	Version string `json:"version"`
-	Name    string `json:"name"`
+	Type     string `json:"type"` // StreamRelease
+	Version  string `json:"version"`
+	Name     string `json:"name"`
+	Encoding string `json:"encoding,omitempty"`
+}
+
+// EncodingZstd asks for a zstd-compressed artifact.
+const EncodingZstd = "zstd"
+
+// zstdMagic begins every zstd frame; an artifact (an ELF binary) never does.
+var zstdMagic = []byte{0x28, 0xb5, 0x2f, 0xfd}
+
+// ReleaseReader reads an artifact from a release stream, decompressing it
+// when the CP sent it compressed. Close releases the decoder.
+func ReleaseReader(r io.Reader) (io.ReadCloser, error) {
+	buffered := bufio.NewReader(r)
+	head, err := buffered.Peek(len(zstdMagic))
+	if err != nil && err != io.EOF {
+		return nil, err
+	}
+	if !bytes.Equal(head, zstdMagic) {
+		return io.NopCloser(buffered), nil
+	}
+	decoder, err := zstd.NewReader(buffered, zstd.WithDecoderConcurrency(1))
+	if err != nil {
+		return nil, err
+	}
+	return decoder.IOReadCloser(), nil
 }
 
 // UpdateParams names the release and the artifact the worker installs.

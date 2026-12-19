@@ -13,7 +13,10 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 
 	"krystof.liskovec/jara/internal/buildinfo"
 	"krystof.liskovec/jara/internal/cpstore"
@@ -61,7 +64,9 @@ func (s *Server) releaseAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 		}
 		artifact := cpstore.Artifact{Name: "jara-linux-" + arch, OS: "linux", Arch: arch}
 		var err error
-		if artifact.SHA256, artifact.Size, err = copyArtifact(r.Value, filepath.Join(s.store.ReleaseDir(r.Target), artifact.Name)); err != nil {
+		// A version jara cp upgrade installed is linked, not copied.
+		installed := strings.HasPrefix(filepath.Clean(r.Value), versionsDir(s.home)+string(filepath.Separator))
+		if artifact.SHA256, artifact.Size, err = copyArtifact(r.Value, filepath.Join(s.store.ReleaseDir(r.Target), artifact.Name), installed); err != nil {
 			return err
 		}
 		if err = s.store.AddArtifact(ctx, r.Target, artifact, "owner"); err != nil {
@@ -126,8 +131,10 @@ func (s *Server) announce(ctx context.Context, a cpstore.Artifact) {
 	}
 }
 
-// copyArtifact copies src to dst, returning its SHA-256 and size.
-func copyArtifact(src, dst string) (string, int64, error) {
+// copyArtifact copies src to dst, returning its SHA-256 and size. With
+// link it hard-links src instead when it can: only for a file the control
+// plane installed itself, which nothing changes in place.
+func copyArtifact(src, dst string, link bool) (string, int64, error) {
 	in, err := os.Open(src)
 	if err != nil {
 		return "", 0, err
@@ -137,17 +144,23 @@ func copyArtifact(src, dst string) (string, int64, error) {
 		return "", 0, err
 	}
 	tmp := dst + ".tmp"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
-	if err != nil {
-		return "", 0, err
-	}
+	_ = os.Remove(tmp)
 	sum := sha256.New()
-	size, err := io.Copy(io.MultiWriter(out, sum), in)
-	if err == nil {
-		err = out.Sync()
-	}
-	if closeErr := out.Close(); err == nil {
-		err = closeErr
+	var size int64
+	if link && os.Link(src, tmp) == nil {
+		size, err = io.Copy(sum, in)
+	} else {
+		var out *os.File
+		if out, err = os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600); err != nil {
+			return "", 0, err
+		}
+		size, err = io.Copy(io.MultiWriter(out, sum), in)
+		if err == nil {
+			err = out.Sync()
+		}
+		if closeErr := out.Close(); err == nil {
+			err = closeErr
+		}
 	}
 	if err == nil {
 		err = os.Rename(tmp, dst)
@@ -179,7 +192,15 @@ func (s *Server) serveRelease(ctx context.Context, l *link, in *wire.Incoming) {
 			if a.Name != h.Name {
 				continue
 			}
-			f, err := os.Open(filepath.Join(s.store.ReleaseDir(r.Version), a.Name))
+			path := filepath.Join(s.store.ReleaseDir(r.Version), a.Name)
+			if h.Encoding == wire.EncodingZstd {
+				if compressed, err := compressedArtifact(path); err == nil {
+					path = compressed
+				} else {
+					s.log.Printf("compress release %s %s: %v", h.Version, a.Name, err)
+				}
+			}
+			f, err := os.Open(path)
 			if err != nil {
 				in.Refuse(wire.Errorf(wire.ReasonUnavailable, "open the artifact: %v", err))
 				return
@@ -197,6 +218,52 @@ func (s *Server) serveRelease(ctx context.Context, l *link, in *wire.Incoming) {
 		}
 	}
 	in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "release %s has no artifact %s", h.Version, h.Name))
+}
+
+// compressMu serializes compressing artifacts.
+var compressMu sync.Mutex
+
+// compressedArtifact returns the zstd-compressed copy of the artifact at
+// path, beside it, compressing it on first use: a Jara binary shrinks to
+// about a third.
+func compressedArtifact(path string) (string, error) {
+	compressed := path + ".zst"
+	compressMu.Lock()
+	defer compressMu.Unlock()
+	if _, err := os.Stat(compressed); err == nil {
+		return compressed, nil
+	}
+	in, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	tmp := compressed + ".tmp"
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
+	if err != nil {
+		return "", err
+	}
+	encoder, err := zstd.NewWriter(out, zstd.WithEncoderLevel(zstd.SpeedBestCompression), zstd.WithEncoderConcurrency(1))
+	if err == nil {
+		_, err = io.Copy(encoder, in)
+		if closeErr := encoder.Close(); err == nil {
+			err = closeErr
+		}
+	}
+	if err == nil {
+		err = out.Sync()
+	}
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp, compressed)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return "", err
+	}
+	return compressed, nil
 }
 
 // keepReleases is how many of the newest releases the control plane keeps:

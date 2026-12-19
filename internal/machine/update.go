@@ -60,39 +60,15 @@ func (s *sessions) update(ctx context.Context, p wire.UpdateParams) error {
 // installRelease fetches the release's artifact, checks it and makes it
 // the version the supervisor starts.
 func (s *sessions) installRelease(ctx context.Context, p wire.UpdateParams) error {
-	session := s.cp.link.Load()
-	if session == nil {
-		return fmt.Errorf("not linked")
-	}
 	dir := filepath.Join(versionsDir(s.dir), p.Version)
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
 	binary := filepath.Join(dir, "jara")
-	stream, err := session.Open(wire.ReleaseHeader{Type: wire.StreamRelease, Version: p.Version, Name: p.Name})
-	if err != nil {
-		return fmt.Errorf("fetch %s: %w", p.Name, err)
-	}
-	defer stream.Close()
-	tmp := binary + ".tmp"
-	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0700)
-	if err != nil {
-		return err
-	}
-	sum := sha256.New()
-	size, err := io.Copy(io.MultiWriter(out, sum), io.LimitReader(stream, p.Size+1))
-	if closeErr := out.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil && (size != p.Size || hex.EncodeToString(sum.Sum(nil)) != p.SHA256) {
-		err = fmt.Errorf("%s does not match the release's manifest", p.Name)
-	}
-	if err == nil {
-		err = os.Rename(tmp, binary)
-	}
-	if err != nil {
-		_ = os.Remove(tmp)
-		return err
+	if !sameFile(binary, p.Size, p.SHA256) { // installed before: not again
+		if err := s.fetchRelease(p, binary); err != nil {
+			return err
+		}
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	reported, err := exec.CommandContext(checkCtx, binary, "_version").Output()
@@ -104,6 +80,60 @@ func (s *sessions) installRelease(ctx context.Context, p wire.UpdateParams) erro
 		return err
 	}
 	return writeVersion(s.dir, "current", p.Version)
+}
+
+// fetchRelease downloads the release's artifact to binary, compressed on
+// the way when the control plane can, and checks it against the manifest.
+func (s *sessions) fetchRelease(p wire.UpdateParams, binary string) error {
+	session := s.cp.link.Load()
+	if session == nil {
+		return fmt.Errorf("not linked")
+	}
+	stream, err := session.Open(wire.ReleaseHeader{Type: wire.StreamRelease, Version: p.Version, Name: p.Name, Encoding: wire.EncodingZstd})
+	if err != nil {
+		return fmt.Errorf("fetch %s: %w", p.Name, err)
+	}
+	defer stream.Close()
+	artifact, err := wire.ReleaseReader(stream)
+	if err != nil {
+		return fmt.Errorf("fetch %s: %w", p.Name, err)
+	}
+	defer artifact.Close()
+	tmp := binary + ".tmp"
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0700)
+	if err != nil {
+		return err
+	}
+	sum := sha256.New()
+	size, err := io.Copy(io.MultiWriter(out, sum), io.LimitReader(artifact, p.Size+1))
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil && (size != p.Size || hex.EncodeToString(sum.Sum(nil)) != p.SHA256) {
+		err = fmt.Errorf("%s does not match the release's manifest", p.Name)
+	}
+	if err == nil {
+		err = os.Rename(tmp, binary)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
+}
+
+// sameFile says whether the file at path has the size and SHA-256.
+func sameFile(path string, size int64, sha string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil || info.Size() != size {
+		return false
+	}
+	sum := sha256.New()
+	_, err = io.Copy(sum, f)
+	return err == nil && hex.EncodeToString(sum.Sum(nil)) == sha
 }
 
 // fetchAgent opens an agent package from the control plane.

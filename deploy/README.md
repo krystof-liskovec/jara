@@ -43,8 +43,8 @@ them. The state (`/var/lib/jara-cp`) and the SSH host keys stay in volumes.
 
 ```sh
 scripts/build-release.sh 1.2.3                     # dist/jara-linux-amd64, dist/jara-linux-arm64
-sudo install -D -m 0755 dist/jara-linux-amd64 /usr/local/bin/jara      # this host's platform
 sudo install -D -m 0755 -t /usr/local/lib/jara dist/jara-linux-*
+sudo ln -sf /usr/local/lib/jara/jara-linux-amd64 /usr/local/bin/jara   # this host's platform
 ```
 
 Then follow the steps at the top of

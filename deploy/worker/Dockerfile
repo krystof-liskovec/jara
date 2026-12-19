@@ -27,7 +27,7 @@ COPY deploy ./deploy
 # The version the control plane knows this binary by.
 COPY --from=version /version /version
 RUN CGO_ENABLED=0 go build -trimpath \
-      -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=$(cat /version)" -o /out/jara ./cmd/jara \
+      -ldflags "-s -w -X krystof.liskovec/jara/internal/buildinfo.release=$(cat /version)" -o /out/jara ./cmd/jara \
  && /out/jara _worker-image > /out/worker-image
 
 FROM node:${NODE_VERSION}-bookworm-slim

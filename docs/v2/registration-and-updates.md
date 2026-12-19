@@ -125,7 +125,9 @@ key forced to `jara cp connect`, a window on a workspace chosen from a list.
 
 A release is the Jara binary for linux amd64 and arm64; one binary serves
 every role. A release build names its version
-(`-ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=VERSION"`).
+(`-ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=VERSION"`);
+the images and the script also pass `-s -w`, leaving out the symbol table
+and debug information.
 The images and `scripts/build-release.sh` name it with `deploy/version.sh`:
 `JARA_RELEASE` (`--build-arg`), or else the Git commit, with a hash of the
 sources when they differ from it, so that changed code always has a new
@@ -138,10 +140,16 @@ jara cp release retry            # resume a rollout a failed update stopped
 ```
 
 - `publish` copies the binary to `releases/<version>/jara-linux-<arch>` and
-  records its SHA-256 and size. A binary for the control plane's own
+  records its SHA-256 and size; a version `jara cp upgrade` installed in the
+  CP's `versions/` is hard-linked there instead of copied. A binary for the control plane's own
   architecture must report VERSION (`jara _version`). The release published
   last is the newest.
-- Machines fetch artifacts over their link (`release` stream). The link
+- Machines fetch artifacts over their link (`release` stream), asking for
+  them zstd-compressed (`"encoding":"zstd"` in the header; a binary shrinks
+  to about a third). The CP compresses an artifact once, on first request,
+  into `<artifact>.zst` beside it. A CP from before sends the bytes as they
+  are, and a machine from before does not ask, so the machine tells by the
+  first bytes; the SHA-256 is checked on the decompressed artifact. The link
   authenticates the CP through its pinned host key, so a matching SHA-256 from
   the manifest is enough to trust an artifact.
 - A machine reports its Jara and agent versions in `hello`, so the CP always
@@ -244,7 +252,8 @@ action from the owner:
    `jara cp release force WORKER` does not wait: busy sessions stop and
    continue on other workers, as after a failover.
 3. **Install**: `worker.update`. The worker installs the agent packages, then
-   downloads the artifact, checks its size, its SHA-256 and that it reports
+   downloads the artifact (unless `versions/<version>/jara` already is that
+   artifact), checks its size, its SHA-256 and that it reports
    the version, installs it under `versions/<version>/` in its machine
    directory, and exits for its supervisor to start the new version.
 4. **Check**: before it links, the new version checks itself: every agent
