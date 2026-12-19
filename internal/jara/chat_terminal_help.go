@@ -14,6 +14,9 @@ type chatHelpState struct {
 
 func (t *chatTerminal) openHelp() {
 	t.help = &chatHelpState{selected: -1}
+	if t.u.diff.fullScreen() {
+		t.u.diff.hideOnScreen() // the panel shows over the conversation
+	}
 	t.picker.close()
 	t.sessionPicker = false
 	t.dirty = true
