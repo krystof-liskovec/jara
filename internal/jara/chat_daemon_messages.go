@@ -113,6 +113,17 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 				}
 				continue
 			}
+			if message.Method == chatRestartMethod {
+				if len(message.ID) > 0 {
+					ask := chatRestartAsk{client: client, id: message.ID}
+					select {
+					case client.restarts <- ask:
+					default:
+						answerChatRestart(ask, "The session is restarting already.")
+					}
+				}
+				continue
+			}
 			if message.Method == chatUpdateMethod {
 				if len(message.ID) > 0 {
 					go answerChatUpdate(client, message.ID) // fetching takes minutes

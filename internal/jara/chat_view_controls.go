@@ -16,6 +16,8 @@ type chatControls struct {
 	model, reasoning  string
 	meter, auto, keys string
 	badge             string // the collapsed changes badge, as shown
+	notice            string // newer agents ready, as shown
+	noticeRow         int    // the row of lines carrying it
 	place             string // the dot and machine where the border carries them
 }
 
@@ -72,9 +74,22 @@ func layoutChatControls(model chatViewModel, width int, short, narrow bool) chat
 			c.lines = append(c.lines, strings.TrimSpace(extras))
 		}
 	}
-	// At the right: the changes badge, or else the key hints that fit.
+	// At the right: the notice of newer agents, then the changes badge, or
+	// else the key hints that fit.
 	first := " " + fitChatView(c.lines[0], width-2)
 	room := width - uniseg.StringWidth(first) - 4
+	if notice := textutil.SanitizeText(model.ControlNotice); notice != "" {
+		if narrow || uniseg.StringWidth(notice) > room {
+			notice = "update · /restart"
+		}
+		c.notice = notice
+		if uniseg.StringWidth(notice) <= room {
+			room -= uniseg.StringWidth(notice) + 2
+		} else { // a row of its own, so a phone shows it too
+			c.lines = append(c.lines, notice)
+			c.noticeRow = len(c.lines) - 1
+		}
+	}
 	if badge := textutil.SanitizeText(model.ChangesBadge); badge != "" {
 		if labels && uniseg.StringWidth(badge+" (F4)") <= room {
 			badge += " (F4)"
@@ -98,9 +113,17 @@ func paintChatControls(frame *chatFrame, row int, c chatControls, width int, pal
 	for index, control := range c.lines {
 		line := " " + fitChatView(control, width-2)
 		if index == 0 {
-			line = joinChatRight(line, strings.TrimSpace(c.badge+c.keys)+" ", width)
+			right := c.badge + c.keys
+			if c.noticeRow == 0 {
+				right = c.notice + "  " + right
+			}
+			line = joinChatRight(line, strings.TrimSpace(right)+" ", width)
 		}
 		frame.Lines[row] = paintChatViewLine(line, "controls", "", false, width, palette, color)
+		if index == c.noticeRow && c.notice != "" && strings.Contains(line, c.notice) {
+			frame.Lines[row] = colorChatNotice(frame.Lines[row], c.notice, palette, color)
+			frame.addTarget(row, line, c.notice, "restart")
+		}
 		frame.addTarget(row, line, "◈ "+c.model, "model")
 		frame.addTargetAfter(row, line, "◈ "+c.model, c.reasoning, "reasoning")
 		frame.addTarget(row, line, c.auto, "auto")
@@ -127,16 +150,16 @@ type chatChromeCache struct {
 }
 
 type chatChromeKey struct {
-	model, reasoning, context, host, badge string
-	header                                 chatHeader
-	autoOff, short, narrow, color          bool
-	width                                  int
-	palette                                menuPalette
+	model, reasoning, context, host, badge, notice string
+	header                                         chatHeader
+	autoOff, short, narrow, color                  bool
+	width                                          int
+	palette                                        menuPalette
 }
 
 func chatChromeKeyFor(model chatViewModel, width int, short, narrow bool, palette menuPalette, color bool) chatChromeKey {
 	return chatChromeKey{model: model.ControlModel, reasoning: model.ControlReasoning, context: model.ControlContext,
-		host: model.ControlHost, badge: model.ChangesBadge, header: model.Header, autoOff: model.ControlAutoOff,
+		host: model.ControlHost, badge: model.ChangesBadge, notice: model.ControlNotice, header: model.Header, autoOff: model.ControlAutoOff,
 		short: short, narrow: narrow, color: color, width: width, palette: palette}
 }
 
@@ -192,4 +215,14 @@ func (c *chatChromeCache) paintHeader(frame *chatFrame, row int, model chatViewM
 		target.row = row
 		frame.Targets = append(frame.Targets, target)
 	}
+}
+
+// colorChatNotice paints the notice of newer agents in the warning color
+// inside a painted controls row.
+func colorChatNotice(painted, notice string, palette menuPalette, color bool) string {
+	if !color || !chatColorAllowed() {
+		return painted
+	}
+	_, fg, bold := chatViewLineStyle("controls", "", false, palette)
+	return strings.Replace(painted, notice, menuFG(palette.warn)+notice+menuFG(fg)+bold, 1)
 }

@@ -1,6 +1,7 @@
 package jara
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -19,6 +20,17 @@ import (
 // serves windows on its socket. The control plane continues interrupted work
 // elsewhere, so the session keeps nothing to resume itself.
 func runChatDaemon(q Request) error {
+	err := serveChatDaemonSession(q)
+	if errors.Is(err, errChatDaemonRestart) { // this one ended: start its successor
+		return restartChatDaemon(q)
+	}
+	if paths, pathErr := chatDaemonPathSet(q.ID); pathErr == nil {
+		_ = os.Remove(chatRestartMarker(paths))
+	}
+	return err
+}
+
+func serveChatDaemonSession(q Request) error {
 	if q.UserInterface != "jara" || !nameRE.MatchString(q.ID) || !filepath.IsAbs(q.Root) {
 		return fmt.Errorf("invalid session request")
 	}
@@ -86,7 +98,8 @@ func runChatDaemon(q Request) error {
 			return fail(err)
 		}
 	}
-	state := chatDaemonState{WorkspaceID: q.ID, Workspace: name, CWD: q.Root, Conversation: q.Conversation, PID: os.Getpid(), CreatedAt: time.Now().UnixNano()}
+	state := chatDaemonState{WorkspaceID: q.ID, Workspace: name, CWD: q.Root, Conversation: q.Conversation, PID: os.Getpid(), CreatedAt: time.Now().UnixNano(),
+		AgentLaunchers: machine.RunningAgents()}
 	if joined, loadErr := machine.Load(machine.Dir()); loadErr == nil {
 		state.Machine = joined.Name
 	}

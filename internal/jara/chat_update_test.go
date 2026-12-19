@@ -13,7 +13,7 @@ func TestSessionAnswersUpdateThroughItsMachine(t *testing.T) {
 	previous := machineUpdateAgents
 	t.Cleanup(func() { machineUpdateAgents = previous })
 	machineUpdateAgents = func() (wire.AgentsUpdateResult, error) {
-		return wire.AgentsUpdateResult{Message: "Codex 0.179.0 → 0.180.0: workers switch once their turns finish"}, nil
+		return wire.AgentsUpdateResult{Message: "Codex 0.179.0 → 0.180.0: every machine installs it now"}, nil
 	}
 	h := startDaemonHarness(t, daemonHarnessOptions{state: chatDaemonState{Conversation: "th-0", ThreadLoaded: true}})
 	client, _ := h.attach()

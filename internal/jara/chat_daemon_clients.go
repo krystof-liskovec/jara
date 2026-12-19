@@ -12,6 +12,7 @@ type chatDaemonClient struct {
 	conn       net.Conn
 	reconnects bool // a relay for a client that reconnects after the session stops
 	pid        int  // the client process on the other end, 0 when unknown
+	restarts   chan<- chatRestartAsk
 
 	// The outbox: lines are written in the order queued by the client's own
 	// writer, so a stalled client holds up neither the daemon nor others.
@@ -115,6 +116,7 @@ type chatDaemonClientHub struct {
 	clients  map[*chatDaemonClient]struct{}
 	requests *chatDaemonRequestQueue
 	notices  [][]byte // told to every window, also those attaching later
+	restarts chan chatRestartAsk
 }
 
 // chatNoticeMethod tells the windows on a session something, such as that
@@ -144,11 +146,11 @@ func (h *chatDaemonClientHub) notice(message string) {
 }
 
 func newChatDaemonClientHub(requests *chatDaemonRequestQueue) *chatDaemonClientHub {
-	return &chatDaemonClientHub{clients: map[*chatDaemonClient]struct{}{}, requests: requests}
+	return &chatDaemonClientHub{clients: map[*chatDaemonClient]struct{}{}, requests: requests, restarts: make(chan chatRestartAsk, 4)}
 }
 
 func (h *chatDaemonClientHub) attach(conn net.Conn, ready remoteChatServerReady) (*chatDaemonClient, error) {
-	client := &chatDaemonClient{conn: conn, reconnects: chatClientReconnects(conn), onFail: h.drop}
+	client := &chatDaemonClient{conn: conn, reconnects: chatClientReconnects(conn), onFail: h.drop, restarts: h.restarts}
 	// The client is not registered yet, so nothing else writes to it; the
 	// hub lock is not held while a slow connection takes the ready line.
 	_ = conn.SetWriteDeadline(time.Now().Add(chatDaemonClientWriteTimeout))

@@ -22,6 +22,7 @@ func main() {
 	machine.InstallService = jara.InstallDaemon
 	machine.ServiceStatus = jara.DaemonStatus
 	machine.WatchSleep = machine.WatchLogindSleep
+	machine.AgentsInUse = jara.AgentLaunchersInUse
 	controlplane.RunWindow = jara.RunWindow
 	controlplane.QuitError = jara.ErrUIQuit
 	controlplane.LauncherBehind = jara.SetLauncherBehind

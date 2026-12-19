@@ -26,7 +26,7 @@ func (t *chatTerminal) tap(column, row int) (done bool, err error) {
 		t.u.toggleAutoMode()
 	case action == "remote":
 		return t.submit("/remote") // the menu of places
-	case action == "approve" || action == "deny":
+	case action == "approve" || action == "deny" || action == "restart":
 		return t.u.line("/" + action)
 	case action == "diff":
 		t.u.runChatDiffCommand()

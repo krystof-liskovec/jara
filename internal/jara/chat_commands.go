@@ -134,6 +134,8 @@ func (u *chatUI) line(line string) (bool, error) {
 		return false, u.runChatUsageCommand()
 	case isChatUpdateCommand(line):
 		return false, u.runChatUpdateCommand()
+	case isChatRestartCommand(line):
+		return false, u.runChatRestartCommand()
 	case isChatMCPCommand(line):
 		return false, u.runChatMCPCommand(line)
 	case isChatBtwCommand(line):

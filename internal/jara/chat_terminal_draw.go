@@ -96,6 +96,7 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 		QueuedPrompts: queueLines, QueueEditing: t.queueEditor.active(), QueueEditNumber: queueEditNumber,
 		ControlModel: u.modelControlLabel(), ControlReasoning: u.reasoningControlLabel(), ControlContext: u.contextControlLabel(),
 		ControlHost:       u.machine,
+		ControlNotice:     chatAgentNotice(u.agentsNewer, false),
 		ControlAutoOff:    u.manualApprovals,
 		ApprovalPending:   len(u.approvals) > 0,
 		ApprovalCountdown: u.approvalCountdown(now),

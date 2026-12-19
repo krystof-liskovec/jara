@@ -38,8 +38,11 @@ type chatDaemonState struct {
 	ClientPIDs []int `json:"client_pids,omitempty"`
 	PID        int   `json:"pid"`
 	// Machine is the name this machine joined its control plane with.
-	Machine   string `json:"machine,omitempty"`
-	CreatedAt int64  `json:"created_at"`
+	Machine string `json:"machine,omitempty"`
+	// AgentLaunchers are the agent CLIs the session started with and runs
+	// until it ends, by agent; the machine keeps them installed meanwhile.
+	AgentLaunchers map[string]string `json:"agent_launchers,omitempty"`
+	CreatedAt      int64             `json:"created_at"`
 	// opened lists the conversations windows opened in this session.
 	opened map[string]bool
 }
@@ -185,17 +188,21 @@ func connectExistingChatDaemon(id string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	deadline := time.Now().Add(chatDaemonStartupTimeout)
+	waitChatRestart(id, deadline)
 	if chatDaemonPID(paths) == 0 {
 		return nil, fmt.Errorf("no persistent Jara session is running for workspace %s", id)
 	}
-	deadline := time.Now().Add(chatDaemonStartupTimeout)
 	for time.Now().Before(deadline) {
 		conn, dialErr := net.DialTimeout("unix", paths.socket, 500*time.Millisecond)
 		if dialErr == nil {
 			return conn, nil
 		}
 		if chatDaemonPID(paths) == 0 {
-			return nil, errChatDaemonStopped
+			if !chatRestarting(id) {
+				return nil, errChatDaemonStopped
+			}
+			waitChatRestart(id, deadline)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

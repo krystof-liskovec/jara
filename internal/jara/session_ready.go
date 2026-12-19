@@ -18,7 +18,11 @@ type remoteChatServerReady struct {
 	Error          string `json:"error,omitempty"`
 	ManagedSession bool   `json:"managed_session,omitempty"`
 	Machine        string `json:"machine,omitempty"` // the machine running the session
-	Notice         string `json:"-"`                 // shown after reconnecting
+	// Agents are the agent versions the session runs; NewerAgents those the
+	// machine installed since, which a /restart moves it to.
+	Agents      map[string]string `json:"agents,omitempty"`
+	NewerAgents map[string]string `json:"newer_agents,omitempty"`
+	Notice      string            `json:"-"` // shown after reconnecting
 }
 
 func awaitRemoteChatReady(connection *appConnection) (remoteChatServerReady, error) {

@@ -107,6 +107,11 @@ func startSession(p wire.StartParams, root, name string) error {
 
 // Stop asks the session daemon to stop, and waits for it to.
 func (WorkerHost) Stop(ctx context.Context, workspace, mode string) error {
+	if deadline, ok := ctx.Deadline(); ok {
+		waitChatRestart(workspace, deadline) // stop the successor, not the gap
+	} else {
+		waitChatRestart(workspace, time.Now().Add(chatDaemonStartupTimeout))
+	}
 	if !chatDaemonRunning(workspace) {
 		return nil
 	}
@@ -149,6 +154,9 @@ func sendDaemonControl(workspace, method string) error {
 // State reports the session: ended, busy with a turn, or idle.
 func (WorkerHost) State(workspace string) string {
 	if !chatDaemonRunning(workspace) {
+		if chatRestarting(workspace) {
+			return wire.StateIdle // between a session and its successor
+		}
 		return wire.StateEnded
 	}
 	if state, ok := readChatDaemonState(workspace); ok && state.ActiveTurn {

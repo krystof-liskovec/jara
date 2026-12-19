@@ -9,8 +9,8 @@ import (
 
 // /update asks the control plane to look for newer Codex and Claude Code
 // versions now: the window asks its session, which asks its machine, which
-// asks the CP. The CP fetches them, then workers switch once their turns
-// finish and clients when Jara starts.
+// asks the CP. The CP fetches them and every machine installs them at once;
+// new sessions start on them, and this one moves to them on /restart.
 
 const chatUpdateMethod = "jara/update"
 

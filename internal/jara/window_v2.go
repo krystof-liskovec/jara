@@ -35,6 +35,7 @@ func RunLinkedWindow(conn net.Conn, reconnect func() (net.Conn, error), conversa
 		cwd: ready.CWD, id: conversation, workspaceLabel: ready.Workspace, machine: ready.Machine,
 		persistentSession: true, initialized: ready.Initialized, attachedTurnActive: ready.ActiveTurn, attachedTurn: ready.TurnID,
 		sharedTurnSelection: ready.TurnSelection, linkLatency: linkLatency,
+		agents: ready.Agents, newerAgents: ready.NewerAgents,
 	}
 	if reconnect != nil {
 		options.reconnect = func(string) (*appConnection, remoteChatServerReady, error) {
