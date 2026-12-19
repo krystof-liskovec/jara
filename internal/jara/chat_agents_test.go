@@ -330,3 +330,50 @@ func TestSubagentTaskShowsOnceAsAShortLine(t *testing.T) {
 		t.Fatalf("task line %q", task)
 	}
 }
+
+func TestViewedSubagentPollsStatusAndSkipsUnchangedTranscripts(t *testing.T) {
+	u, wire := newAgentTestUI(t)
+	u.connected = true
+	agent := spawnTestAgent(t, u, "child-1", "tests")
+	u.showChatAgent("child-1")
+	now := time.Now()
+	reply, _ := json.Marshal(map[string]any{"thread": map[string]any{"status": map[string]any{"type": "active"},
+		"turns": []any{map[string]any{"id": "t1", "items": []any{map[string]any{"id": "m", "type": "agentMessage", "text": "working"}}}}}})
+	answer := func() map[string]any {
+		t.Helper()
+		request := lastWireRequest(t, wire)
+		id, _ := json.Marshal(request["id"])
+		if err := u.event(appMessage{ID: id, Result: reply}); err != nil {
+			t.Fatal(err)
+		}
+		params, _ := request["params"].(map[string]any)
+		return params
+	}
+	if err := u.pollChatAgent(now); err != nil {
+		t.Fatal(err)
+	}
+	if params := answer(); params["includeTurns"] != true {
+		t.Fatalf("the first read fetches the transcript: %v", params)
+	}
+	version := agent.version
+	// Between transcript reads, only the status is checked.
+	wire.Reset()
+	if err := u.pollChatAgent(now.Add(chatAgentPollInterval)); err != nil {
+		t.Fatal(err)
+	}
+	if params := answer(); params["includeTurns"] != false {
+		t.Fatalf("a status check leaves the transcript out: %v", params)
+	}
+	// The transcript is fetched again later, and an unchanged one is not
+	// laid out again.
+	wire.Reset()
+	if err := u.pollChatAgent(now.Add(chatAgentTurnsInterval)); err != nil {
+		t.Fatal(err)
+	}
+	if params := answer(); params["includeTurns"] != true {
+		t.Fatalf("the transcript is read again: %v", params)
+	}
+	if agent.version != version || agent.reading || agent.status != "running" {
+		t.Fatalf("an unchanged transcript changed the agent: version %d→%d %+v", version, agent.version, agent)
+	}
+}

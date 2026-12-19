@@ -2,6 +2,7 @@ package jara
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -17,7 +18,12 @@ import (
 // agent router serves, and messages to them are relayed by the main agent.
 
 const (
+	// A running agent on screen has its status checked this often; its
+	// events, or a status change, fetch its transcript at once.
 	chatAgentPollInterval = 1500 * time.Millisecond
+	// Without either, its transcript is fetched again after this long, in
+	// case an event was missed. Transcripts can be large, so this is slower.
+	chatAgentTurnsInterval = 4 * time.Second
 	// Running agents not on screen are checked less often, so one whose
 	// completion event never arrived is not shown as running forever.
 	chatAgentStatusInterval = 5 * time.Second
@@ -36,7 +42,9 @@ type chatAgent struct {
 	notes            []string // messages sent since the last read
 	version          int      // changes whenever the transcript does
 	stale, reading   bool
-	lastRead         time.Time
+	lastRead         time.Time // the last read of any kind
+	lastTurnsRead    time.Time // the last read of the transcript
+	replySum         [32]byte  // the last transcript reply, to skip unchanged ones
 }
 
 type chatAgentsState struct {
@@ -241,11 +249,15 @@ func (u *chatUI) pollChatAgent(now time.Time) error {
 	if agent == nil || agent.reading {
 		return nil
 	}
-	if !agent.stale && !(agent.running() && now.Sub(agent.lastRead) >= chatAgentPollInterval) {
-		return nil
+	switch {
+	case agent.stale || agent.running() && now.Sub(agent.lastTurnsRead) >= chatAgentTurnsInterval:
+		agent.reading, agent.stale, agent.lastRead, agent.lastTurnsRead = true, false, now, now
+		return u.requestWithAction("thread/read", map[string]any{"threadId": agent.id, "includeTurns": true}, "agent:"+agent.id)
+	case agent.running() && now.Sub(agent.lastRead) >= chatAgentPollInterval:
+		agent.reading, agent.lastRead = true, now
+		return u.requestWithAction("thread/read", map[string]any{"threadId": agent.id, "includeTurns": false}, "agentstatus:"+agent.id)
 	}
-	agent.reading, agent.stale, agent.lastRead = true, false, now
-	return u.requestWithAction("thread/read", map[string]any{"threadId": agent.id, "includeTurns": true}, "agent:"+agent.id)
+	return nil
 }
 
 // applyAgentThreadStatus applies the status a thread reports: Jara's own
@@ -300,6 +312,15 @@ func (u *chatUI) acceptChatAgentResponse(m appMessage, p chatPending) bool {
 	switch p.method {
 	case "thread/read":
 		agent.reading = false
+		sum := sha256.Sum256(m.Result)
+		if m.Error == nil && sum == agent.replySum && agent.readError == "" && len(agent.notes) == 0 {
+			// The same transcript as before: apply its status, but there
+			// is nothing to lay out or redraw.
+			u.acceptChatAgentStatus(agent, m)
+			agent.stale = false
+			return true
+		}
+		agent.replySum = [32]byte{}
 		if m.Error != nil {
 			agent.readError = chatText(m.Error.Message)
 			agent.touch()
@@ -329,6 +350,7 @@ func (u *chatUI) acceptChatAgentResponse(m appMessage, p chatPending) bool {
 		}
 		u.applyAgentThreadStatus(agent, r.Thread.JaraStatus, r.Thread.Status.Type)
 		agent.turns, agent.readError, agent.notes, agent.stale = r.Thread.Turns, "", nil, false
+		agent.replySum = sum
 		agent.touch()
 	case "turn/start":
 		if m.Error != nil {
