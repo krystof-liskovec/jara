@@ -189,21 +189,25 @@ func TestModelAndReasoningShareOneControl(t *testing.T) {
 	}
 }
 
-func TestControlsNameTheHostRunningTheAgent(t *testing.T) {
-	model := chatViewModel{ControlModel: "GPT-5.5", ControlReasoning: "High", ControlContext: "75% left"}
-	if screen := strings.Join(renderChatView(model, 120, 20, menuColorsForTerminal(), false).Lines, "\n"); strings.Contains(screen, "⇄") {
-		t.Fatalf("on this device no host shows:\n%s", screen)
+func TestHeaderNamesTheHostRunningTheAgent(t *testing.T) {
+	model := chatViewModel{ControlModel: "GPT-5.5", ControlReasoning: "High", ControlContext: "75% left",
+		Header: chatHeader{Title: "jara", Provider: "Codex", Link: chatLinkConnected}}
+	if screen := strings.Join(renderChatView(model, 120, 20, menuColorsForTerminal(), false).Lines, "\n"); !strings.Contains(screen, "● this device") || strings.Contains(screen, "⇄") {
+		t.Fatalf("on this device the header says so:\n%s", screen)
 	}
 	model.ControlHost = "jellyfish"
 	frame := renderChatView(model, 120, 20, menuColorsForTerminal(), false)
-	row := len(frame.Lines) - 1
-	line := frame.Lines[row]
-	if !strings.Contains(line, "◔ Context 75% left  ⇄ jellyfish  ⏵⏵ Auto mode on") || frame.target(row, uniseg.StringWidth(line[:strings.Index(line, "jellyfish")])) != "remote" {
-		t.Fatalf("controls %q, targets %+v", line, frame.Targets)
+	header := frame.Lines[0]
+	if !strings.HasPrefix(header, " jara › jara") || !strings.Contains(header, "● jellyfish · Codex · connected") ||
+		frame.target(0, uniseg.StringWidth(header[:strings.Index(header, "jellyfish")])) != "remote" {
+		t.Fatalf("header %q, targets %+v", header, frame.Targets)
+	}
+	if controls := frame.Lines[len(frame.Lines)-1]; strings.Contains(controls, "jellyfish") || !strings.Contains(controls, "◔ Context 75% left  ⏵⏵ Auto mode on") {
+		t.Fatalf("the controls no longer name the host: %q", controls)
 	}
 	// On a short phone screen it rides in the input border with the rest.
 	short := renderChatView(model, 60, 12, menuColorsForTerminal(), false)
-	if bottom := short.Lines[len(short.Lines)-1]; !strings.Contains(bottom, "⇄ jellyfish") {
+	if bottom := short.Lines[len(short.Lines)-1]; !strings.Contains(bottom, "● jellyfish") || strings.Contains(short.Lines[0], "jara ›") {
 		t.Fatalf("short screen border %q", bottom)
 	}
 }

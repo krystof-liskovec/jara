@@ -106,7 +106,7 @@ func TestDiffPaneButtonsAndCommand(t *testing.T) {
 func TestComposedScreenTargetsPaneButtons(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	term, _ := newTestChatTerminal(t)
-	term.u.diff = *diffWithFiles("main.go")
+	term.u.diff = *diffWithFiles("main.go", "util.go")
 	frame := term.frame(140, 24, time.Now())
 	found := 0
 	for _, target := range frame.Targets {
@@ -134,7 +134,7 @@ func TestChangesCoverSmallScreensOnlyWhenAsked(t *testing.T) {
 	term.u.diff = *diffWithFiles(files...)
 	for _, size := range [][2]int{{60, 30}, {110, 40}, {160, 15}} {
 		frame := term.frame(size[0], size[1], time.Now())
-		if strings.Contains(strings.Join(frame.Lines, "\n"), "Changes ·") {
+		if strings.Contains(strings.Join(frame.Lines, "\n"), "[ ask ]") {
 			t.Fatalf("the pane opened by itself at %dx%d", size[0], size[1])
 		}
 	}

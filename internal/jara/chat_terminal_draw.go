@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,6 +48,9 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 	u, editor := t.u, t.editor
 	color := os.Getenv("NO_COLOR") == ""
 	composerText, composerCursor := editor.previewText()
+	if t.search.active {
+		composerText, composerCursor = t.search.query, len(t.search.query)
+	}
 	cursorLine, cursorColumn := chatEditorCursorPosition(composerText, composerCursor)
 	u.diff.screenWidth, u.diff.screenHeight = width, height
 	if chatDiffFullScreen(&u.diff, width, height) {
@@ -62,10 +66,21 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 	suggestions := t.suggestions()
 	queueLines, queueEditNumber := chatTerminalQueue(u, t.queueEditor)
 	activity, elapsed := chatTerminalActivity(u, now)
-	transcript := t.agentTranscriptLines(transcriptWidth)
+	transcript, staleRows := t.agentTranscriptLines(transcriptWidth), 0
 	if transcript == nil {
 		transcript = t.transcript.transcriptLines(transcriptWidth)
+		staleRows = t.transcript.staleRows()
 	}
+	if t.search.active && height < chatShortScreenRows && len(transcript) > 0 {
+		// Short screens drop blank rows; find matches in the rows shown.
+		transcript = collapseChatBlankLines(transcript)
+	}
+	newBelow := t.follow.track(t, len(transcript), u.viewing, transcriptWidth)
+	searchRows := t.targets.TranscriptRows
+	if searchRows == 0 {
+		searchRows = max(1, height-8)
+	}
+	search := t.searchView(transcript, transcriptWidth, searchRows)
 	agentLines, agentTargets := chatAgentStrip(u, now)
 	composerTitle := ""
 	vimMode := editor.vim
@@ -86,6 +101,10 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 		ApprovalCountdown: u.approvalCountdown(now),
 		Motion:            t.motion, Tick: int(now.UnixMilli() / chatShimmerStep.Milliseconds()),
 		Mark: chatWelcomeMark(t.motion, now), Welcome: chatWelcome{Workspace: u.welcomeWorkspace(), Note: u.welcomeNote},
+		Header:       chatHeader{Title: u.welcomeWorkspace(), Provider: u.providerLabel(), Link: u.chatLinkState()},
+		ChangesBadge: chatDiffBadge(&u.diff, width+paneWidth, height),
+		NewBelow:     newBelow, StaleRows: staleRows, Search: search, Help: t.helpView(),
+		SuggestionCount: t.suggestionCount(suggestions), Chrome: &t.chrome,
 	}, width, height, t.palette, color)
 	// The view never scrolls past the oldest line; keep the offset there too
 	// so scrolling back down responds at once.
@@ -96,6 +115,42 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 		frame.Targets = append(frame.Targets, chatDiffPaneTargets(&u.diff, paneWidth-1, height, width+1)...)
 	}
 	return frame
+}
+
+// chatFollow counts the rows that arrived below a window scrolled back, and
+// keeps the window still while they do.
+type chatFollow struct {
+	rows, width int
+	agent       string
+	below       int
+}
+
+// track notes the transcript's length on each frame and returns the rows
+// that arrived since the window was scrolled back.
+func (f *chatFollow) track(t *chatTerminal, rows int, agent string, width int) int {
+	if f.width == width && f.agent == agent && t.scrollOffset > 0 && rows > f.rows {
+		grown := rows - f.rows
+		t.scrollOffset += grown // what was on screen stays there
+		f.below += grown
+	}
+	if t.scrollOffset == 0 || f.width != width || f.agent != agent {
+		f.below = 0
+	}
+	f.rows, f.width, f.agent = rows, width, agent
+	return f.below
+}
+
+// suggestionCount is "3/45" while the menu lists commands matching what is
+// typed: the matches and all the commands.
+func (t *chatTerminal) suggestionCount(suggestions []chatCompletionChoice) string {
+	text := t.editor.Text()
+	if len(suggestions) == 0 || t.picker.active() || t.sessionPicker || !strings.HasPrefix(text, "/") || strings.ContainsAny(text, " \n") {
+		return ""
+	}
+	if _, asking := t.questionChoices(); asking {
+		return ""
+	}
+	return strconv.Itoa(suggestions[0].Total) + "/" + strconv.Itoa(chatCommandCount(t.editor.context))
 }
 
 // suggestions lists what the menu above the input box shows: an open picker,

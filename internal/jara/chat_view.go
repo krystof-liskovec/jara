@@ -47,6 +47,14 @@ type chatViewModel struct {
 	Tick              int    // shimmer frame
 	Mark              string // welcome mark glyph
 	Welcome           chatWelcome
+	Header            chatHeader       // the row naming the conversation and where it runs
+	ChangesBadge      string           // "Changes · 1 file +1 −1" while the pane stays closed
+	NewBelow          int              // rows that arrived below a window scrolled back
+	StaleRows         int              // leading transcript rows from before a reconnect
+	SuggestionCount   string           // "3/45" in the input border while commands match
+	Search            chatSearchView   // the transcript search
+	Help              *chatHelpView    // the help panel over the transcript, when open
+	Chrome            *chatChromeCache // keeps the header and controls painted; may be nil
 }
 
 type chatFrame struct {
@@ -84,51 +92,12 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 	fillChatCanvas(frame.Lines, width, palette, color)
 
 	// Phones: with the keyboard open the screen is short, so the chrome
-	// shrinks to one header row and the controls move into the input border.
+	// shrinks: the header folds into the input border with the controls.
 	short, narrow := height < chatShortScreenRows, width < chatNarrowColumns
-	keyLabel := func(key string) string {
-		if narrow {
-			return "" // phone keyboards have no function keys; tap instead
-		}
-		return " (" + key + ")"
-	}
-	controlModel, modelControl := chatModelControl(compactChatModelText(textutil.SanitizeText(model.ControlModel), 24), compactChatModelText(textutil.SanitizeText(model.ControlReasoning), 20))
-	controlReasoning := compactChatModelText(textutil.SanitizeText(model.ControlReasoning), 20)
-	contextMeter := ""
-	if model.ControlContext != "" {
-		contextMeter = "  ◔ Context " + textutil.SanitizeText(model.ControlContext)
-	}
-	autoMode := chatAutoModeLabel(model.ControlAutoOff)
-	if narrow || short {
-		autoMode, _, _ = strings.Cut(autoMode, " ") // just the glyph fits
-	}
-	autoControl := "  " + autoMode + keyLabel("Shift+Tab")
-	modelControl += keyLabel("F2/F3")
-	hostControl := "" // where the agent runs, when that is a remote host
-	if host := compactChatModelText(textutil.SanitizeText(model.ControlHost), 24); host != "" {
-		hostControl = "⇄ " + host
-	}
-	extras := contextMeter
-	if hostControl != "" {
-		extras += "  " + hostControl
-	}
-	controls := modelControl + extras + autoControl
-	controlLines := []string{controls}
-	if short {
-		controlLines = nil
-	} else if uniseg.StringWidth(" "+controls) > width {
-		// Shorten the model so the auto-mode control stays on screen.
-		if over := uniseg.StringWidth(" "+modelControl+autoControl) - width; over > 0 {
-			controlModel = fitChatView(controlModel, uniseg.StringWidth(controlModel)-over)
-			_, modelControl = chatModelControl(controlModel, controlReasoning)
-			modelControl += keyLabel("F2/F3")
-		}
-		controlLines = []string{modelControl + autoControl}
-		if extras != "" {
-			controlLines = append(controlLines, strings.TrimSpace(extras))
-		}
-	}
-	controlRows := len(controlLines)
+	chromeKey := chatChromeKeyFor(model, width, short, narrow, palette, color)
+	controls := model.Chrome.layout(model, chromeKey)
+	headerRows := btoi(!short && model.Header.Link != "")
+	controlRows := len(controls.lines)
 	approvalRows := btoi(model.ApprovalPending)
 	projectLabel := model.ProjectLocation.label(width - 2)
 	projectRows := btoi(projectLabel != "")
@@ -138,10 +107,10 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 	if len(model.QueuedPrompts) > 0 {
 		queueReserve = 1
 	}
-	maxInputRows := max(1, min(4, height-controlRows-approvalRows-2-queueReserve-projectRows))
+	maxInputRows := max(1, min(4, height-headerRows-controlRows-approvalRows-2-queueReserve-projectRows))
 	inputRows := max(1, min(maxInputRows, len(composerLines)))
 	composerRows := inputRows + 2
-	spare := max(0, height-controlRows-approvalRows-composerRows-projectRows)
+	spare := max(0, height-headerRows-controlRows-approvalRows-composerRows-projectRows)
 	queueRows := min(min(chatQueueViewRowLimit, len(model.QueuedPrompts)), spare)
 	agentLimit := len(model.Agents)
 	if short {
@@ -169,24 +138,35 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 	} else if short {
 		transcript = collapseChatBlankLines(transcript)
 	}
-	visibleTranscript, _, _ := chatTranscriptWindow(transcript, transcriptRows, model.ScrollOffset)
+	start := chatTranscriptStart(len(transcript), transcriptRows, model.ScrollOffset)
 	frame.TranscriptRows = transcriptRows
 	// Counted after short screens collapse blank lines, so it matches what
 	// is shown.
 	frame.MaxScrollOffset = max(0, len(transcript)-transcriptRows)
 
 	row := 0
+	if headerRows > 0 {
+		model.Chrome.paintHeader(&frame, row, model, chromeKey, palette, color)
+		row++
+	}
+	transcriptTop := row
 	for i := 0; i < transcriptRows; i++ {
 		line := chatViewLine{kind: "blank"}
-		if i < len(visibleTranscript) {
-			line = visibleTranscript[i]
+		if start+i < len(transcript) {
+			line = transcript[start+i]
 		}
-		frame.Lines[row] = paintChatTranscriptLine(" ", line, width, palette, color)
+		frame.Lines[row] = paintChatTranscriptRow(line, start+i, model.StaleRows, &model.Search, width, palette, color)
 		frame.Twinkle = frame.Twinkle || line.kind == "welcome-mark"
 		if line.action != "" {
 			frame.Targets = append(frame.Targets, chatTapTarget{row: row, from: 0, to: width, action: line.action})
 		}
 		row++
+	}
+	if model.NewBelow > 0 && model.ScrollOffset > 0 && transcriptRows > 1 {
+		paintChatNewBelow(&frame, row-1, model.NewBelow, narrow, width, palette, color)
+	}
+	if model.Help != nil {
+		paintChatHelpOverlay(&frame, transcriptTop, transcriptRows, *model.Help, width, palette, color)
 	}
 	row += separatorRows
 	if activityRows > 0 {
@@ -205,21 +185,7 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 		}
 		row++
 	}
-	choiceStart := chatCompletionWindow(model.Suggestions, completionRows)
-	for i := 0; i < completionRows; i++ {
-		choice := model.Suggestions[choiceStart+i]
-		text := "  " + textutil.SanitizeText(choice.Value)
-		if choice.Description != "" {
-			text += "  ·  " + textutil.SanitizeText(choice.Description)
-		}
-		marker := "  "
-		if choice.Selected {
-			marker = "› "
-		}
-		frame.Lines[row] = paintChatViewLine(marker+fitChatView(text, width-4), "completion", "", choice.Selected, width, palette, color)
-		frame.Targets = append(frame.Targets, chatTapTarget{row: row, from: 0, to: width, action: "suggestion:" + strconv.Itoa(choiceStart+i)})
-		row++
-	}
+	row = paintChatSuggestions(&frame, row, model.Suggestions, completionRows, width, palette, color)
 	if approvalRows > 0 {
 		allow, deny := "[ ⏎/y Allow ]", "[ n Deny ]"
 		if model.VimMode == chatVimNormal {
@@ -243,13 +209,17 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 	}
 	composerStart := row
 	composerParts, visibleStart := chatComposerWindow(composerLines, cursorLine, inputRows)
-	composerLabel, sendLabel := chatComposerLabels(model)
-	if model.VimMode != chatVimOff {
+	composerLabel, sendLabel := chatComposerLabels(model, width)
+	if model.VimMode != chatVimOff && !model.Search.Active {
 		composerLabel = string(model.VimMode) + composerLabel
 	}
-	frame.Lines[row] = paintChatViewLine(chatComposerBorder(width, "╭", "╮", composerLabel, visibleStart > 0), "composer-border", "", false, width, palette, color)
+	frame.Lines[row] = paintChatViewLine(chatComposerTopBorder(width, composerLabel, model.SuggestionCount, visibleStart > 0), "composer-border", "", false, width, palette, color)
 	row++
 	innerWidth := max(1, width-4)
+	marker := chatPromptMarker
+	if model.Search.Active {
+		marker = chatSearchMarker
+	}
 	for i := 0; i < inputRows; i++ {
 		content := ""
 		if i < len(composerParts) {
@@ -258,41 +228,62 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 		// The prompt marker sits in the left margin of the message's first line.
 		margin := "  "
 		if visibleStart+i == 0 {
-			margin = chatPromptMarker + " "
+			margin = marker + " "
 		}
 		frame.Lines[row] = paintChatViewLine(margin+fitChatView(content, innerWidth)+"  ", "composer", "", false, width, palette, color)
 		row++
 	}
-	if short {
+	if short && !model.Search.Active {
 		// The controls ride in the bottom border: tap the model or reasoning.
 		more := visibleStart+inputRows < len(composerLines)
-		sendLabel, controlModel = fitChatBorderControls(width-4-2*btoi(more), strings.TrimSpace(sendLabel), controlModel, controlReasoning,
-			textutil.SanitizeText(model.ControlContext), hostControl, autoMode)
+		sendLabel, controls.model = fitChatBorderControls(width-4-2*btoi(more), strings.TrimSpace(sendLabel), controls.model, controls.reasoning,
+			controls.meter, controls.place, controls.auto)
 	}
 	bottom := chatComposerBorder(width, "╰", "╯", sendLabel, visibleStart+inputRows < len(composerLines))
 	frame.Lines[row] = paintChatViewLine(bottom, "composer-border", "", false, width, palette, color)
-	if short {
-		frame.addTarget(row, bottom, controlModel, "model")
-		frame.addTarget(row, bottom, controlReasoning, "reasoning")
-		frame.addTarget(row, bottom, autoMode, "auto")
-		frame.addTarget(row, bottom, hostControl, "remote")
+	if short && !model.Search.Active {
+		frame.Lines[row] = colorChatBorderDot(frame.Lines[row], controls.place, model.Header.Link, palette, color)
+		frame.addTarget(row, bottom, controls.model, "model")
+		frame.addTarget(row, bottom, controls.reasoning, "reasoning")
+		frame.addTarget(row, bottom, controls.auto, "auto")
+		frame.addTarget(row, bottom, controls.place, "remote")
 	}
 	row++
-	for _, control := range controlLines {
-		line := " " + fitChatView(control, width-2)
-		frame.Lines[row] = paintChatViewLine(line, "controls", "", false, width, palette, color)
-		frame.addTarget(row, line, "◈ "+controlModel, "model")
-		frame.addTargetAfter(row, line, "◈ "+controlModel, controlReasoning, "reasoning")
-		frame.addTarget(row, line, autoMode, "auto")
-		frame.addTarget(row, line, hostControl, "remote")
-		row++
-	}
+	model.Chrome.paintControls(&frame, row, controls, width, palette, color)
 
-	if cursorLine >= visibleStart && cursorLine < visibleStart+inputRows {
+	if cursorLine >= visibleStart && cursorLine < visibleStart+inputRows && (model.Help == nil || model.Search.Active) {
 		frame.CursorRow = composerStart + 1 + cursorLine - visibleStart
 		frame.CursorCol = min(width-1, 2+max(0, cursorColumn))
 	}
 	return frame
+}
+
+// paintChatSuggestions paints the menu above the input box from row on,
+// values in one column and their descriptions aligned in the next, and
+// returns the row below it.
+func paintChatSuggestions(frame *chatFrame, row int, suggestions []chatCompletionChoice, rows, width int, palette menuPalette, color bool) int {
+	choiceStart := chatCompletionWindow(suggestions, rows)
+	column := 0
+	for i := 0; i < rows; i++ {
+		column = max(column, uniseg.StringWidth(textutil.SanitizeText(suggestions[choiceStart+i].Value)))
+	}
+	column = min(column, max(8, (width-8)/2))
+	for i := 0; i < rows; i++ {
+		choice := suggestions[choiceStart+i]
+		value := fitChatView(textutil.SanitizeText(choice.Value), column)
+		text := "  " + value
+		if choice.Description != "" {
+			text += strings.Repeat(" ", column-uniseg.StringWidth(value)) + "   " + textutil.SanitizeText(choice.Description)
+		}
+		marker := "  "
+		if choice.Selected {
+			marker = "› "
+		}
+		frame.Lines[row] = paintChatViewLine(marker+fitChatView(text, width-4), "completion", "", choice.Selected, width, palette, color)
+		frame.Targets = append(frame.Targets, chatTapTarget{row: row, from: 0, to: width, action: "suggestion:" + strconv.Itoa(choiceStart+i)})
+		row++
+	}
+	return row
 }
 
 func centerChatViewText(text string, width int) string {
@@ -337,7 +328,27 @@ func chatComposerBorder(width int, left, right, label string, more bool) string 
 	return left + label + strings.Repeat("─", remaining) + right
 }
 
+// chatComposerTopBorder draws the input's top border with label at the
+// left and count, such as the commands matching "3/45", at the right.
+func chatComposerTopBorder(width int, label, count string, more bool) string {
+	if count == "" {
+		return chatComposerBorder(width, "╭", "╮", label, more)
+	}
+	count = " " + count + " ─"
+	border := chatComposerBorder(max(1, width-uniseg.StringWidth(count)-1), "╭", "", label, more)
+	if uniseg.StringWidth(border+count+"╮") > width {
+		return chatComposerBorder(width, "╭", "╮", label, more)
+	}
+	return border + count + "╮"
+}
+
 func unisegStringWidth(text string) int { return uniseg.StringWidth(text) }
+
+// chatTranscriptStart is the first of count transcript rows a window of
+// height rows shows, offset rows up from the newest.
+func chatTranscriptStart(count, height, offset int) int {
+	return max(0, max(0, count-height)-max(0, offset))
+}
 
 func chatTranscriptWindow(lines []chatViewLine, height, offset int) ([]chatViewLine, bool, bool) {
 	if height <= 0 || len(lines) == 0 {
@@ -361,7 +372,10 @@ func chatComposerWindow(lines []string, cursor, height int) ([]string, int) {
 	return append([]string(nil), lines[start:end]...), start
 }
 
-func chatComposerLabels(model chatViewModel) (string, string) {
+func chatComposerLabels(model chatViewModel, width int) (string, string) {
+	if model.Search.Active {
+		return " Find ", chatSearchBorderLabel(model.Search, width)
+	}
 	if model.QueueEditing {
 		label := " Edit queue "
 		if model.QueueEditNumber > 0 {

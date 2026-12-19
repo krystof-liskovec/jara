@@ -132,6 +132,10 @@ var chatExtraCommands = map[string]func(u *chatUI, args string) error{
 	"/diff":    func(u *chatUI, _ string) error { u.runChatDiffCommand(); return nil },
 	"/notify":  func(u *chatUI, args string) error { return u.runChatNotifyCommand(args) },
 	"/vim":     (*chatUI).runChatVimCommand,
+	"/find": func(u *chatUI, _ string) error {
+		u.printRole("system", "Search works in the interactive window: Ctrl+F or /find TEXT there.\n")
+		return nil
+	},
 }
 
 func splitChatCommand(line string) (name, args string) {

@@ -20,6 +20,7 @@ var chatHelpSections = []struct {
 		{"/resume", "[N or ID]", "Browse recent sessions or resume one"},
 		{"/rewind", "[N]", "Go back to before prompt N and edit it; files are not reverted"},
 		{"/export", "[PATH]", "Save the conversation as Markdown"},
+		{"/find", "TEXT", "Search the conversation (Ctrl+F); Enter goes to older matches"},
 		{"/compose", "", "Compose a multi-line message"},
 		{"/send", "", "Send the composed message"},
 		{"/discard", "", "Discard the composed message"},
@@ -71,18 +72,25 @@ var chatHelpSections = []struct {
 	}},
 }
 
-var chatHelpKeys = []string{
-	"`Enter` sends; while a turn runs, the message joins that turn",
-	"`Tab` while a turn runs queues the message for after it",
-	"`F2` and `F3` open the model and reasoning menus; `Shift+↑/↓` raises or lowers reasoning",
-	"`Shift+Tab` toggles auto mode",
-	"`Esc` closes menus or enters Vim Normal mode. With Vim off and nothing open, it stops a running turn",
-	"`Ctrl+C` stops a running turn; on an idle one it closes the session and the next `jara` starts a new conversation (`jara resume --latest` returns)",
-	"`Ctrl+D` on an empty input detaches: the session keeps running and the next `jara` comes back to it",
-	"`←` on an empty input goes back to the launcher when `jara cp connect` opened this window, and otherwise opens recent sessions; in menus `→` chooses and `←` goes back",
-	"`Shift`+drag selects text to copy with your terminal",
-	"Prompt files in ~/.codex/prompts, ~/.claude/commands and the project's .claude/commands work as slash commands with either provider",
+// chatHelpKeys pairs each key with what it does.
+var chatHelpKeys = [][2]string{
+	{"Enter", "sends; while a turn runs, the message joins that turn"},
+	{"Tab", "while a turn runs queues the message for after it"},
+	{"F1", "shows this help"},
+	{"F2 · F3", "open the model and reasoning menus; `Shift+↑/↓` raises or lowers reasoning"},
+	{"Shift+Tab", "toggles auto mode"},
+	{"F4", "shows or hides the changes pane"},
+	{"Ctrl+F", "searches the conversation: `Enter` or `n` goes to older matches, `Shift+Enter` or `N` to newer ones"},
+	{"PgUp · PgDn", "scroll the conversation; `End` on the input's end, or `Ctrl+End`, follows new output again"},
+	{"Esc", "closes menus or enters Vim Normal mode. With Vim off and nothing open, it stops a running turn"},
+	{"Ctrl+C", "stops a running turn; on an idle one it closes the session and the next `jara` starts a new conversation (`jara resume --latest` returns)"},
+	{"Ctrl+D", "on an empty input detaches: the session keeps running and the next `jara` comes back to it"},
+	{"←", "on an empty input goes back to the launcher when `jara cp connect` opened this window, and otherwise opens recent sessions; in menus `→` chooses and `←` goes back"},
+	{"Shift+drag", "selects text to copy with your terminal"},
 }
+
+// chatHelpCommandFiles says where prompt files become slash commands.
+const chatHelpCommandFiles = "Prompt files in ~/.codex/prompts, ~/.claude/commands and the project's .claude/commands work as slash commands with either provider"
 
 func (u *chatUI) help() string {
 	var b strings.Builder
@@ -99,7 +107,57 @@ func (u *chatUI) help() string {
 	}
 	b.WriteString("### Keys\n")
 	for _, key := range chatHelpKeys {
-		b.WriteString("- " + key + "\n")
+		b.WriteString("- `" + key[0] + "` " + key[1] + "\n")
 	}
+	b.WriteString("- " + chatHelpCommandFiles + "\n")
 	return b.String()
+}
+
+// chatHelpRows lists the help panel's rows: each topic's heading and the
+// commands and keys that match filter by name or description.
+func chatHelpRows(filter string) []chatHelpRow {
+	filter = strings.TrimSpace(filter)
+	matches := func(key, about string) bool {
+		return filter == "" || chatFuzzyScore(strings.TrimPrefix(key, "/"), strings.TrimPrefix(filter, "/")) > 0 ||
+			strings.Contains(strings.ToLower(about), strings.ToLower(filter))
+	}
+	var rows []chatHelpRow
+	add := func(heading string, entries []chatHelpRow) {
+		if len(entries) > 0 {
+			rows = append(append(rows, chatHelpRow{Heading: heading}), entries...)
+		}
+	}
+	for _, section := range chatHelpSections {
+		var entries []chatHelpRow
+		for _, entry := range section.entries {
+			key := entry.command
+			if entry.args != "" {
+				key += " " + entry.args
+			}
+			if !matches(entry.command, entry.about) {
+				continue
+			}
+			insert := ""
+			if strings.HasPrefix(entry.command, "/") {
+				insert = entry.command
+				if entry.args != "" {
+					insert += " "
+				}
+			}
+			entries = append(entries, chatHelpRow{Key: key, About: entry.about, Insert: insert})
+		}
+		add(section.title, entries)
+	}
+	var keys []chatHelpRow
+	for _, key := range chatHelpKeys {
+		about := strings.ReplaceAll(key[1], "`", "")
+		if matches(key[0], about) {
+			keys = append(keys, chatHelpRow{Key: key[0], About: about})
+		}
+	}
+	if matches("", chatHelpCommandFiles) {
+		keys = append(keys, chatHelpRow{Key: "Prompt files", About: strings.TrimPrefix(chatHelpCommandFiles, "Prompt files in ")})
+	}
+	add("Keys", keys)
+	return rows
 }

@@ -132,8 +132,8 @@ func chatDiffPaneWidth(d *chatDiffState, width, height int) int {
 	if d == nil || d.mode == chatDiffPaneForcedOff || !chatDiffSideFits(width, height) {
 		return 0
 	}
-	if d.mode == chatDiffPaneAuto && len(d.changes) == 0 {
-		return 0
+	if d.mode == chatDiffPaneAuto && (len(d.changes) == 0 || !chatDiffWorthShowing(d)) {
+		return 0 // a small change shows as a badge below the input box instead
 	}
 	return min(max(width*2/5, 44), 100)
 }

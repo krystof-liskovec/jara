@@ -117,7 +117,7 @@ func TestChatModelsAreAsyncAndSelectionChangesNextTurnOnlyLocally(t *testing.T) 
 	if u.effectiveModel != "configured-default" || u.nextModel != "gpt-6-codex" {
 		t.Fatalf("selection should be queued separately from effective model: current=%q next=%q", u.effectiveModel, u.nextModel)
 	}
-	if !strings.Contains(u.status(), "Model: configured-default") || !strings.Contains(u.status(), "Next turns model: GPT-6 Codex") {
+	if !strings.Contains(u.status(), "· configured-default") || !strings.Contains(u.status(), "Next turns model: GPT-6 Codex") {
 		t.Fatalf("status did not distinguish current and selected models: %q", u.status())
 	}
 	if _, err := u.line("Use selected model"); err != nil {
@@ -248,7 +248,7 @@ func TestChatModelListFailureAndResumeModel(t *testing.T) {
 	if err := u.response(appMessage{ID: resumeRequest.ID, Result: json.RawMessage(`{"model":"gpt-6-codex","thread":{"id":"thread-resumed","turns":[]}}`)}); err != nil {
 		t.Fatal(err)
 	}
-	if u.effectiveModel != "gpt-6-codex" || !strings.Contains(u.status(), "Model: gpt-6-codex") {
+	if u.effectiveModel != "gpt-6-codex" || !strings.Contains(u.status(), "· gpt-6-codex") {
 		t.Fatalf("resume model was not reflected in status: model=%q status=%q", u.effectiveModel, u.status())
 	}
 }

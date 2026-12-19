@@ -26,6 +26,8 @@ type chatTerminalOutput struct {
 	viewStarts  []int
 	viewTrimmed bool // whether viewLines starts with the trimmed notice
 
+	staleEntries int // leading entries from before a reconnect; see MarkChatStale
+
 	expanded map[string]bool // tool calls opened with a click; kept across ClearChat
 	toolSeq  int             // names tool calls that came without an ID
 }
@@ -85,7 +87,7 @@ func (o *chatTerminalOutput) appendAt(role, text string, at time.Time) {
 		return
 	}
 	var entry *chatTerminalEntry
-	if count := len(o.entries); count > 0 && o.entries[count-1].role == role && o.entries[count-1].agent == o.agent && o.entries[count-1].tool == nil {
+	if count := len(o.entries); count > 0 && o.entries[count-1].role == role && o.entries[count-1].agent == o.agent && o.entries[count-1].tool == nil && role != "event" {
 		entry = o.entries[count-1]
 	} else {
 		entry = &chatTerminalEntry{role: role, agent: o.agent, at: at}
@@ -184,6 +186,7 @@ func (o *chatTerminalOutput) enforceLimit() {
 			o.bytes -= o.entries[0].bytes
 			o.entries[0] = nil
 			o.entries = o.entries[1:]
+			o.staleEntries = max(0, o.staleEntries-1)
 			o.trimmed = true
 			continue
 		}
@@ -257,7 +260,7 @@ func (o *chatTerminalOutput) transcriptLines(width int) []chatViewLine {
 		if !continued && chatViewNeedsMessageGap(previousRole, entry.role) {
 			lines = append(lines, chatViewLine{kind: "message-gap"})
 		}
-		if !continued {
+		if !continued && entry.role != "event" {
 			lines = append(lines, entry.headerLines(day, width)...)
 		}
 		previousRole, previousAgent = entry.role, entry.agent
@@ -289,6 +292,8 @@ func (o *chatTerminalOutput) entryLines(entry *chatTerminalEntry, width int) []c
 	if entry.viewWidth != width {
 		if entry.tool != nil {
 			entry.view = o.toolLines(entry, width)
+		} else if entry.role == "event" {
+			entry.view = chatEventLines(entry, width)
 		} else {
 			entry.view = entry.bodyLines(width)
 		}
