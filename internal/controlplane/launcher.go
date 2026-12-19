@@ -216,8 +216,8 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 				Ask: &tui.Question{Prompt: "Stop " + ws.Name + "? " + warn, Options: []tui.Item{{Icon: "■", Title: "Stop it"}}}},
 				LauncherAction{Kind: "stop", Workspace: ws.Name})
 		} else {
-			add(tui.Item{Icon: "×", Title: "Delete workspace", Detail: "hides it; its history is kept", Tone: tui.ToneWarn,
-				Ask: &tui.Question{Prompt: "Delete " + ws.Name + "? Its conversations and checkpoints are kept.",
+			add(tui.Item{Icon: "×", Title: "Delete workspace", Detail: "with its conversations and checkpoints", Tone: tui.ToneWarn,
+				Ask: &tui.Question{Prompt: "Delete " + ws.Name + " with its conversations and checkpoints? They cannot be recovered.",
 					Options: []tui.Item{{Icon: "×", Title: "Delete it"}}}},
 				LauncherAction{Kind: "delete", Workspace: ws.Name})
 		}
@@ -354,7 +354,7 @@ func (a LauncherAction) Do(home string) (string, error) {
 		if _, err := Admin(home, AdminRequest{Command: "workspace-delete", Target: a.Workspace}); err != nil {
 			return "", err
 		}
-		return "Deleted " + a.Workspace + "; its history is kept.", nil
+		return "Deleted " + a.Workspace + " with its conversations and checkpoints.", nil
 	case "move":
 		if _, err := Admin(home, AdminRequest{Command: "stop", Target: a.Workspace}); err != nil {
 			return "", err

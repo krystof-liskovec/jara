@@ -62,8 +62,8 @@ func TestCollectingAMirrorPacksItsCheckpoints(t *testing.T) {
 	}
 }
 
-// Deleting a workspace removes its mirror and checkpoints; a mirror left
-// by a workspace deleted before is removed by the maintenance.
+// Deleting a workspace removes its mirror and what the store kept of it;
+// a mirror left by a workspace deleted before is removed by jara cp gc.
 func TestADeletedWorkspaceLosesItsMirror(t *testing.T) {
 	s, one, _, w := checkpointServer(t)
 	ctx := context.Background()
@@ -73,6 +73,9 @@ func TestADeletedWorkspaceLosesItsMirror(t *testing.T) {
 	}
 	if _, err = s.store.RecordCheckpoint(ctx, cpstore.Checkpoint{Workspace: w.ID, Epoch: 1, Machine: one.machine.ID,
 		Kind: cpstore.CheckpointTurn, Ref: "r", Commit: "c"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.store.AppendEvents(ctx, w.ID, "th", []cpstore.Event{{Seq: 1, At: 1, Epoch: 1, Kind: "user.message", Data: []byte(`{}`)}}); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.store.SetLeaseState(ctx, w.ID, one.machine.ID, 1, cpstore.LeaseReleased, "test"); err != nil {
@@ -87,16 +90,36 @@ func TestADeletedWorkspaceLosesItsMirror(t *testing.T) {
 	if list, _ := s.store.Checkpoints(ctx, w.ID, 10); len(list) != 0 {
 		t.Fatalf("checkpoints left: %v", list)
 	}
+	if got, _ := s.store.Events(ctx, "th", 0, 0); len(got) != 0 {
+		t.Fatalf("events left: %d", len(got))
+	}
 
 	// As if deleted before mirrors went with their workspace.
 	if _, err = s.mirror(w.ID); err != nil {
 		t.Fatal(err)
 	}
 	a := &AdminAnswer{}
-	if err = s.collectAdmin(ctx, AdminRequest{Command: "gc"}, a); err != nil || !strings.Contains(a.Value, "(deleted): removed") {
+	if err = s.collectAdmin(ctx, AdminRequest{Command: "gc"}, a); err != nil || !strings.Contains(a.Value, "(deleted): removed its mirror") {
 		t.Fatalf("jara cp gc: %q %v", a.Value, err)
 	}
 	if _, err = os.Stat(mirror); !os.IsNotExist(err) {
 		t.Fatalf("the old mirror is still there: %v", err)
+	}
+}
+
+// Without a terminal to ask on, deleting needs --yes.
+func TestDeletingAWorkspaceWithoutATerminalNeedsYes(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	err = deleteWorkspaceCommand(t.TempDir(), []string{"demo"}, r)
+	if err == nil || !strings.Contains(err.Error(), "--yes") {
+		t.Fatalf("deleted without asking: %v", err)
+	}
+	if err = deleteWorkspaceCommand(t.TempDir(), []string{"demo", "--force"}, r); err == nil || !strings.Contains(err.Error(), "use ") {
+		t.Fatalf("an unknown flag: %v", err)
 	}
 }

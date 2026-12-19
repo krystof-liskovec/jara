@@ -40,7 +40,7 @@ Machines:
 
 Workspaces:
   jara cp connect [WORKSPACE]                   the launcher, or a chat window (what phone keys run)
-  jara cp workspaces [add NAME ORIGIN [--branch B] [--labels a,b] | branch NAME [NEW] | delete NAME]
+  jara cp workspaces [add NAME ORIGIN [--branch B] [--labels a,b] | branch NAME [NEW] | delete NAME [--yes]]
   jara cp open WORKSPACE [--on MACHINE] [--prompt TEXT]   run it on a worker, or a serving client
   jara cp stop WORKSPACE                        stop its session, release its lease
   jara cp folders CLIENT [add PATH]             a serving client's Git checkouts; add one as a workspace

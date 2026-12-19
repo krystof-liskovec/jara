@@ -1,12 +1,15 @@
 package controlplane
 
 import (
+	"bufio"
 	"context"
 	"flag"
 	"fmt"
 	"os"
 	"strings"
 	"text/tabwriter"
+
+	"golang.org/x/term"
 
 	"krystof.liskovec/jara/internal/cpstore"
 )
@@ -67,7 +70,8 @@ func (s *Server) workspaceAdmin(ctx context.Context, r AdminRequest, a *AdminAns
 		if err = s.store.DeleteWorkspace(ctx, w.ID, "owner"); err != nil {
 			return err
 		}
-		return s.removeMirror(ctx, w.ID)
+		_, err = s.purgeWorkspace(ctx, w.ID)
+		return err
 	case "stop":
 		return s.stop(ctx, r.Target)
 	case "workspace-branch":
@@ -96,12 +100,8 @@ func workspacesCommand(home string, args []string) error {
 		fmt.Printf("Made %s from %s's latest checkpoint, on the branch %s. Start it with jara cp open %s.\n", w.Name, args[1], w.Branch, w.Name)
 		return nil
 	}
-	if len(args) == 2 && args[0] == "delete" {
-		if _, err := Admin(home, AdminRequest{Command: "workspace-delete", Target: args[1]}); err != nil {
-			return err
-		}
-		fmt.Printf("Deleted %s; its conversations and checkpoints are kept.\n", args[1])
-		return nil
+	if len(args) >= 2 && args[0] == "delete" {
+		return deleteWorkspaceCommand(home, args[1:], os.Stdin)
 	}
 	if len(args) > 0 && args[0] == "add" {
 		f := flag.NewFlagSet("jara cp workspaces add", flag.ContinueOnError)
@@ -191,4 +191,29 @@ func dash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// deleteWorkspaceCommand is jara cp workspaces delete NAME [--yes]: it asks
+// first, as the workspace's conversations and checkpoints go with it.
+func deleteWorkspaceCommand(home string, args []string, in *os.File) error {
+	name, yes := args[0], len(args) == 2 && args[1] == "--yes"
+	if len(args) > 2 || (len(args) == 2 && !yes) {
+		return fmt.Errorf("use jara cp workspaces delete NAME [--yes]")
+	}
+	if !yes {
+		if !term.IsTerminal(int(in.Fd())) {
+			return fmt.Errorf("deleting %s removes its conversations and checkpoints for good; confirm with --yes", name)
+		}
+		fmt.Printf("Delete %s with its conversations and checkpoints? They cannot be recovered. [y/N] ", name)
+		answer, _ := bufio.NewReader(in).ReadString('\n')
+		if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
+			fmt.Println("Kept it.")
+			return nil
+		}
+	}
+	if _, err := Admin(home, AdminRequest{Command: "workspace-delete", Target: name}); err != nil {
+		return err
+	}
+	fmt.Printf("Deleted %s with its conversations and checkpoints.\n", name)
+	return nil
 }

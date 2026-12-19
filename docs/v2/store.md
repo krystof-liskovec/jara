@@ -157,8 +157,8 @@ files (details in the design's provider retention section):
 Defaults:
 
 - **Conversations, event segments and native session files** are kept as long
-  as their workspace exists, without thinning. `jara workspace delete`
-  removes them after confirmation, as in v1. A conversation can be archived
+  as their workspace exists, without thinning. `jara cp workspaces delete`
+  removes them with the workspace (below). A conversation can be archived
   (hidden), not partly deleted.
 - **Native files are kept whole**, one file per agent session, appended in
   place; compressing them is left for phase 7.
@@ -168,10 +168,13 @@ Defaults:
   across checkpoints) and drops what no ref reaches: at most weekly per
   mirror, only when its checkpoints changed, with pushes to it waiting.
   `jara cp gc [WORKSPACE]` does it now and shows the size before and after.
-- **A deleted workspace's mirror and checkpoints** go when it is deleted
-  (nothing restores one; a branch of it keeps its own copy of the
-  checkpoint it started from); the maintenance removes those left by
-  workspaces deleted before.
+- **A deleted workspace** loses its mirror, conversations (events and native
+  session files), checkpoints, waiting work and MCP servers when it is
+  deleted: nothing restores one, and a branch of it keeps its own copy of
+  the checkpoint it started from. Its hidden row stays for the audit log.
+  The maintenance (and `jara cp gc`) removes what workspaces deleted before
+  kept. A client that worked on one offline can neither resume its lease
+  nor upload its events as a fork; they stay on the client.
 - **Releases**: publishing one removes those older than the two newest
   (except the one the CP runs), with their files.
 - **The supervisor's files**: installed versions that `current`, `previous`

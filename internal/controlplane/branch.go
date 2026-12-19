@@ -53,7 +53,7 @@ func (s *Server) branchWorkspace(ctx context.Context, parentName, name string) (
 	}
 	if err = seed(); err != nil {
 		if s.store.DeleteWorkspace(ctx, w.ID, "owner") == nil {
-			_ = s.removeMirror(ctx, w.ID)
+			_, _ = s.purgeWorkspace(ctx, w.ID)
 		}
 		return cpstore.Workspace{}, err
 	}

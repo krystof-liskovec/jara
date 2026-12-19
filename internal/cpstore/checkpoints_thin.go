@@ -90,13 +90,3 @@ func (s *Store) DeletedWorkspaces(ctx context.Context) ([]string, error) {
 	}
 	return ids, rows.Err()
 }
-
-// ForgetCheckpoints forgets every checkpoint of a deleted workspace, whose
-// mirror is gone.
-func (s *Store) ForgetCheckpoints(ctx context.Context, workspace string) error {
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`DELETE FROM checkpoints WHERE workspace = ?
-			AND workspace IN (SELECT id FROM workspaces WHERE deleted_at IS NOT NULL)`, workspace)
-		return err
-	})
-}

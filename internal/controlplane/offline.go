@@ -59,6 +59,9 @@ func (s *Server) forkEvents(ctx context.Context, l *link, params json.RawMessage
 		events = append(events, cpstore.Event{Seq: e.Seq, At: e.At, Epoch: e.Epoch, Machine: l.machine.ID, Kind: e.Kind, Data: e.Data})
 	}
 	id, acked, err := s.store.Fork(ctx, p.Workspace, p.Conversation, l.machine.ID, p.Epoch, p.FirstSeq-1, events)
+	if errors.Is(err, cpstore.ErrWorkspaceDeleted) {
+		return nil, wire.Errorf(wire.ReasonNotPermitted, "%s was deleted", p.Workspace)
+	}
 	var gap *cpstore.GapError
 	if errors.As(err, &gap) {
 		e := wire.Errorf(wire.ReasonGap, "%s", gap.Error())

@@ -44,17 +44,19 @@ func (s *Server) mirrorLoop(ctx context.Context) {
 		case <-time.After(time.Minute): // after the start's work
 		}
 		deleted := s.deletedWorkspaces(ctx)
+		for workspace := range deleted {
+			if _, err := s.purgeWorkspace(ctx, workspace); err != nil {
+				s.log.Printf("remove what the deleted workspace %s kept: %v", workspace, err)
+			}
+		}
 		for _, workspace := range s.mirrorList() {
 			if ctx.Err() != nil {
 				return
 			}
-			var err error
 			if deleted[workspace] {
-				err = s.removeMirror(ctx, workspace)
-			} else {
-				_, err = s.collectMirror(ctx, workspace, false)
+				continue
 			}
-			if err != nil {
+			if _, err := s.collectMirror(ctx, workspace, false); err != nil {
 				s.log.Printf("maintain the mirror of %s: %v", workspace, err)
 			}
 		}
@@ -90,25 +92,32 @@ func (s *Server) deletedWorkspaces(ctx context.Context) map[string]bool {
 	return deleted
 }
 
-// removeMirror removes a deleted workspace's mirror and forgets its
-// checkpoints; nothing can bring the workspace back. A branch of it has
-// its own copy of the checkpoint it started from.
-func (s *Server) removeMirror(ctx context.Context, workspace string) error {
+// purgeWorkspace removes what a deleted workspace kept: its mirror, and
+// its conversations, checkpoints, waiting work and MCP servers in the
+// store; nothing can bring the workspace back. A branch of it has its own
+// copy of the checkpoint it started from. It says what went, "" if nothing.
+func (s *Server) purgeWorkspace(ctx context.Context, workspace string) (string, error) {
 	lock := s.mirrorLock(workspace)
 	lock.Lock()
 	defer lock.Unlock()
 	dir := filepath.Join(s.home, "mirrors", workspace+".git")
 	size := dirSize(dir)
 	if err := os.RemoveAll(dir); err != nil {
-		return err
+		return "", err
 	}
-	if err := s.store.ForgetCheckpoints(ctx, workspace); err != nil {
-		return err
-	}
+	n, err := s.store.PurgeWorkspace(ctx, workspace)
+	var parts []string
 	if size > 0 {
-		s.log.Printf("removed the mirror of the deleted workspace %s (%s)", workspace, humanSize(size))
+		parts = append(parts, "its mirror ("+humanSize(size)+")")
 	}
-	return nil
+	if n > 0 {
+		parts = append(parts, fmt.Sprintf("%d conversation(s)", n))
+	}
+	note := strings.Join(parts, " and ")
+	if note != "" {
+		s.log.Printf("removed %s of the deleted workspace %s", note, workspace)
+	}
+	return note, err
 }
 
 // collectMirror thins the workspace's checkpoints and collects its mirror's
@@ -185,17 +194,24 @@ func (s *Server) collectAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 			names[w.ID] = w.Name
 		}
 	}
-	deleted := s.deletedWorkspaces(ctx)
 	var lines []string
-	for _, id := range list {
-		name, note := names[id], ""
-		var err error
-		if deleted[id] {
-			name, note = id+" (deleted)", "removed, "+humanSize(dirSize(filepath.Join(s.home, "mirrors", id+".git")))
-			err = s.removeMirror(ctx, id)
-		} else {
-			note, err = s.collectMirror(ctx, id, true)
+	if r.Key == "" {
+		for id := range s.deletedWorkspaces(ctx) {
+			note, err := s.purgeWorkspace(ctx, id)
+			if err != nil {
+				note = "failed: " + err.Error()
+			}
+			if note != "" {
+				lines = append(lines, id+" (deleted): removed "+note)
+			}
 		}
+	}
+	for _, id := range list {
+		name := names[id]
+		if name == "" {
+			continue // deleted
+		}
+		note, err := s.collectMirror(ctx, id, true)
 		if err != nil {
 			note = "failed: " + err.Error()
 		}

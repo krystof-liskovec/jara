@@ -18,10 +18,11 @@ func (s *Store) HeldLease(ctx context.Context, workspace, machine string, epoch 
 
 // ResumeLease makes machine's lease at epoch run again, for a session the
 // machine kept or started offline. It fails with ErrStaleEpoch when the
-// lease has moved on since.
+// lease has moved on since, or the workspace was deleted.
 func (s *Store) ResumeLease(ctx context.Context, workspace, machine string, epoch int64) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.Exec(`UPDATE leases SET state = ?, reason = '', renewed_at = ? WHERE workspace = ? AND machine = ? AND epoch = ?`,
+		res, err := tx.Exec(`UPDATE leases SET state = ?, reason = '', renewed_at = ? WHERE workspace = ? AND machine = ? AND epoch = ?
+			AND workspace IN (SELECT id FROM workspaces WHERE deleted_at IS NULL)`,
 			LeaseRunning, s.unix(), workspace, machine, epoch)
 		if err != nil {
 			return err
@@ -59,6 +60,9 @@ func (s *Store) Fork(ctx context.Context, workspace, parent, machine string, epo
 	}
 	now := s.unix()
 	err = s.Write(ctx, func(tx *sql.Tx) error {
+		if err := notDeleted(tx, workspace); err != nil {
+			return err
+		}
 		_, err := tx.Exec(`INSERT INTO conversations (id, workspace, title, created_at, updated_at, last_seq, last_epoch, forked_from, fork_seq)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
 			id, workspace, p.Title, now, now, base, epoch, parent, base)
