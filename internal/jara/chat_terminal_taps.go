@@ -11,6 +11,10 @@ import (
 // label, and tool call rows.
 func (t *chatTerminal) tap(column, row int) (done bool, err error) {
 	action := t.targets.target(row, column)
+	if t.help != nil {
+		t.tapHelp(action) // the panel is modal: a tap outside closes it
+		return false, nil
+	}
 	if action == "" {
 		return false, nil
 	}
@@ -26,6 +30,8 @@ func (t *chatTerminal) tap(column, row int) (done bool, err error) {
 		return t.u.line("/" + action)
 	case action == "diff":
 		t.u.runChatDiffCommand()
+		t.scroll(0)
+	case action == "follow":
 		t.scroll(0)
 	case action == "diff-close":
 		t.u.diff.hideOnScreen()
@@ -64,7 +70,9 @@ func (t *chatTerminal) toggleToolCall(key string) {
 	}
 	// Keep the first visible row; the scroll offset counts up from the end.
 	start := max(0, before-rows-t.scrollOffset)
-	t.scroll(max(0, len(out.transcriptLines(out.width))-rows-start))
+	after := len(out.transcriptLines(out.width))
+	t.scroll(max(0, after-rows-start))
+	t.follow.rows = after // the opened rows are no new output
 }
 
 // chatApprovalGrace is how long after an approval appears its shortcut keys

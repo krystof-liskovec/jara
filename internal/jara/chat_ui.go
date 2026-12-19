@@ -297,7 +297,12 @@ func (u *chatUI) response(m appMessage) error {
 		if !chatUIIsInteractive(u) {
 			u.print("\nConversation " + u.thread + "\n")
 		}
+		u.replaceStaleTranscript() // in the same step, so the screen never shows it empty
 		u.renderChatHistory(r.Thread.Turns)
+		if event := u.reconnectEvent; event[1] != "" {
+			u.reconnectEvent = [2]string{}
+			u.printEvent(event[0], event[1], "")
+		}
 		u.refreshGitDiff()
 		if u.afterHistory != "" {
 			// An empty conversation shows the note on its welcome screen

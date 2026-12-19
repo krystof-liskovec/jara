@@ -55,6 +55,11 @@ type chatTerminal struct {
 	lastApprovalCountdown string
 	question              chatQuestionMenu
 	screen                chatScreenState
+
+	help   *chatHelpState // the help panel, while open
+	search chatSearch     // the transcript search
+	follow chatFollow     // new output below a window scrolled back
+	chrome chatChromeCache
 }
 
 func newChatTerminal(u *chatUI, output *os.File) *chatTerminal {

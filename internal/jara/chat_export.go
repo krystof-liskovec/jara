@@ -87,7 +87,7 @@ func (o *chatTerminalOutput) ChatMarkdown() string {
 
 // ClearChat empties the transcript for /clear and /rewind.
 func (o *chatTerminalOutput) ClearChat() {
-	o.entries, o.bytes, o.trimmed = nil, 0, false
+	o.entries, o.bytes, o.trimmed, o.staleEntries = nil, 0, false, 0
 	o.viewLines, o.viewStarts, o.viewDirty = nil, nil, true
 }
 

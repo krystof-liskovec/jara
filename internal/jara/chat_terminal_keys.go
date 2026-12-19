@@ -28,6 +28,8 @@ type chatTerminalKeyEvent struct {
 	withKey       bool    // an Escape that came with the next key, perhaps as Alt
 	leave         bool    // Ctrl+D: leave on an empty input box, else delete
 	tap           *[2]int // column and row of a left click or tap, from zero
+	find          bool    // Ctrl+F searches the transcript
+	help          bool    // F1 shows the help panel
 	limitReached  bool
 }
 
@@ -87,6 +89,9 @@ func (p *chatTerminalKeyParser) feed(data []byte) []chatTerminalKeyEvent {
 			p.buffer = p.buffer[1:]
 		case 0x04:
 			events = append(events, chatTerminalKeyEvent{leave: true})
+			p.buffer = p.buffer[1:]
+		case 0x06: // Ctrl+F searches the transcript
+			events = append(events, chatTerminalKeyEvent{find: true})
 			p.buffer = p.buffer[1:]
 		case 0x16: // Ctrl+V attaches an image from the clipboard
 			events = append(events, editorEvent(chatEditorClipboardImage))
@@ -236,6 +241,8 @@ func (p *chatTerminalKeyParser) escapeEvent(sequence string) *chatTerminalKeyEve
 		return event
 	}
 	switch chatFunctionKey(sequence) {
+	case 1:
+		return &chatTerminalKeyEvent{help: true}
 	case 2:
 		event := editorEvent(chatEditorModelPicker)
 		return &event
@@ -279,6 +286,8 @@ func (p *chatTerminalKeyParser) escapeEvent(sequence string) *chatTerminalKeyEve
 		return &event
 	case "\x1b[99;5u", "\x1b[99;5:1u", "\x1b[27;5;99~":
 		return &chatTerminalKeyEvent{interrupt: true}
+	case "\x1b[102;5u", "\x1b[102;5:1u", "\x1b[27;5;102~":
+		return &chatTerminalKeyEvent{find: true}
 	case "\x1b[118;5u", "\x1b[118;5:1u", "\x1b[27;5;118~":
 		event := editorEvent(chatEditorClipboardImage)
 		return &event

@@ -21,6 +21,9 @@ func (t *chatTerminal) handleKey(event chatTerminalKeyEvent) (done bool, err err
 		}
 		event.input = &chatEditorInput{Key: chatEditorDelete}
 	}
+	if t.handleOverlayKey(event) {
+		return false, nil
+	}
 	if event.input != nil && event.input.Key == chatEditorEscape && !u.diff.fullScreen() {
 		return false, t.handleEscape(*event.input, !event.withKey)
 	}
@@ -296,7 +299,9 @@ func (t *chatTerminal) submit(value string) (done bool, err error) {
 	if sent, err := t.submitToAgent(value); sent || err != nil {
 		return false, err
 	}
-	if line := strings.TrimSpace(value); line != "" {
+	if line := strings.TrimSpace(value); line != "" && !u.composing && t.openOverlayCommand(line) {
+		return false, nil
+	} else if line != "" {
 		isCommand := strings.HasPrefix(line, "/") && !strings.HasPrefix(line, "//")
 		wasBusy, wasReady, queuedOffline := u.busy, u.threadReady, u.chatOffline() && !isCommand
 		busyControl := wasBusy && (line == "/new" || strings.HasPrefix(line, "/resume ") || line == "/compose")

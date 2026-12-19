@@ -94,3 +94,30 @@ func chatDiffQuestion(d *chatDiffState) string {
 		return lead + strings.Join(names, ", ") + ": "
 	}
 }
+
+// chatDiffPaneAutoRows is how many rows of diff one changed file needs for
+// the pane to open by itself; a smaller change shows as a badge.
+const chatDiffPaneAutoRows = 10
+
+// chatDiffWorthShowing reports whether the changes fill the pane enough
+// for it to open by itself: two files or more, or one long diff.
+func chatDiffWorthShowing(d *chatDiffState) bool {
+	switch changes := d.visible(); len(changes) {
+	case 0:
+		return false
+	case 1:
+		// The title, a blank row and the file's header come before its diff.
+		return len(chatDiffLines(d, 0))-3 >= chatDiffPaneAutoRows
+	}
+	return true
+}
+
+// chatDiffBadge sums up changes the pane does not show, such as
+// "Changes · 1 file · +1 −1", for the row below the input box; a tap or F4
+// opens the pane.
+func chatDiffBadge(d *chatDiffState, width, height int) string {
+	if len(d.visible()) == 0 || chatDiffPaneWidth(d, width, height) > 0 || chatDiffFullScreen(d, width, height) {
+		return ""
+	}
+	return strings.TrimSpace(chatDiffLines(d, 0)[0].text)
+}

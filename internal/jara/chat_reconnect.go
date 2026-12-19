@@ -31,6 +31,10 @@ type chatReconnectState struct {
 	reconnectStop chan struct{}
 	sessionEnded  bool   // the session stopped on purpose; do not restart it
 	moveNotice    string // shown once a move to another place connects
+	// reconnectFailures counts failed attempts since the connection
+	// dropped; the header shows the session offline once one failed.
+	reconnectFailures int
+	reconnectEvent    [2]string // the kind and label of the divider after the resumed history
 }
 
 var chatReconnectDelays = []time.Duration{
@@ -71,13 +75,15 @@ func (u *chatUI) connectionLost(cause error) bool {
 	if u.sessionEnded {
 		return false
 	}
-	u.startReconnect(u.reconnect, "Reconnecting", "Connection to the Jara session was lost ("+chatText(cause.Error())+"). Reconnecting; prompts you send wait in the queue. /quit stops waiting.\n")
+	u.startReconnect(u.reconnect, "Reconnecting", "connection lost",
+		"Reconnecting ("+chatText(cause.Error())+"); prompts you send wait in the queue. /quit stops waiting.")
 	return true
 }
 
 // startReconnect leaves the current connection and connects again with
-// connect, retrying with backoff.
-func (u *chatUI) startReconnect(connect chatReconnector, label, message string) {
+// connect, retrying with backoff. The transcript marks the moment with a
+// divider labeled event, detail below it.
+func (u *chatUI) startReconnect(connect chatReconnector, label, event, detail string) {
 	old := u.c
 	go old.close()
 	u.c = offlineChatConnection()
@@ -87,7 +93,8 @@ func (u *chatUI) startReconnect(connect chatReconnector, label, message string) 
 	u.items = map[string]json.RawMessage{}
 	u.chatTurnState = chatTurnState{busy: true}
 	u.setActivityLabel(label)
-	u.printRole("system", message)
+	u.printEvent(chatEventNote, event, detail)
+	u.reconnectFailures = 0
 	u.reconnectRuns = make(chan chatReconnectResult, 1)
 	u.reconnectStop = make(chan struct{})
 	go runChatReconnect(connect, u.thread, u.reconnectRuns, u.reconnectStop)
@@ -158,6 +165,7 @@ func runChatReconnect(reconnect chatReconnector, thread string, results chan<- c
 // acceptReconnect applies one reconnect attempt.
 func (u *chatUI) acceptReconnect(result chatReconnectResult) error {
 	if result.err != nil {
+		u.reconnectFailures++
 		u.setActivityLabel(fmt.Sprintf("Reconnecting (retry in %s)", result.retry.Round(time.Second)))
 		return nil
 	}
@@ -169,6 +177,7 @@ func (u *chatUI) acceptReconnect(result chatReconnectResult) error {
 // which may now run on another machine.
 func (u *chatUI) adoptReconnect(result chatReconnectResult) {
 	u.reconnectRuns, u.reconnectStop = nil, nil
+	u.reconnectFailures = 0
 	u.c = result.conn
 	u.connected = result.ready.Initialized
 	u.attachedTurnActive = result.ready.ActiveTurn
@@ -180,11 +189,15 @@ func (u *chatUI) adoptReconnect(result chatReconnectResult) {
 	if u.thread == "" {
 		u.thread = result.ready.Conversation
 	}
-	// Resuming reloads the whole history, so start from an empty transcript.
-	if transcript, ok := u.out.(interface{ ClearChat() }); ok {
-		transcript.ClearChat()
+	// Resuming reloads the whole history. Until it arrives the transcript
+	// stays on screen, dimmed, rather than flashing empty.
+	if transcript, ok := u.out.(interface{ MarkChatStale() }); ok {
+		transcript.MarkChatStale()
 	}
-	u.afterHistory = "Reconnected to the Jara session.\n"
+	u.reconnectEvent = [2]string{chatEventNote, "reconnected"}
+	if result.ready.Machine != "" && u.machine != "" && result.ready.Machine != u.machine {
+		u.reconnectEvent = [2]string{chatEventMove, "moved to " + chatText(result.ready.Machine)}
+	}
 	// The conversation may now run on another machine, with its checkout
 	// at another path.
 	if result.ready.CWD != "" {

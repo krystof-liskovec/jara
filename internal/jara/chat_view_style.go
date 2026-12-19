@@ -58,8 +58,12 @@ func chatViewLineStyle(kind, role string, selected bool, palette menuPalette) (b
 		fg, bold = palette.green, "\x1b[1m"
 	case "activity-progress":
 		fg = menuSelectionText(palette.canvas)
-	case "controls":
+	case "controls", "stale", "header", "event":
 		fg = palette.muted
+	case "event-move":
+		fg, bold = palette.accent, "\x1b[1m"
+	case "new-below":
+		bg, fg, bold = palette.surface, palette.accent, "\x1b[1m"
 	case "role-user":
 		bg, fg, bold = palette.canvas, palette.green, "\x1b[1m"
 	case "role-assistant", "heading", "bullet":

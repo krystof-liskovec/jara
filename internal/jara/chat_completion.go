@@ -113,30 +113,50 @@ func chatCompletionCandidates(text string, cursor int, context chatCompletionCon
 	if strings.ContainsRune(text, ' ') {
 		return argumentCompletions(text, context)
 	}
-	var candidates []chatEditorCandidate
 	commands := append(slices.Clip(chatCommandCompletions), context.Commands...)
 	for _, command := range commands {
-		if !strings.HasPrefix(strings.ToLower(command.name), lower) {
-			continue
-		}
-		// An exact, unambiguous command is already complete; leaving it
-		// submission-ready avoids forcing a redundant second Enter.
+		// An exact, unambiguous command is already complete; closing the menu
+		// leaves it submission-ready rather than forcing a second Enter.
 		if strings.EqualFold(command.name, text) && !hasLongerCommandPrefix(command.name, commands) {
+			return nil
+		}
+	}
+	type scored struct {
+		candidate chatEditorCandidate
+		score     int
+	}
+	var matches []scored
+	query := strings.TrimPrefix(lower, "/")
+	for _, command := range commands {
+		score := chatFuzzyScore(strings.TrimPrefix(command.name, "/"), query)
+		if score == 0 {
 			continue
 		}
-		replacement, appendText := command.name, ""
+		appendText := ""
 		if command.arguments {
 			appendText = " "
 		}
-		candidates = append(candidates, chatEditorCandidate{
+		matches = append(matches, scored{score: score, candidate: chatEditorCandidate{
 			choice:      chatCompletionChoice{Value: command.name, Description: command.description},
 			start:       0,
 			end:         len(text),
-			replacement: replacement,
+			replacement: command.name,
 			append:      appendText,
-		})
+		}})
+	}
+	// The best matches first; equal ones keep the /help order.
+	slices.SortStableFunc(matches, func(a, b scored) int { return b.score - a.score })
+	candidates := make([]chatEditorCandidate, len(matches))
+	for index, match := range matches {
+		candidates[index] = match.candidate
 	}
 	return candidates
+}
+
+// chatCommandCount is how many commands the slash menu searches: the
+// built-in ones and the custom prompt files.
+func chatCommandCount(context chatCompletionContext) int {
+	return len(chatCommandCompletions) + len(context.Commands)
 }
 
 // hasLongerCommandPrefix reports whether another of commands, built-in or

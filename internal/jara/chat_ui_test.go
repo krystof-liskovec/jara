@@ -47,8 +47,8 @@ func TestChatStatusAndHelpWhileRunning(t *testing.T) {
 		t.Fatalf("commands unexpectedly sent protocol request: %s", wire.String())
 	}
 	for _, want := range []string{
-		"/compose", "/send", "/discard", "Connection: connected", "Session runtime:",
-		"State: waiting", "Turn: turn-test", "Pending approvals: 1", "grantRoot",
+		"/compose", "/send", "/discard", "Runs on this device", "Connection: connected · session up",
+		"State: waiting · turn 3s", "Pending approvals: 1", "grantRoot",
 		"config.toml", "Apply requested patch", "Unknown command: /mystery",
 	} {
 		if !strings.Contains(out.String(), want) {

@@ -1,7 +1,6 @@
 package jara
 
 import (
-	"fmt"
 	"math"
 	"os"
 	"strconv"
@@ -101,117 +100,17 @@ func paintChatShimmer(text string, tick int, base, glow, bg, bold string) string
 	return b.String()
 }
 
-// The activity row shows an animated glyph, the label with a trailing
-// ellipsis under a sweeping shimmer, and muted details in parentheses, e.g.
-// "✿ Thinking… (12s · ctrl+c to interrupt)". Each turn picks one animation;
-// JARA_SPINNER=flower, sun, explosion, comet, chomper, snake, pi or
-// visualizer keeps one. An animation's
-// frames are all as wide and have no emoji presentation, so the row never
-// shifts.
-type chatSpinner struct {
-	name   string
-	frames []string
-	bounce bool // play forwards then backwards instead of restarting
-	hold   int  // ticks each frame shows; 0 means one
-}
+// The activity row shows a spinner, the label with a trailing ellipsis
+// under a sweeping shimmer, and muted details in parentheses, e.g.
+// "⠹ Thinking… (12s · ctrl+c to interrupt)". The spinner is one braille
+// cell, the same as the launcher's wait screen, so the row never shifts.
+//
+// The frames match internal/tui's spinner; once the shared theme package
+// exports one, use it here.
+var chatSpinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 
-var chatSpinners = []chatSpinner{
-	{name: "flower", frames: []string{"·", "∘", "✾", "❀", "✿"}, bounce: true},               // a bud opens and closes
-	{name: "sun", frames: []string{"◡", "◒", "●", "☼"}, bounce: true},                       // rises, shines, sets
-	{name: "explosion", frames: []string{"·", "•", "✦", "✸", "✹", "✺", "❋", "⁙", "⁘", "∙"}}, // bursts, scatters
-	// A comet streaks across the row, its tail fading behind it.
-	{name: "comet", frames: []string{"●     ", "•●    ", "·•●   ", " ·•●  ", "  ·•● ", "   ·•●", "    ·•", "     ·"}},
-	// A mouth eats an endless row of dots: open as one arrives, closed once
-	// it is eaten while the rest move up, so the loop never jumps.
-	{name: "chomper", frames: []string{"C· · ·", "O · · "}, hold: 2},
-	{name: "snake", frames: chatSnakeFrames(), hold: 2},
-	{name: "pi", frames: chatPiFrames(), hold: 2},
-	{name: "visualizer", frames: chatVisualizerFrames()}, // bars dance like an audio visualizer
-}
-
-// chatPiFrames estimates π with the Nilakantha series, 3 + 4/(2·3·4) −
-// 4/(4·5·6) + …, whose estimates land above and below π ever closer. From the
-// 18th it shows 3.1416, which it holds before starting over.
-func chatPiFrames() []string {
-	const steps = 24
-	frames := make([]string, steps)
-	sum := 3.0
-	for step := range frames {
-		frames[step] = fmt.Sprintf("π≈%.4f", sum)
-		n := float64(2 * (step + 1))
-		if term := 4 / (n * (n + 1) * (n + 2)); step%2 == 0 {
-			sum += term
-		} else {
-			sum -= term
-		}
-	}
-	return frames
-}
-
-// chatSnakeFrames slithers a snake across a row and through its edge, back
-// in on the other side, so the loop never jumps; its body wiggles as it goes.
-func chatSnakeFrames() []string {
-	const width = 8
-	bodies := []string{"~-~", "-~-"}
-	frames := make([]string, width) // an even count keeps the wiggle in step
-	for step := range frames {
-		snake := []rune(bodies[step%2] + ">")
-		row := []rune(strings.Repeat(" ", width))
-		for i, r := range snake {
-			row[(i+step)%width] = r
-		}
-		frames[step] = string(row)
-	}
-	return frames
-}
-
-// chatVisualizerFrames draws five bars that rise and fall at their own pace.
-// Each bar mixes two waves whose periods divide the loop, so it repeats
-// without a jump.
-func chatVisualizerFrames() []string {
-	const loop = 24
-	levels := []rune("▁▂▃▄▅▆▇█")
-	bars := []struct{ period, ripple, phase, ripplePhase float64 }{
-		{8, 12, 0.0, 1.3}, {6, 24, 2.1, 0.4}, {12, 4, 4.0, 2.2}, {4, 8, 1.1, 3.6}, {24, 6, 5.2, 0.9},
-	}
-	frames := make([]string, loop)
-	for frame := range frames {
-		row := make([]rune, len(bars))
-		for i, bar := range bars {
-			at := 2 * math.Pi * float64(frame)
-			height := 0.65*math.Sin(at/bar.period+bar.phase) + 0.35*math.Sin(at/bar.ripple+bar.ripplePhase)
-			row[i] = levels[min(len(levels)-1, max(0, int(math.Round((height+1)/2*float64(len(levels)-1)))))]
-		}
-		frames[frame] = string(row)
-	}
-	return frames
-}
-
-// chatSpinnerFor picks the turn's animation from its seed, unless
-// JARA_SPINNER names one.
-func chatSpinnerFor(seed int64) chatSpinner {
-	if name := strings.TrimSpace(os.Getenv("JARA_SPINNER")); name != "" {
-		for _, spinner := range chatSpinners {
-			if spinner.name == name {
-				return spinner
-			}
-		}
-	}
-	// Divide by the verb count so the animation does not follow the verb.
-	return chatSpinners[uint64(seed)/uint64(len(chatThinkingVerbs))%uint64(len(chatSpinners))]
-}
-
-func (s chatSpinner) glyph(frame int) string {
-	frame = max(0, frame) / max(1, s.hold)
-	if !s.bounce {
-		return s.frames[frame%len(s.frames)]
-	}
-	cycle := 2*len(s.frames) - 2
-	index := frame % cycle
-	if index >= len(s.frames) {
-		index = cycle - index
-	}
-	return s.frames[index]
+func chatSpinnerGlyph(frame int) string {
+	return chatSpinnerFrames[max(0, frame)%len(chatSpinnerFrames)]
 }
 
 func chatActivityViewLine(model chatViewModel) chatViewLine {
@@ -232,7 +131,7 @@ func chatActivityViewLine(model chatViewModel) chatViewLine {
 			details = append(details, part)
 		}
 	}
-	text := chatSpinnerFor(model.ActivitySeed).glyph(model.ActivityFrame) + " " + strings.TrimSuffix(label, "…") + "…"
+	text := chatSpinnerGlyph(model.ActivityFrame) + " " + strings.TrimSuffix(label, "…") + "…"
 	if len(details) > 0 {
 		text += " (" + strings.Join(details, " · ") + ")"
 	}

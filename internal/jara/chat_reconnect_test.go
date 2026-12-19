@@ -163,7 +163,7 @@ func TestLostConnectionSettlesItsRequests(t *testing.T) {
 	u.c = offlineChatConnection() // the connection that drops
 	u.startReconnect(func(string) (*appConnection, remoteChatServerReady, error) {
 		return nil, remoteChatServerReady{}, io.EOF
-	}, "Reconnecting", "lost\n")
+	}, "Reconnecting", "connection lost", "")
 	defer u.stopReconnecting()
 	if agent.reading || !agent.stale {
 		t.Fatalf("subagent read stays pending: %+v", agent)
@@ -183,7 +183,7 @@ func TestOfflineRequestsAreNotSent(t *testing.T) {
 	u.c = offlineChatConnection()
 	u.startReconnect(func(string) (*appConnection, remoteChatServerReady, error) {
 		return nil, remoteChatServerReady{}, io.EOF
-	}, "Reconnecting", "lost\n")
+	}, "Reconnecting", "connection lost", "")
 	defer u.stopReconnecting()
 	u.busy, u.attachedTurnActive, u.turn = true, true, "turn-1"
 	for name, send := range map[string]func() error{
