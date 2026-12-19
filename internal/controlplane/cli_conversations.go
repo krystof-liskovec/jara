@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/termout"
 )
 
 // conversationAdmin serves the conversation commands of AdminRequest.
@@ -45,7 +46,7 @@ func conversationsCommand(home string, args []string) error {
 		return conversationCommand(home, args[1:])
 	}
 	if len(args) > 1 {
-		return fmt.Errorf("use jara cp conversations [WORKSPACE | show ID [--json]]")
+		return termout.Usage("jara cp conversations [WORKSPACE | show ID [--json]]")
 	}
 	r := AdminRequest{Command: "conversations"}
 	if len(args) == 1 {
@@ -56,7 +57,7 @@ func conversationsCommand(home string, args []string) error {
 		return err
 	}
 	if len(a.Conversations) == 0 {
-		fmt.Println("No conversations yet.")
+		termout.Stdout().Info("No conversations yet.")
 		return nil
 	}
 	names := map[string]string{}
@@ -65,19 +66,19 @@ func conversationsCommand(home string, args []string) error {
 			names[ws.ID] = ws.Name
 		}
 	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tWORKSPACE\tEVENTS\tUPDATED\tTITLE")
+	table := termout.Stdout().Table("ID", "WORKSPACE", "EVENTS", "UPDATED", "TITLE")
 	for _, c := range a.Conversations {
-		fmt.Fprintf(w, "%s\t%s\t%d\t%s\t%s\n", c.ID, dash(names[c.Workspace]), c.LastSeq,
+		table.Row(c.ID, dash(names[c.Workspace]), strconv.FormatInt(int64(c.LastSeq), 10),
 			time.Unix(c.UpdatedAt, 0).Format("2006-01-02 15:04"), c.Title)
 	}
-	return w.Flush()
+	table.Flush()
+	return nil
 }
 
 func conversationCommand(home string, args []string) error {
 	raw := len(args) == 2 && args[1] == "--json"
 	if len(args) != 1 && !raw {
-		return fmt.Errorf("use jara cp conversations show ID [--json]")
+		return termout.Usage("jara cp conversations show ID [--json]")
 	}
 	a, err := Admin(home, AdminRequest{Command: "events", Target: args[0]})
 	if err != nil {

@@ -8,16 +8,16 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"os/signal"
 	"os/user"
 	"path/filepath"
 	"slices"
-	"strings"
 	"syscall"
-	"text/tabwriter"
 	"time"
 
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/usage"
 	"krystof.liskovec/jara/internal/wire"
 )
@@ -75,7 +75,7 @@ func Main(args []string) error {
 	}
 	args = args[1:]
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
-		fmt.Print(cpUsage)
+		termout.Stdout().Help(cpUsage)
 		return nil
 	}
 	switch args[0] {
@@ -107,7 +107,7 @@ func Main(args []string) error {
 	case "_health": // a container health check: the daemon answers
 		a, err := Admin(home, AdminRequest{Command: "version"})
 		if err == nil {
-			fmt.Println("control plane", a.Value, "answers")
+			termout.Stdout().Success("The control plane %s answers", a.Value)
 		}
 		return err
 	case "invite":
@@ -138,23 +138,24 @@ func Main(args []string) error {
 		return releaseCommand(home, args[1:])
 	case "stop":
 		if len(args) != 2 {
-			return fmt.Errorf("use jara cp stop WORKSPACE")
+			return termout.Usage("jara cp stop WORKSPACE")
 		}
 		if _, err := Admin(home, AdminRequest{Command: "stop", Target: args[1]}); err != nil {
 			return err
 		}
-		fmt.Printf("Stopped %s.\n", args[1])
+		termout.Stdout().Success("Stopped %s", args[1])
 		return nil
 	case "audit":
 		a, err := Admin(home, AdminRequest{Command: "audit"})
 		if err != nil {
 			return err
 		}
-		w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+		table := termout.Stdout().Table("TIME", "ACTOR", "ACTION", "TARGET", "DETAIL")
 		for _, e := range slices.Backward(a.Audit) {
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", time.Unix(e.At, 0).Format("2006-01-02 15:04:05"), e.Actor, e.Action, e.Target, e.Detail)
+			table.Row(time.Unix(e.At, 0).Format("2006-01-02 15:04:05"), e.Actor, e.Action, e.Target, e.Detail)
 		}
-		return w.Flush()
+		table.Flush()
+		return nil
 	case "usage":
 		a, err := Admin(home, AdminRequest{Command: "usage"})
 		if err != nil {
@@ -168,151 +169,7 @@ func Main(args []string) error {
 	case "sshd-config":
 		return sshdConfig(os.Stdout, home)
 	}
-	return fmt.Errorf("unknown command jara cp %s; see jara cp help", args[0])
-}
-
-func inviteCommand(home string, args []string) error {
-	f := flag.NewFlagSet("jara cp invite", flag.ContinueOnError)
-	worker := f.Bool("worker", false, "invite a worker (a server)")
-	client := f.Bool("client", false, "invite a client (a workstation)")
-	name := f.String("name", "", "the machine's name")
-	labels := f.String("labels", "", "comma-separated labels")
-	ttl := f.Duration("ttl", defaultInviteTTL, "how long the code works (at most 1h)")
-	if err := f.Parse(args); err != nil {
-		return err
-	}
-	if *worker == *client || f.NArg() != 0 {
-		return fmt.Errorf("use jara cp invite --worker or --client")
-	}
-	role := "worker"
-	if *client {
-		role = "client"
-	}
-	a, err := Admin(home, AdminRequest{Command: "invite", Role: role, Name: *name, Labels: splitList(*labels), TTL: int64(*ttl / time.Second)})
-	if err != nil {
-		return err
-	}
-	fmt.Printf("Invite code for a %s, valid until %s (once):\n\n%s\n\n", role, time.Unix(a.Invite.ExpiresAt, 0).Format("15:04"), a.Code)
-	if role == "worker" {
-		fmt.Println("On the worker: jara join CODE, or start its container with JARA_JOIN_CODE=CODE.")
-	} else {
-		fmt.Println("On the workstation: jara join CODE")
-	}
-	return nil
-}
-
-func invitesCommand(home string, args []string) error {
-	if len(args) == 2 && args[0] == "cancel" {
-		_, err := Admin(home, AdminRequest{Command: "invite-cancel", Target: args[1]})
-		return err
-	}
-	if len(args) != 0 {
-		return fmt.Errorf("use jara cp invites, or jara cp invites cancel ID")
-	}
-	a, err := Admin(home, AdminRequest{Command: "invites"})
-	if err != nil {
-		return err
-	}
-	if len(a.Invites) == 0 {
-		fmt.Println("No live invitations.")
-		return nil
-	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tROLE\tNAME\tEXPIRES")
-	for _, i := range a.Invites {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", i.ID, i.Role, i.Name, time.Unix(i.ExpiresAt, 0).Format("15:04"))
-	}
-	return w.Flush()
-}
-
-func machinesCommand(home string, args []string) error {
-	switch {
-	case len(args) == 2 && args[0] == "revoke":
-		a, err := Admin(home, AdminRequest{Command: "revoke", Target: args[1]})
-		if err != nil {
-			return err
-		}
-		fmt.Printf("Revoked %s; it must join again with a new code.\n", args[1])
-		warnLent(args[1], a.Lent)
-		return nil
-	case len(args) >= 3 && args[0] == "label":
-		return labelCommand(home, args[1], args[2:])
-	case len(args) != 0:
-		return fmt.Errorf("use jara cp machines [revoke NAME | label NAME +a -b]")
-	}
-	a, err := Admin(home, AdminRequest{Command: "machines"})
-	if err != nil {
-		return err
-	}
-	if len(a.Machines) == 0 {
-		fmt.Println("No machines yet: jara cp invite --worker or --client.")
-		return nil
-	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tROLE\tSTATE\tJARA\tLABELS\tLAST SEEN")
-	for _, m := range a.Machines {
-		state := "offline"
-		switch {
-		case m.RevokedAt != 0:
-			state = "revoked"
-		case m.Linked:
-			state = "online"
-		}
-		if m.ImageOutdated() {
-			state += ", image outdated"
-		}
-		if m.Serves {
-			state += ", serves"
-		}
-		seen := "never"
-		if m.LastSeen != 0 {
-			seen = time.Unix(m.LastSeen, 0).Format("2006-01-02 15:04:05")
-		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", m.Name, m.Role, state, m.JaraVersion, strings.Join(m.Labels, ","), seen)
-	}
-	if err = w.Flush(); err != nil {
-		return err
-	}
-	for _, m := range a.Machines {
-		if m.AgentsFailure != "" {
-			fmt.Printf("\n%s could not install the new agent versions, so it keeps the ones before: %s\n", m.Name, m.AgentsFailure)
-		}
-	}
-	for _, m := range a.Machines {
-		if m.ImageOutdated() && m.RevokedAt == 0 {
-			fmt.Printf("\n%s runs in an older worker image than Jara %s needs. Rebuild it from Jara %s's source on its host:\n"+
-				"  docker compose -f deploy/compose/worker.yaml up -d --build   (deploy/README.md)\n", m.Name, m.JaraVersion, m.JaraVersion)
-			break
-		}
-	}
-	return nil
-}
-
-func labelCommand(home, name string, changes []string) error {
-	a, err := Admin(home, AdminRequest{Command: "machines"})
-	if err != nil {
-		return err
-	}
-	for _, m := range a.Machines {
-		if m.Name != name && m.ID != name {
-			continue
-		}
-		labels := slices.Clone(m.Labels)
-		for _, change := range changes {
-			label := strings.TrimLeft(change, "+-")
-			if label == "" || label == change {
-				return fmt.Errorf("write labels as +label or -label")
-			}
-			labels = slices.DeleteFunc(labels, func(l string) bool { return l == label })
-			if change[0] == '+' {
-				labels = append(labels, label)
-			}
-		}
-		slices.Sort(labels)
-		_, err = Admin(home, AdminRequest{Command: "label", Target: m.ID, Labels: labels})
-		return err
-	}
-	return fmt.Errorf("no machine %q", name)
+	return termout.Fail("Unknown command `jara cp "+args[0]+"`", "See `jara cp help`")
 }
 
 func configCommand(home string, args []string) error {
@@ -324,61 +181,23 @@ func configCommand(home string, args []string) error {
 		}
 		return err
 	case len(args) == 3 && args[0] == "set":
-		_, err := Admin(home, AdminRequest{Command: "config-set", Key: args[1], Value: args[2]})
-		return err
-	}
-	var b strings.Builder
-	for _, key := range slices.Sorted(func(yield func(string) bool) {
-		for k := range settings {
-			if !yield(k) {
-				return
-			}
-		}
-	}) {
-		fmt.Fprintf(&b, "\n  %-9s %s", key, settings[key])
-	}
-	return fmt.Errorf("use jara cp config get|set KEY [VALUE]; settings:%s", b.String())
-}
-
-func clientKeysCommand(home string, args []string) error {
-	if len(args) > 0 && args[0] == "add" {
-		f := flag.NewFlagSet("jara cp keys add", flag.ContinueOnError)
-		name := f.String("name", "", "a name for the key")
-		connectOnly := f.Bool("connect-only", false, "a phone key that may only run jara connect")
-		if len(args) < 2 {
-			return fmt.Errorf("use jara cp keys add FILE [--name N] [--connect-only]")
-		}
-		if err := f.Parse(args[2:]); err != nil {
+		if _, err := Admin(home, AdminRequest{Command: "config-set", Key: args[1], Value: args[2]}); err != nil {
 			return err
 		}
-		data, err := os.ReadFile(args[1])
-		if err != nil {
-			return err
+		if args[2] == "" {
+			termout.Stdout().Success("Cleared %s", args[1])
+		} else {
+			termout.Stdout().Success("Set %s to %s", args[1], args[2])
 		}
-		kind := "owner"
-		if *connectOnly {
-			kind = "connect-only"
-		}
-		if *name == "" {
-			*name = strings.TrimSuffix(filepath.Base(args[1]), ".pub")
-		}
-		_, err = Admin(home, AdminRequest{Command: "key-add", Key: string(data), Name: *name, Role: kind})
-		return err
+		return nil
 	}
-	if len(args) == 2 && args[0] == "remove" {
-		_, err := Admin(home, AdminRequest{Command: "key-remove", Target: args[1]})
-		return err
+	hints := []string{"Settings:"}
+	keys := slices.Sorted(maps.Keys(settings))
+	width := len(slices.MaxFunc(keys, func(a, b string) int { return len(a) - len(b) }))
+	for _, key := range keys {
+		hints = append(hints, fmt.Sprintf("  %-*s  %s", width, key, settings[key]))
 	}
-	a, err := Admin(home, AdminRequest{Command: "keys"})
-	if err != nil {
-		return err
-	}
-	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(w, "FINGERPRINT\tKIND\tNAME")
-	for _, k := range a.Keys {
-		fmt.Fprintf(w, "%s\t%s\t%s\n", k.Fingerprint, k.Kind, k.Name)
-	}
-	return w.Flush()
+	return termout.Usage("jara cp config get|set KEY [VALUE]", hints...)
 }
 
 func sshdConfig(w io.Writer, home string) error {

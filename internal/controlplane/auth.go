@@ -10,12 +10,12 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
-	"text/tabwriter"
 	"time"
 
 	"golang.org/x/term"
 
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -34,7 +34,7 @@ const setupTokenLifetime = 365 * 24 * time.Hour
 
 func authCommand(home string, args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
-		fmt.Print(authUsage)
+		termout.Stdout().Help(authUsage)
 		return nil
 	}
 	switch args[0] {
@@ -43,20 +43,22 @@ func authCommand(home string, args []string) error {
 		if err != nil {
 			return err
 		}
+		out := termout.Stdout()
 		if len(a.Credentials) == 0 {
-			fmt.Println("No logins yet: jara cp auth codex, jara cp auth claude.")
+			out.Info("No logins yet.")
+			out.Hint("Sign in with `jara cp auth codex` and `jara cp auth claude`")
 			return nil
 		}
-		w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-		fmt.Fprintln(w, "PROVIDER\tKIND\tACCOUNT\tUPDATED\tEXPIRES")
+		table := out.Table("PROVIDER", "KIND", "ACCOUNT", "UPDATED", "EXPIRES")
 		for _, c := range a.Credentials {
 			expires := "-"
 			if c.ExpiresAt != 0 {
 				expires = time.Unix(c.ExpiresAt, 0).Format("2006-01-02")
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", c.Provider, c.Kind, c.Account, time.Unix(c.UpdatedAt, 0).Format("2006-01-02 15:04"), expires)
+			table.Row(c.Provider, c.Kind, c.Account, time.Unix(c.UpdatedAt, 0).Format("2006-01-02 15:04"), expires)
 		}
-		return w.Flush()
+		table.Flush()
+		return nil
 	case "codex":
 		return authCodex(home)
 	case "claude":
@@ -65,12 +67,14 @@ func authCommand(home string, args []string) error {
 		return authGit(home, args[1:])
 	case "remove":
 		if len(args) != 2 {
-			return fmt.Errorf("use jara cp auth remove NAME")
+			return termout.Usage("jara cp auth remove NAME")
 		}
 		if _, err := Admin(home, AdminRequest{Command: "credential-remove", Target: args[1]}); err != nil {
 			return err
 		}
-		fmt.Printf("Removed %s. Tokens already lent stay valid until they expire.\n", args[1])
+		out := termout.Stdout()
+		out.Success("Removed %s", args[1])
+		out.Hint("Tokens already lent stay valid until they expire.")
 		return nil
 	case "lease":
 		// Hidden, for the owner and the spikes: prints a credential's
@@ -78,7 +82,7 @@ func authCommand(home string, args []string) error {
 		// --refresh makes the keeper refresh first, as a 401 would.
 		refresh := len(args) == 3 && args[2] == "--refresh"
 		if len(args) != 2 && !refresh {
-			return fmt.Errorf("use jara cp auth lease codex|claude [--refresh]")
+			return termout.Usage("jara cp auth lease codex|claude [--refresh]")
 		}
 		req := AdminRequest{Command: "credential-lease", Target: args[1]}
 		if refresh {
@@ -91,7 +95,7 @@ func authCommand(home string, args []string) error {
 		fmt.Println(a.Value)
 		return nil
 	}
-	return fmt.Errorf("unknown command jara cp auth %s; see jara cp auth help", args[0])
+	return termout.Fail("Unknown command `jara cp auth "+args[0]+"`", "See `jara cp auth help`")
 }
 
 // authCodex signs the token keeper in with a device code, in this terminal.
@@ -112,43 +116,49 @@ func authCodex(home string) error {
 	if _, err = Admin(home, AdminRequest{Command: "credential-set", Target: "codex", Role: "chatgpt", Name: token.AccountID}); err != nil {
 		return err
 	}
-	fmt.Println("The control plane holds the Codex login; machines get access tokens from it.")
+	out := termout.Stdout()
+	out.Success("The control plane holds the Codex login")
+	out.Hint("Machines get access tokens from it.")
 	return nil
 }
 
 // authClaude stores a setup-token token, typed (hidden) or piped in.
 func authClaude(home string) error {
-	token, err := readSecret("Run claude setup-token (anywhere), then paste the token here: ")
+	token, err := readSecret("Run `claude setup-token` (anywhere), then paste the token here:")
 	if err != nil {
-		return fmt.Errorf("pipe the token from claude setup-token into jara cp auth claude")
+		return termout.Fail("No token to read", "Pipe the token from `claude setup-token` into `jara cp auth claude`")
 	}
 	if token == "" || strings.ContainsAny(token, " \t\r\n") {
-		return fmt.Errorf("that does not look like a token from claude setup-token")
+		return termout.Fail("That does not look like a token from `claude setup-token`")
 	}
 	if _, err := Admin(home, AdminRequest{Command: "credential-set", Target: "claude", Role: "setup-token", Value: token}); err != nil {
 		return err
 	}
-	fmt.Println("The control plane holds the Claude Code token; machines get it per session.")
+	out := termout.Stdout()
+	out.Success("The control plane holds the Claude Code token")
+	out.Hint("Machines get it per session.")
 	return nil
 }
 
 // authGit stores a Git host's HTTPS token, typed (hidden) or piped in.
 func authGit(home string, args []string) error {
 	if len(args) != 1 && (len(args) != 3 || args[1] != "--username") || !hostRE.MatchString(args[0]) {
-		return fmt.Errorf("use jara cp auth git HOST [--username U], e.g. github.com")
+		return termout.Usage("jara cp auth git HOST [--username U]", "For example `jara cp auth git github.com`")
 	}
 	username := ""
 	if len(args) == 3 {
 		username = args[2]
 	}
-	token, err := readSecret("Paste the token for " + args[0] + ": ")
+	token, err := readSecret("Paste the token for " + args[0] + ":")
 	if err != nil || token == "" || strings.ContainsAny(token, " \t\r\n") {
-		return fmt.Errorf("give the token on stdin, one line")
+		return termout.Fail("Give the token on stdin, one line")
 	}
 	if _, err = Admin(home, AdminRequest{Command: "credential-set", Target: wire.GitCredentialName(args[0]), Role: "https-token", Name: username, Value: token}); err != nil {
 		return err
 	}
-	fmt.Printf("The control plane holds the token for %s; sessions' Git gets it when it asks.\n", args[0])
+	out := termout.Stdout()
+	out.Success("The control plane holds the token for %s", args[0])
+	out.Hint("Sessions' Git gets it when it asks.")
 	return nil
 }
 
@@ -158,7 +168,7 @@ var hostRE = regexp.MustCompile(`^[A-Za-z0-9.-]+(:[0-9]+)?$`)
 func readSecret(prompt string) (string, error) {
 	var token string
 	if term.IsTerminal(int(os.Stdin.Fd())) {
-		fmt.Fprint(os.Stderr, prompt)
+		termout.Stderr().Ask("%s", prompt)
 		data, err := term.ReadPassword(int(os.Stdin.Fd()))
 		fmt.Fprintln(os.Stderr)
 		if err != nil {
@@ -280,19 +290,20 @@ func (s *Server) lendCredential(ctx context.Context, l *link, p wire.CredentialP
 // warnLent tells the owner which lent logins a revoked machine may still
 // hold: a lent token cannot be recalled.
 func warnLent(name string, lent []cpstore.Lent) {
+	out := termout.Stdout()
 	for _, l := range lent {
 		when := time.Unix(l.At, 0).Format("2006-01-02 15:04")
 		switch l.Provider {
 		case wire.ProviderCodex:
-			fmt.Printf("Warning: %s was lent a Codex access token (last %s); it stays valid for up to 10 days.\n"+
-				"  If the machine is lost, sign the control plane's ChatGPT login out in your OpenAI account and run jara cp auth codex again.\n", name, when)
+			out.Warn("%s was lent a Codex access token (last %s); it stays valid for up to 10 days", name, when)
+			out.Hint("If the machine is lost, sign the control plane's ChatGPT login out in your OpenAI account and run `jara cp auth codex` again.")
 		case wire.ProviderClaude:
-			fmt.Printf("Warning: %s was lent the Claude Code token (last %s); it stays valid until it expires.\n"+
-				"  If the machine is lost, revoke the token in your Claude account settings and run jara cp auth claude with a new one.\n", name, when)
+			out.Warn("%s was lent the Claude Code token (last %s); it stays valid until it expires", name, when)
+			out.Hint("If the machine is lost, revoke the token in your Claude account settings and run `jara cp auth claude` with a new one.")
 		default:
 			if host, ok := strings.CutPrefix(l.Provider, "git:"); ok {
-				fmt.Printf("Warning: %s was lent the Git token for %s (last %s).\n"+
-					"  If the machine is lost, revoke the token at %s and store a new one with jara cp auth git.\n", name, host, when, host)
+				out.Warn("%s was lent the Git token for %s (last %s)", name, host, when)
+				out.Hint("If the machine is lost, revoke the token at " + host + " and store a new one with `jara cp auth git " + host + "`.")
 			}
 		}
 	}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/tui"
 	"krystof.liskovec/jara/internal/wire"
 )
@@ -26,7 +27,7 @@ func connectCommand(home string, args []string) error {
 		return err
 	}
 	if f.NArg() > 1 {
-		return fmt.Errorf("use jara cp connect [WORKSPACE]")
+		return termout.Usage("jara cp connect [WORKSPACE]")
 	}
 	workspace := f.Arg(0)
 	if interactive() {
@@ -104,8 +105,9 @@ func runWindow(dial func(open bool) (net.Conn, error), conversation string, newC
 // ChooseWorkspace asks which workspace to open.
 func ChooseWorkspace(in io.Reader, out io.Writer, list []wire.WorkspaceInfo) (string, error) {
 	if len(list) == 0 {
-		return "", fmt.Errorf("no workspaces yet: jara cp workspaces add NAME ORIGIN")
+		return "", termout.Fail("No workspaces yet", "Add one with `jara add` in a project's folder, or `jara cp workspaces add NAME ORIGIN`")
 	}
+	p := termout.New(out)
 	for i, w := range list {
 		where := "not running"
 		if w.Machine != "" {
@@ -114,11 +116,11 @@ func ChooseWorkspace(in io.Reader, out io.Writer, list []wire.WorkspaceInfo) (st
 				where += ", " + w.Session
 			}
 		}
-		fmt.Fprintf(out, "%3d  %s (%s)\n", i+1, w.Name, where)
+		fmt.Fprintf(out, "%3d  %s %s\n", i+1, w.Name, p.Paint(termout.Dim, "("+where+")"))
 	}
 	reader := bufio.NewReader(in)
 	for {
-		fmt.Fprintf(out, "Workspace [1-%d]: ", len(list))
+		p.Ask("Workspace [1-%d]:", len(list))
 		line, err := reader.ReadString('\n')
 		answer := strings.TrimSpace(line)
 		if n, convErr := strconv.Atoi(answer); convErr == nil && n >= 1 && n <= len(list) {

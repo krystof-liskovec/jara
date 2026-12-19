@@ -3,10 +3,9 @@ package controlplane
 import (
 	"context"
 	"fmt"
-	"os"
-	"text/tabwriter"
 
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -58,19 +57,19 @@ func foldersCommand(home string, args []string) error {
 		if err != nil {
 			return err
 		}
-		w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-		fmt.Fprintln(w, "FOLDER\tWORKSPACE")
+		table := termout.Stdout().Table("FOLDER", "WORKSPACE")
 		for _, f := range a.Folders {
-			fmt.Fprintf(w, "%s\t%s\n", f.Path, f.Workspace)
+			table.Row(f.Path, f.Workspace)
 		}
-		return w.Flush()
+		table.Flush()
+		return nil
 	case len(args) == 3 && args[1] == "add":
 		a, err := Admin(home, AdminRequest{Command: "folder-add", Target: args[0], Path: args[2]})
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Added %s as %s; it runs on %s, in that folder.\n", args[2], a.Workspaces[0].Name, args[0])
+		termout.Stdout().Success("Added %s as %s; it runs on %s, in that folder", args[2], a.Workspaces[0].Name, args[0])
 		return nil
 	}
-	return fmt.Errorf("use jara cp folders CLIENT [add PATH]")
+	return termout.Usage("jara cp folders CLIENT [add PATH]")
 }
