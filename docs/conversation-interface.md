@@ -21,8 +21,12 @@ stays on the control plane either way, and the next session continues it,
 on whichever machine runs the workspace then.
 
 A window reconnects by itself when its connection drops, for example after a
-network change or while the workspace moves to another machine. It shows that it
-is reconnecting, queues prompts typed meanwhile and resumes the conversation.
+network change or while the workspace moves to another machine. A divider in
+the transcript marks the moment (`──── connection lost · 18:49 ────`), the
+header's dot turns amber while it reconnects and red once an attempt failed,
+and prompts typed meanwhile wait in the queue. The transcript stays on screen,
+dimmed, until the resumed history replaces it; a divider then says
+`reconnected` or, when the conversation now runs elsewhere, `moved to NAME`.
 If the session was stopped on purpose, with `/stop` from another window, the
 window exits instead.
 
@@ -33,9 +37,13 @@ sandbox, tools and saved conversations.
 
 ## Interactive terminal
 
-Interactive terminals use a full-screen conversation view: the transcript fills
-the screen from the top, with styled user/agent/tool messages, an activity row,
-and a bordered composer above the model and reasoning controls. The workspace
+Interactive terminals use a full-screen conversation view. A header row names
+the workspace and where the conversation runs, `jara › jara   ● jellyfish ·
+Codex · connected`; its dot shows the connection, and a tap on it opens the
+menu of places. On short phone screens the dot and machine ride in the input
+box's border instead. Below it the transcript fills the screen, with styled
+user/agent/tool messages, an activity row, and a bordered composer above the
+model and reasoning controls, which end with key hints where they fit. The workspace
 path and current Git branch appear above the composer. The transcript scrolls
 independently of your draft and reflows when the terminal is resized. Codex's
 concise reasoning summaries update the activity row.
@@ -57,14 +65,27 @@ so Jara asks the main agent to forward it with its `SendMessage` tool. That
 request appears in the main conversation and waits in the queue while the main
 agent is busy.
 
-Type `/` in the composer to open command suggestions. Filter by typing, navigate
-with the arrow keys, and accept a suggestion with Tab or Enter. Acceptance fills
+Type `/` in the composer to open command suggestions. Filter by typing: letters
+match in order anywhere in a command's name, best matches first (prefixes,
+then runs of letters), and the input border counts the matches, such as `4/43`.
+Navigate with the arrow keys, and accept a suggestion with Tab or Enter. Acceptance fills
 the composer; it does not execute the command. Escape dismisses the dropdown.
 `/model `, `/default `, `/fallback ` and `/resume ` offer contextual choices
 from the most recently loaded `/models` and `/sessions` results. The completion
-list and `/help` come from the same command table. Enter submits completed input; Shift+Enter,
+list and `/help` come from the same command table. `/help` or F1 opens a panel
+over the transcript listing the commands and keys; typing filters it, Enter or
+a tap puts the chosen command in the input box, and Esc, ✕ or a tap outside
+closes it. Enter submits completed input; Shift+Enter,
 Alt+Enter, or Ctrl+J inserts a newline. PageUp and PageDown scroll the
-transcript, as does the mouse wheel, while the composer keeps its draft.
+transcript, as does the mouse wheel, while the composer keeps its draft. A
+window scrolled back holds still while output arrives, and a row above the
+input box counts it: `↓ 12 new lines · End to follow`; End (with the cursor at
+the input's end), Ctrl+End or a tap on the row follows again.
+
+Ctrl+F or `/find TEXT` searches the transcript: the input box becomes the
+search box, every match is highlighted, and the border shows which one is
+current, counted from the newest (`2/7`). Enter or `n` goes to the next older
+match, Shift+Enter or `N` to a newer one, and Esc leaves the search.
 Because Jara captures the mouse wheel, hold Shift while dragging over history
 to use the terminal's native text selection, then copy with its usual shortcut.
 
@@ -103,9 +124,8 @@ the machine in `~/.local/share/jara/models.json`.
 When Codex is working, an animated activity row shows the latest concise
 progress summary when available; otherwise it reports whether Codex is thinking,
 running a command, applying changes, or waiting for input. The row reads
-`✿ Pondering… (12s · ctrl+c to interrupt)`: an animation picked per turn (an
-opening flower, a rising sun or an explosion; `JARA_SPINNER=flower|sun|explosion`
-keeps one), the label under a sweeping shimmer with a per-turn verb, and muted
+`⠹ Pondering… (12s · ctrl+c to interrupt)`: a braille spinner like the
+launcher's, the label under a sweeping shimmer with a per-turn verb, and muted
 details for elapsed time, token progress, and how to interrupt.
 `JARA_REDUCED_MOTION=1` keeps the row but stops the shimmer. Message headers show their timestamps when Codex
 provides them.
@@ -222,8 +242,10 @@ screen instead: PgUp/PgDn and the mouse wheel scroll it, and **✕**, Esc,
 - Each file shows its path and `+added −removed` counts, then its hunks with
   tinted additions and deletions. Code is syntax-highlighted by the file's
   language, using GitHub's light or dark colors to match the terminal.
-- On wide terminals the pane opens automatically with the agent's first
-  edit. Its **✕** button, **F4**, or `/diff` hides it; it stays hidden until
+- On wide terminals the pane opens automatically once there is enough to
+  show: two changed files, or one with at least ten rows of diff. A smaller
+  change shows as a badge at the end of the controls row, `Changes · 1 file ·
+  +1 −1 (F4)`, which a tap or F4 opens. The pane's **✕** button, **F4**, or `/diff` hides it; it stays hidden until
   F4 or `/diff` shows it again. **Alt+PgUp/PgDn** (or **F5/F6**) scrolls it.
 - **[ ask ]** starts a question about the changes: it fills the input box with
   "About your changes to …:" naming the changed files, so you type the
