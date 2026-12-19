@@ -90,7 +90,16 @@ func (r Repo) stage(gitDir string) (worktree, index string, err error) {
 	}
 	if s.Staged != "" {
 		if head, _ := r.git(nil, "rev-parse", "--verify", "--quiet", "HEAD^{tree}"); s.Staged != head && s.Staged != emptyTree {
+			// Only the private index wrote it, so Git's gc may have pruned it.
+			if _, err := r.git(nil, "cat-file", "-e", s.Staged+"^{tree}"); err != nil {
+				if s, err = r.reseed(gitDir, indexFile, key, env); err != nil {
+					return "", "", err
+				}
+			}
 			index = s.Staged
+			if index == head || index == emptyTree {
+				index = ""
+			}
 		}
 	}
 	if _, err = r.git(env, "-c", "core.untrackedCache=true", "add", "--all", "--", ":/"); err != nil {

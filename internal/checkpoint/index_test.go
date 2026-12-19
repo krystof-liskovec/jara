@@ -139,3 +139,33 @@ func TestLookThenCommitRecordsWhatTakeWould(t *testing.T) {
 		t.Fatalf("the commit's tree is %s, not %s", tree, now.Tree)
 	}
 }
+
+// The staged tree only the private index wrote may be pruned by the
+// repository's gc; the next look writes it again.
+func TestAPrunedStagedTreeIsWrittenAgain(t *testing.T) {
+	root := repo(t)
+	write(t, root, "tracked.txt", "staged\n")
+	r := Repo{Root: root}
+	if out, err := r.Git("add", "tracked.txt"); err != nil {
+		t.Fatal(out)
+	}
+	write(t, root, "tracked.txt", "changed after staging\n") // so only the staged tree has it
+	first, err := r.Look()
+	if err != nil || first.Index == "" {
+		t.Fatalf("look: %+v %v", first, err)
+	}
+	object := filepath.Join(root, ".git", "objects", first.Index[:2], first.Index[2:])
+	if err = os.Remove(object); err != nil {
+		t.Fatal(err)
+	}
+	again, err := r.Look()
+	if err != nil || again.Index != first.Index {
+		t.Fatalf("look after the prune: %+v %v", again, err)
+	}
+	if _, err = r.Git("cat-file", "-e", again.Index+"^{tree}"); err != nil {
+		t.Fatal("the staged tree was not written again")
+	}
+	if s, err := r.Commit(again, "checkpoint"); err != nil || s.Commit == "" {
+		t.Fatalf("commit after the prune: %+v %v", s, err)
+	}
+}
