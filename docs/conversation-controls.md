@@ -99,6 +99,13 @@ Prompts typed while a window reconnects wait in that window until it is back.
   idles (Codex 25m, Claude Code 55m), before the prompt cache expires, even
   while detached; `/compact idle DURATION` sets the current agent's delay and
   `/compact idle off` disables it. `/clear` starts a new conversation.
+- `/context` shows what fills the context window as far as the agent reports
+  it: the tokens used of the window, and for the latest model call the prompt
+  (with the share reused from the prompt cache) and the answer (with its
+  reasoning tokens for Codex; Claude Code does not report those apart). Codex
+  also reports the conversation's totals. Neither agent reports how the prompt
+  splits into system prompt, tools, files and messages, and `/context` says
+  so. From 70% used it suggests `/compact`.
 - `/rewind` opens a list of this conversation's prompts (`/rewind N` picks one
   directly). The agent forgets the chosen prompt and everything after it, the
   transcript reloads, and the prompt returns to the input box to edit and send.

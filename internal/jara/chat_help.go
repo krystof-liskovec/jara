@@ -62,6 +62,7 @@ var chatHelpSections = []struct {
 	}},
 	{"Session", []chatHelpEntry{
 		{"/status", "", "Show where it runs, the connection and its latency, and the turn state"},
+		{"/context", "", "Show what fills the context window, as far as the agent reports it"},
 		{"/alerts", "[on or off]", "Bell and desktop alerts for long turns and pending requests"},
 		{"/notify", "[URL or off or test]", "Push notifications to a phone (ntfy.sh topic or webhook)"},
 		{"/mcp", "", "Show the MCP servers this conversation loaded (the control plane defines them)"},

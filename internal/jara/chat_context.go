@@ -27,6 +27,7 @@ func (u *chatUI) acceptChatTokenUsage(params json.RawMessage) {
 	if json.Unmarshal(params, &update) != nil || update.ThreadID != "" && update.ThreadID != u.thread {
 		return
 	}
+	u.acceptChatTokenBreakdown(params)
 	u.contextUsage.used = update.TokenUsage.Last.TotalTokens
 	if window := update.TokenUsage.ModelContextWindow; window != nil && *window > 0 {
 		u.contextUsage.window = *window

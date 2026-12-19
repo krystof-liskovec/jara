@@ -173,6 +173,31 @@ func chatViewLineTexts(lines []chatViewLine) []string {
 	return out
 }
 
+// /context reports the window's fill and what the agent says fills it.
+func TestChatContextReportsTheBreakdownAndSuggestsCompacting(t *testing.T) {
+	u := &chatUI{thread: "t1", effectiveModel: "gpt-x"}
+	if report := u.contextReport(); !strings.Contains(report, "Not reported yet") {
+		t.Fatalf("before any call: %s", report)
+	}
+	u.acceptChatTokenUsage(json.RawMessage(`{"threadId":"t1","tokenUsage":{"modelContextWindow":200000,` +
+		`"last":{"totalTokens":150000,"inputTokens":146000,"cachedInputTokens":120000,"outputTokens":4000,"reasoningOutputTokens":2500},` +
+		`"total":{"totalTokens":900000,"inputTokens":880000,"cachedInputTokens":700000,"outputTokens":20000}}}`))
+	report := u.contextReport()
+	for _, want := range []string{"Codex · gpt-x", "150k of 200k tokens · 75% used, 25% left", "Prompt         146k", "120k  82% reused",
+		"Answer           4k", "reasoning      2k", "All calls in this conversation: 900k", "Unknown: how the prompt splits", "/compact summarizes"} {
+		if !strings.Contains(report, want) {
+			t.Fatalf("report lacks %q:\n%s", want, report)
+		}
+	}
+	u.effectiveModel = "claude/opus"
+	u.acceptChatTokenUsage(json.RawMessage(`{"threadId":"t1","tokenUsage":{"modelContextWindow":200000,` +
+		`"last":{"totalTokens":20000,"inputTokens":19000,"cachedInputTokens":0,"outputTokens":1000}}}`))
+	report = u.contextReport()
+	if !strings.Contains(report, "not reported apart from the answer") || strings.Contains(report, "summarizes") || strings.Contains(report, "All calls") {
+		t.Fatalf("Claude Code report:\n%s", report)
+	}
+}
+
 func TestCtrlTOpensTheTaskList(t *testing.T) {
 	term, _ := newTestChatTerminal(t)
 	term.u.thread = "thread-test"

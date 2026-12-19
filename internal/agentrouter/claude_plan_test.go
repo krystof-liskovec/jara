@@ -18,3 +18,10 @@ func TestClaudeTodoWriteBecomesAPlanUpdate(t *testing.T) {
 		t.Fatalf("plan %s", got)
 	}
 }
+
+func TestClaudeContextBreakdownMatchesCodexTokenUsage(t *testing.T) {
+	got := claudeContextBreakdown(1500, claudeUsage{Input: 100, CacheRead: 1000, CacheCreation: 200, Output: 200})
+	if fmt.Sprint(got) != "map[cachedInputTokens:1000 inputTokens:1300 outputTokens:200 totalTokens:1500]" {
+		t.Fatalf("breakdown %v", got)
+	}
+}

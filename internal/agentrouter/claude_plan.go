@@ -35,3 +35,11 @@ func (s *claudeSession) reportPlan(input map[string]any) {
 	}
 	s.r.notify("turn/plan/updated", map[string]any{"threadId": s.thread.ID, "turnId": s.turnID, "explanation": nil, "plan": claudeTodoPlan(input)})
 }
+
+// claudeContextBreakdown is the context in Codex's token usage shape:
+// input counts all prompt tokens, cached those read from the prompt cache.
+// Claude Code reports no reasoning tokens apart from output.
+func claudeContextBreakdown(total int64, usage claudeUsage) map[string]any {
+	return map[string]any{"totalTokens": total, "inputTokens": usage.Input + usage.CacheRead + usage.CacheCreation,
+		"cachedInputTokens": usage.CacheRead, "outputTokens": usage.Output}
+}

@@ -108,6 +108,7 @@ func (s *claudeSession) handleLine(raw []byte) {
 		}
 		if usage := line.Message.Usage; usage != nil && s.turnID != "" {
 			s.contextTokens = usage.Input + usage.CacheRead + usage.CacheCreation + usage.Output
+			s.contextUsage = *usage
 			s.reportContext()
 		}
 		var blocks []claudeContentBlock
@@ -472,7 +473,7 @@ func (s *claudeSession) reportContext() {
 			window = 1000000
 		}
 	}
-	last := map[string]any{"totalTokens": s.contextTokens}
+	last := claudeContextBreakdown(s.contextTokens, s.contextUsage)
 	s.r.notify("thread/tokenUsage/updated", map[string]any{"threadId": s.thread.ID, "turnId": s.turnID,
 		"tokenUsage": map[string]any{"last": last, "total": last, "modelContextWindow": window}})
 }
