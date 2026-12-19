@@ -4,6 +4,7 @@ package testenv
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -19,6 +20,9 @@ func Isolate() (cleanup func()) {
 		fmt.Fprintln(os.Stderr, "isolate test environment:", err)
 		os.Exit(1)
 	}
+	// Go's caches stay the user's: under the new HOME a go command would
+	// download every module again, into a read-only cache nothing removes.
+	keepGoCaches()
 	for key, value := range map[string]string{
 		"HOME":              dir,
 		"XDG_CONFIG_HOME":   filepath.Join(dir, ".config"),
@@ -37,5 +41,30 @@ func Isolate() (cleanup func()) {
 			os.Exit(1)
 		}
 	}
-	return func() { _ = os.RemoveAll(dir) }
+	return func() { removeAll(dir) }
+}
+
+// keepGoCaches pins GOPATH and GOCACHE to where they are before HOME moves.
+func keepGoCaches() {
+	if home, err := os.UserHomeDir(); err == nil && os.Getenv("GOPATH") == "" {
+		_ = os.Setenv("GOPATH", filepath.Join(home, "go"))
+	}
+	if cache, err := os.UserCacheDir(); err == nil && os.Getenv("GOCACHE") == "" {
+		_ = os.Setenv("GOCACHE", filepath.Join(cache, "go-build"))
+	}
+}
+
+// removeAll removes dir even where a tool left read-only folders in it, as
+// Go's module cache does.
+func removeAll(dir string) {
+	if os.RemoveAll(dir) == nil {
+		return
+	}
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() {
+			_ = os.Chmod(path, 0700)
+		}
+		return nil
+	})
+	_ = os.RemoveAll(dir)
 }
