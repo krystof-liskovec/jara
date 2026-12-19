@@ -106,6 +106,18 @@ Prompts typed while a window reconnects wait in that window until it is back.
   message from the diff in a side request, as `/btw` asks, so it stays out of
   the conversation; the message is shown and committed. A clean tree is
   refused.
+- `/pr [TITLE]` pushes the current branch to origin and opens a pull request
+  against the default branch. The origin decides how: GitHub uses `gh pr
+  create` and GitLab `glab mr create` (each installed and signed in where the
+  session runs; without them Jara gives the page that opens one by hand);
+  any other host is taken for Gitea or Forgejo and gets an API request, with
+  a token from `GITEA_TOKEN` (or `FORGEJO_TOKEN`), `tea`'s login for the
+  host, or the password of Git's HTTPS credential for it. Without TITLE the
+  agent writes the title and description from the branch's commits in a side
+  request; with TITLE the description lists the commits. On the default
+  branch `/pr` refuses: start the work in a new worktree from the launcher
+  ("New conversation in a new worktree"), or move it to a branch with
+  `!git switch -c jara/NAME`. Jara does not make branches by itself.
 - `@` lists the workspace's files; `@folder/` lists that folder (dotfiles after `.`), other text adds fuzzy
   search. Enter or Tab inserts `@path`; a folder inserts `@folder/` and lists it.
 - Images join a prompt as `[Image #N]` placeholders: paste or drop an image

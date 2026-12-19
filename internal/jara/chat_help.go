@@ -62,6 +62,7 @@ var chatHelpSections = []struct {
 		{"/undo", "[N] [--conversation]", "Restore the files to before the last turn (or prompt N); --conversation rewinds it too"},
 		{"/redo", "", "Put back the files the last /undo restored"},
 		{"/commit", "[MESSAGE]", "Commit all changes; without MESSAGE the agent writes the message"},
+		{"/pr", "[TITLE]", "Push this branch and open a pull request on GitHub, GitLab, Gitea or Forgejo"},
 	}},
 	{"Session", []chatHelpEntry{
 		{"/status", "", "Show where it runs, the connection and its latency, and the turn state"},
