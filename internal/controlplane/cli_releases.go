@@ -113,3 +113,21 @@ func releaseCommand(home string, args []string) error {
 	}
 	return usage
 }
+
+// agentsUpdateCommand is jara cp update [AGENT VERSION].
+func agentsUpdateCommand(home string, args []string) error {
+	request := AdminRequest{Command: "agents-update"}
+	switch len(args) {
+	case 0:
+	case 2:
+		request.Key, request.Value = args[0], args[1]
+	default:
+		return fmt.Errorf("use jara cp update [codex|claude VERSION]")
+	}
+	fmt.Println("Looking for newer agent versions; fetching one takes a minute or two…")
+	a, err := Admin(home, request)
+	if a.Value != "" {
+		fmt.Println(a.Value)
+	}
+	return err
+}

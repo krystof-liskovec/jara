@@ -10,44 +10,16 @@ import (
 	"krystof.liskovec/jara/deploy"
 	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/testenv"
 )
 
-// fakeNPM stands in for npm install --prefix P PACKAGE@VERSION: the package
-// it makes has a command that reports VERSION and, as the agent, runs the
-// fake agent, unless VERSION is $FAKE_NPM_BROKEN (it then dies) or
-// $FAKE_NPM_MISSING (it does not install).
-const fakeNPM = `#!/bin/sh
-set -eu
-prefix= spec=
-while [ $# -gt 0 ]; do
-  case "$1" in --prefix) prefix=$2; shift 2 ;; -*) shift ;; install) shift ;; *) spec=$1; shift ;; esac
-done
-pkg=${spec%@*} version=${spec##*@}
-[ "$version" = "${FAKE_NPM_MISSING:-}" ] && { echo "npm error 404 No match found for version $version" >&2; exit 1; }
-agent=${pkg##*/}
-[ "$agent" = claude-code ] && agent=claude
-dir="$prefix/node_modules/$pkg"
-mkdir -p "$dir/bin"
-printf '{"name":"%s","bin":{"%s":"bin/%s"}}\n' "$pkg" "$agent" "$agent" > "$dir/package.json"
-broken=false
-[ "$version" = "${FAKE_NPM_BROKEN:-}" ] && broken=true
-cat > "$dir/bin/$agent" <<EOF
-#!/bin/sh
-if [ "\$1" = --version ]; then echo "$agent-cli $version"; exit 0; fi
-$broken && exit 7
-exec "$FAKE_AGENT_BINARY" "\$@"
-EOF
-chmod +x "$dir/bin/$agent"
-`
-
-func pinWorker(t *testing.T, cpHome, name string) *worker {
+// fakeRegistry serves Codex and Claude Code packages whose executables run
+// this test binary as the fake agent.
+func fakeRegistry(t *testing.T) *testenv.NPM {
 	t.Helper()
-	npm := filepath.Join(t.TempDir(), "npm")
-	if err := os.WriteFile(npm, []byte(fakeNPM), 0700); err != nil {
-		t.Fatal(err)
-	}
-	return startWorker(t, cpHome, name, "JARA_NPM="+npm, "FAKE_AGENT_BINARY="+must(os.Executable()),
-		"FAKE_NPM_BROKEN=0.181.0", "FAKE_NPM_MISSING=0.182.0")
+	npm := testenv.StartNPM(t, must(os.Executable()))
+	t.Setenv("JARA_NPM_REGISTRY", npm.URL)
+	return npm
 }
 
 func machineNamed(t *testing.T, cpHome, name string) controlplane.MachineStatus {
@@ -65,32 +37,45 @@ func updateOf(t *testing.T, cpHome, name string) cpstore.MachineUpdate {
 	return updates(t, cpHome)[machineIDs(t, cpHome)[name]]
 }
 
-// The control plane pins the agents' versions; a worker installs them in
-// its machine folder and its sessions run them. A pinned version that does
-// not run is rolled back on the worker, and the rollout stops.
-func TestWorkersInstallTheAgentVersionsTheControlPlanePins(t *testing.T) {
+// The control plane fetches the newest agent versions from npm and every
+// worker switches to them; its sessions run them. A version that does not
+// run is rolled back on the worker and the rollout stops; one npm lacks
+// changes nothing; the owner's pin wins over the newest.
+func TestWorkersRunTheAgentVersionsTheControlPlaneFetches(t *testing.T) {
+	npm := fakeRegistry(t)
 	cpHome, _ := setup(t)
-	w := pinWorker(t, cpHome, "build-1")
-	admin(t, cpHome, controlplane.AdminRequest{Command: "config-set", Key: "codex-version", Value: "0.180.0"})
-	waitFor(t, "the worker runs the pinned Codex", func() bool {
-		return machineNamed(t, cpHome, "build-1").Agents["codex"] == "0.180.0" && updateOf(t, cpHome, "build-1").State == cpstore.UpdateDone
+	w := startWorker(t, cpHome, "build-1")
+	npm.SetLatest("codex", "0.180.0")
+	npm.SetLatest("claude", "2.1.300")
+	a := admin(t, cpHome, controlplane.AdminRequest{Command: "agents-update"})
+	if !strings.Contains(a.Value, "Codex (their own) → 0.180.0") || !strings.Contains(a.Value, "Claude Code (their own) → 2.1.300") {
+		t.Fatalf("update: %q", a.Value)
+	}
+	waitFor(t, "the worker runs the new agents", func() bool {
+		m := machineNamed(t, cpHome, "build-1")
+		return m.Agents["codex"] == "0.180.0" && m.Agents["claude"] == "2.1.300" && updateOf(t, cpHome, "build-1").State == cpstore.UpdateDone
 	})
-	if u := updateOf(t, cpHome, "build-1"); u.Version != "codex 0.180.0" {
+	if u := updateOf(t, cpHome, "build-1"); u.Version != "claude 2.1.300, codex 0.180.0" {
 		t.Fatalf("update record %+v", u)
 	}
 	admin(t, cpHome, controlplane.AdminRequest{Command: "workspace-add", Name: "demo", Origin: originRepo(t)})
 	if a := admin(t, cpHome, controlplane.AdminRequest{Command: "open", Target: "demo", Prompt: "hello"}); a.Reply != "codex: hello" {
-		t.Fatalf("a session on the pinned Codex answered %q", a.Reply)
+		t.Fatalf("a session on the fetched Codex answered %q", a.Reply)
 	}
 	admin(t, cpHome, controlplane.AdminRequest{Command: "stop", Target: "demo"})
 	launcher := filepath.Join(w.dir, "agents", "codex-0.180.0", "codex")
 	if !strings.Contains(readText(t, filepath.Join(w.dir, "agents", "selected.json")), launcher) {
-		t.Fatal("the pinned launcher is not selected")
+		t.Fatal("the fetched launcher is not selected")
+	}
+	if a = admin(t, cpHome, controlplane.AdminRequest{Command: "agents-update"}); !strings.Contains(a.Value, "Codex 0.180.0 is the newest") {
+		t.Fatalf("nothing newer: %q", a.Value)
 	}
 
 	// 0.181.0 installs and reports its version, but does not run.
-	admin(t, cpHome, controlplane.AdminRequest{Command: "config-set", Key: "codex-version", Value: "0.181.0"})
-	waitFor(t, "the broken pin fails", func() bool { return updateOf(t, cpHome, "build-1").State == cpstore.UpdateFailed })
+	npm.Break("0.181.0")
+	npm.SetLatest("codex", "0.181.0")
+	admin(t, cpHome, controlplane.AdminRequest{Command: "agents-update"})
+	waitFor(t, "the broken version fails", func() bool { return updateOf(t, cpHome, "build-1").State == cpstore.UpdateFailed })
 	u := updateOf(t, cpHome, "build-1")
 	if !strings.Contains(u.Reason, "codex is 0.180.0, not 0.181.0") || !strings.Contains(u.Reason, "failed their check") {
 		t.Fatalf("the failed update: %+v", u)
@@ -99,17 +84,24 @@ func TestWorkersInstallTheAgentVersionsTheControlPlanePins(t *testing.T) {
 		t.Fatalf("after going back, codex is %s", got)
 	}
 
-	// A version npm does not have fails before anything changes.
-	admin(t, cpHome, controlplane.AdminRequest{Command: "config-set", Key: "codex-version", Value: "0.182.0"})
-	waitFor(t, "the missing pin fails", func() bool {
-		u := updateOf(t, cpHome, "build-1")
-		return u.Version == "codex 0.182.0" && u.State == cpstore.UpdateFailed
-	})
-	if u = updateOf(t, cpHome, "build-1"); !strings.Contains(u.Reason, "No match found for version 0.182.0") {
-		t.Fatalf("the missing version: %+v", u)
+	// A version npm does not have changes nothing.
+	npm.Remove("0.182.0")
+	if _, err := controlplane.Admin(cpHome, controlplane.AdminRequest{Command: "agents-update", Key: "codex", Value: "0.182.0"}); err == nil ||
+		!strings.Contains(err.Error(), "npm has no @openai/codex@0.182.0") {
+		t.Fatalf("a missing version: %v", err)
 	}
 	if _, err := controlplane.Admin(cpHome, controlplane.AdminRequest{Command: "config-set", Key: "codex-version", Value: "latest"}); err == nil {
 		t.Fatal("a pin must be an exact version")
+	}
+
+	// The owner's pin wins over the newest; it is fetched and rolled out.
+	admin(t, cpHome, controlplane.AdminRequest{Command: "config-set", Key: "codex-version", Value: "0.179.0"})
+	waitFor(t, "the worker runs the pinned version", func() bool {
+		u := updateOf(t, cpHome, "build-1")
+		return u.Version == "claude 2.1.300, codex 0.179.0" && u.State == cpstore.UpdateDone
+	})
+	if a = admin(t, cpHome, controlplane.AdminRequest{Command: "agents-update"}); !strings.Contains(a.Value, "Codex stays at 0.179.0: the owner pinned it") {
+		t.Fatalf("with a pin: %q", a.Value)
 	}
 }
 
@@ -162,38 +154,61 @@ func TestParallelAndForcedUpdates(t *testing.T) {
 	}
 }
 
-// A client is told, once a day, when its own agent CLI is older than the
-// control plane's pin; it is never changed for it.
-func TestAClientIsToldAboutAgentsOlderThanThePins(t *testing.T) {
-	dir := t.TempDir()
-	codex := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(codex, []byte("#!/bin/sh\necho codex-cli 0.177.4\n"), 0700); err != nil {
+// A client fetches the agents its control plane runs and its sessions run
+// those, not the owner's own; an own agent newer than the control plane's
+// is offered to everyone, and "no" holds it back for a day.
+func TestAClientRunsTheControlPlanesAgentsAndOffersItsOwnNewerOne(t *testing.T) {
+	npm := fakeRegistry(t)
+	cpHome, _ := setup(t)
+	client := startMachine(t, cpHome, "client", "laptop")
+	npm.SetLatest("codex", "0.180.0")
+	npm.SetLatest("claude", "2.1.300")
+	admin(t, cpHome, controlplane.AdminRequest{Command: "agents-update"})
+	waitFor(t, "the client hears of them", func() bool { return len(agentOffer(client.dir).Artifacts) == 2 })
+	var out strings.Builder
+	if err := syncClientAgents(client.dir, &out); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("JARA_CODEX_BIN", codex)
-	t.Setenv("JARA_CLAUDE_BIN", filepath.Join(t.TempDir(), "missing"))
-	now := time.Now()
-	saveAgentPins(dir, map[string]string{"codex": "0.180.0"})
-	var out strings.Builder
-	noteOldAgents(dir, &out, now)
-	if !strings.Contains(out.String(), "Your codex is 0.177.4; your control plane's workers run 0.180.0 (npm install --global @openai/codex@0.180.0)") {
-		t.Fatalf("note: %q", out.String())
+	if !strings.Contains(out.String(), "Fetching Codex 0.180.0 from the control plane") {
+		t.Fatalf("sync said %q", out.String())
+	}
+	selected := readSelectedAgents(client.dir)
+	if got := agentVersion(selected["codex"]); got != "0.180.0" {
+		t.Fatalf("the client's Codex is %s (%v)", got, selected)
 	}
 	out.Reset()
-	if noteOldAgents(dir, &out, now.Add(time.Hour)); out.Len() != 0 {
-		t.Fatalf("told twice in a day: %q", out.String())
+	if err := syncClientAgents(client.dir, &out); err != nil || out.Len() != 0 {
+		t.Fatalf("a second sync: %v %q", err, out.String())
 	}
-	saveAgentPins(dir, map[string]string{"codex": "0.177.0"})
-	if noteOldAgents(dir, &out, now); out.Len() != 0 {
-		t.Fatalf("a newer CLI than the pin: %q", out.String())
+
+	own := t.TempDir()
+	for agent, report := range map[string]string{"codex": "codex-cli 0.190.0", "claude": "2.1.300 (Claude Code)"} {
+		_ = os.WriteFile(filepath.Join(own, agent), []byte("#!/bin/sh\necho '"+report+"'\n"), 0700)
 	}
-	for _, c := range []struct {
-		a, b  string
-		older bool
-	}{{"0.9.0", "0.10.0", true}, {"1.2.3", "1.2.3", false}, {"2.1.350", "2.1.349", false}, {"unknown", "1.0.0", false}, {"1.0.0-beta.1", "1.0.1", true}} {
-		if got := olderVersion(c.a, c.b); got != c.older {
-			t.Errorf("olderVersion(%s, %s) = %v", c.a, c.b, got)
-		}
+	t.Setenv("PATH", own+string(os.PathListSeparator)+os.Getenv("PATH"))
+	now := time.Now()
+	out.Reset()
+	if err := offerNewerAgents(client.dir, strings.NewReader("y\n"), &out, now); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Your Codex is 0.190.0; Jara runs 0.180.0 everywhere") || strings.Contains(out.String(), "Your Claude Code") {
+		t.Fatalf("offer: %q", out.String())
+	}
+	if v := agentOffer(client.dir).Versions["codex"]; v != "0.190.0" {
+		t.Fatalf("after yes the control plane runs %s", v)
+	}
+
+	_ = os.WriteFile(filepath.Join(own, "codex"), []byte("#!/bin/sh\necho 'codex-cli 0.191.0'\n"), 0700)
+	out.Reset()
+	if err := offerNewerAgents(client.dir, strings.NewReader("n\n"), &out, now); err != nil || !strings.Contains(out.String(), "0.191.0") {
+		t.Fatalf("offer of 0.191.0: %v %q", err, out.String())
+	}
+	out.Reset()
+	if err := offerNewerAgents(client.dir, strings.NewReader(""), &out, now.Add(time.Hour)); err != nil || out.Len() != 0 {
+		t.Fatalf("asked again within a day: %v %q", err, out.String())
+	}
+	if wait, why := updateWait(client.dir, now); wait {
+		t.Fatalf("no update runs, but the window waits: %s", why)
 	}
 }
 

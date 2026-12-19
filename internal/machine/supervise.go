@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"krystof.liskovec/jara/internal/buildinfo"
 	"krystof.liskovec/jara/internal/fsutil"
 )
 
@@ -52,6 +53,7 @@ func Supervise(ctx context.Context, dir string, logger *log.Logger) error {
 	if err != nil {
 		return err
 	}
+	adoptSelf(dir, logger)
 	backoff := time.Second
 	for {
 		version := readVersion(dir, "current")
@@ -103,6 +105,23 @@ func Supervise(ctx context.Context, dir string, logger *log.Logger) error {
 		}
 		backoff = min(backoff*2, time.Minute)
 	}
+}
+
+// adoptSelf makes the supervisor run its own binary when that changed since
+// it last started (a new image, or a new binary under systemd), instead of
+// a release the control plane installed before; the control plane updates
+// it again if it publishes another.
+func adoptSelf(dir string, logger *log.Logger) {
+	self := buildinfo.Version()
+	if readVersion(dir, "self") == self {
+		return
+	}
+	if installed := readVersion(dir, "current"); installed != "" {
+		logger.Printf("running this binary (%s) instead of the release installed before (%s)", self, installed)
+	}
+	_ = os.MkdirAll(versionsDir(dir), 0700)
+	_ = writeVersion(dir, "current", "")
+	_ = writeVersion(dir, "self", self)
 }
 
 func orSelf(version string) string {

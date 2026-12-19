@@ -91,6 +91,8 @@ type Server struct {
 	homing map[string]time.Time
 	// rollouts are the workers being updated now, by machine ID.
 	rollouts map[string]*rollout
+	// agentMu serializes fetching agent packages and changing versions.
+	agentMu sync.Mutex
 	// shutdown ends Serve; upgrading makes it return ErrUpgrade.
 	shutdown  context.CancelFunc
 	upgrading atomic.Bool
@@ -147,8 +149,10 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 		<-ctx.Done()
 		listener.Close()
 	}()
+	_ = os.Remove(filepath.Join(home, "upgrading"))
 	go s.homeLoop(ctx)
 	go s.updateLoop(ctx)
+	go s.agentLoop(ctx)
 	go s.publishSelf(ctx)
 	logger.Printf("control plane serving in %s", home)
 	for {

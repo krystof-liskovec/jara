@@ -4,56 +4,29 @@ How machines (workers and clients) join a control plane (CP), and how the CP
 keeps them on its version. Design context: [agreed design](../design.md); messages:
 [link protocol](link-protocol.md).
 
-## Installing the control plane
+## Installing the control plane and workers
 
-The image (`deploy/cp/Dockerfile`) runs sshd and `jara cp serve`:
+Nothing installs a host from a workstation: the control plane and the workers
+run on their hosts from a checkout of this repository, with Docker Compose
+(`deploy/compose/control-plane.yaml`, `deploy/compose/worker.yaml`) or as a
+built binary under systemd (`deploy/systemd/`, binaries from
+`scripts/build-release.sh`). [deploy/README.md](../../deploy/README.md) has
+the steps.
 
-```sh
-docker build -f deploy/cp/Dockerfile -t jara-cp .
-docker run -d --name jara-cp -p 2222:22 -e JARA_CP_ADDRESS=cp.lan:2222 \
-  -v jara-cp:/var/lib/jara-cp -v jara-cp-ssh:/var/lib/jara-ssh \
-  -v ~/.ssh/id_ed25519.pub:/run/secrets/authorized_keys:ro jara-cp
-```
-
-On a host without Docker, run `jara cp serve` as a service user and install
-what `jara cp sshd-config` prints. Set the address machines reach the CP at
-with `jara cp config set address HOST:PORT`.
-
-`jara cp install [USER@]HOST [--port 2222] [--address HOST:PORT] [--key FILE]
-[--replace]` does this over SSH from a workstation: it sends the source bundle
-the CLI carries, builds the image on the host, starts it with the owner's
-public key (`~/.ssh/id_*.pub` by default), prints the host key's fingerprint
-and the first invite code, for this workstation as a client.
-
-`jara worker install [USER@]HOST --code CODE [--name N] [--container NAME]
-[--codex-version V] [--claude-version V] [--replace]` builds the worker image
-(`deploy/worker/Dockerfile`: Jara, Codex, Claude Code, mise and bubblewrap,
-without sshd) and starts it with Codex's seccomp profile, a 30-second stop
-timeout and volumes for the machine's state and the agent's home; it joins
-with the code on its first start. Several workers can share a host under
-different `--container` names.
-
-A worker without Docker runs as a system service. On the worker host, as
-root, `jara worker service install --code CODE [--name N] [--user U]`:
-
-- creates the system user `U` (default `jara-worker`, home
-  `/var/lib/jara-worker`), unless it exists;
-- installs this binary at `/usr/local/bin/jara`;
-- joins the control plane as that user with the code;
-- writes `/etc/systemd/system/jara-worker.service`, which runs
-  `jara worker run` as the user, and enables and starts it.
-
-The unit stops the supervisor alone (`KillMode=mixed`, 60 seconds), so the
-worker hands its sessions over before anything is killed. It runs with
-`NoNewPrivileges`, a private `/tmp` and a read-only `/usr`, `/boot` and
-`/etc`. Releases are installed in the user's machine folder, so the binary
-in `/usr/local/bin` is never rewritten. Codex and Claude Code are not
-installed for you: put them on the system `PATH` or in the user's
-`~/.local/bin`; `install` and `jara worker service status` name any that are
-missing. Run `install` again without `--code` to rewrite the unit for a user
-that joined already. `jara worker service uninstall` stops and removes the
-unit and keeps the user and its data; revoke the machine on the control
-plane. Another service manager can run `jara worker run` the same way.
+- The control plane's image (`deploy/cp/Dockerfile`) runs sshd and `jara cp
+  run`, and carries the Jara binaries for amd64 and arm64
+  (`JARA_CP_ARTIFACTS`, `/usr/local/lib/jara`). Without Docker, run `jara cp
+  run` as a service user and install what `jara cp sshd-config` prints. Set
+  the address machines reach it at with `JARA_CP_ADDRESS` or `jara cp config
+  set address HOST:PORT`.
+- A worker's image (`deploy/worker/Dockerfile`: Jara, mise and bubblewrap,
+  without sshd) runs with Codex's seccomp profile, a 30-second stop timeout
+  and volumes for the machine's state and the agent's home; it joins with
+  `JARA_JOIN_CODE` on its first start. Without Docker, a `jara-worker` user
+  joins with `jara join CODE` and `deploy/systemd/jara-worker.service` runs
+  `jara worker run` as that user (`KillMode=mixed`, so the worker hands its
+  sessions over before anything is killed). The host needs no agent CLIs:
+  the control plane hands them out.
 
 ## Invite codes
 
@@ -127,7 +100,7 @@ Keeping the link:
 - A client: the Jara daemon (installed by `jara join`, a systemd user unit with
   lingering) keeps the link and starts the client's sessions.
 - A bare-metal worker: `jara worker run` under a service manager, as a
-  dedicated unprivileged user. Jara does not install a unit for it yet.
+  dedicated unprivileged user (`deploy/systemd/jara-worker.service`).
 - A worker container: the entrypoint runs `jara worker run`, which is the
   supervisor described below.
 
@@ -173,22 +146,48 @@ jara cp release retry            # resume a rollout a failed update stopped
 
 ## Agent CLI versions
 
-The owner pins the agent CLIs workers run, independently of releases:
+Every machine runs the same Codex and Claude Code versions, which the control
+plane hands out; a conversation can then move between machines. The version
+of each agent is the owner's pin, or else the one the control plane took last
+(the `<agent>-auto` setting):
 
 ```sh
-jara cp config set codex-version 0.180.0     # an exact version; empty: the image's
+jara cp update                               # look for newer versions on npm now
+jara cp update codex 0.180.0                 # take an exact version
+jara cp config set codex-version 0.180.0     # pin one; empty: the newest again
 jara cp config set claude-version 2.1.350
 ```
 
-A worker whose Codex or Claude Code differs from a pin is updated like for
-a release (below): it installs the pinned version with npm into
-`agents/<agent>-<version>/` in its machine folder, with a launcher that runs
-it on the image's Node, and its sessions run that from then on
-(`JARA_CODEX_BIN`, `JARA_CLAUDE_BIN`). A version npm does not have fails the
-update before anything changes. A worker without npm cannot follow pins.
-`jara cp release` shows the pins; a release and the pins roll out together.
-A client's agents stay its owner's: `jara` tells, once a day, about one
-older than its pin.
+- **Packages.** Both agents publish their native Linux binaries as one npm
+  package per platform, named in the main package's `optionalDependencies`
+  (`@openai/codex@0.180.0-linux-x64`,
+  `@anthropic-ai/claude-code-linux-arm64@2.1.350`). The control plane
+  fetches them from `JARA_NPM_REGISTRY` (default registry.npmjs.org), checks
+  npm's SHA-512 integrity, finds the executable (Codex's
+  `vendor/<target>/codex-package.json` entrypoint, Claude Code's
+  `package/claude`) and keeps them in `agents/<agent>/<version>/` with a
+  manifest, for each platform its machines run on. It takes a version only
+  once every platform's package is fetched, and keeps the previous version
+  besides.
+- **Automatic.** Unless `JARA_AUTO_UPDATE` is `off` (or `false`, `no`, `0`),
+  it looks at npm every hour and takes a newer latest version of every agent
+  the owner did not pin. It never goes back to an older one by itself.
+- **On request.** `/update` in a chat window, `jara update` on a client and
+  `jara cp update` look now (`agents.update`, through the asking machine's
+  link). A client whose own `codex` or `claude` on `PATH` is newer than the
+  control plane's asks at `jara`'s start whether to move every machine to
+  it; "no" holds that version back for a day.
+- **Workers** are updated like for a release (below): `worker.update` names
+  the versions and their packages, the worker fetches them on `agent`
+  streams, installs them in `agents/<agent>-<version>/` in its machine folder
+  with a launcher, and its sessions run those (`JARA_CODEX_BIN`,
+  `JARA_CLAUDE_BIN`). Agents an update installed are checked before the
+  worker links again; when they fail, it goes back to the ones before.
+- **Clients** keep the versions and their packages for their platform
+  (`agents/offer.json`, from the welcome and `agents.available`), and `jara`
+  installs them when it starts; sessions started later run them, the
+  running ones keep theirs. The owner's own Codex and Claude Code are left
+  alone, and Claude Code's own updater is off in Jara's copies.
 
 ## Updating the control plane
 
@@ -215,6 +214,13 @@ plane's directory, or itself.
 5. **Publish**: the new version publishes itself as a release, so the
    workers update to it one at a time and clients are offered it.
 
+A control plane that starts on a different binary than before (a new image,
+or a new binary under systemd) backs up its store under `backups/`, runs that
+binary instead of a release `jara cp upgrade` installed earlier, and
+publishes it with the binaries for the other platforms in
+`JARA_CP_ARTIFACTS` (default: beside its own). A build without a version
+(`dev`) is not published.
+
 While the CP restarts, machines keep running their sessions, journal events,
 and reconnect with backoff. Nothing is placed or failed over meanwhile. This
 needs no Docker socket; a change to the image itself (OS packages, sshd)
@@ -234,7 +240,7 @@ action from the owner:
    another worker. Draining gives up after an hour and tries again later.
    `jara cp release force WORKER` does not wait: busy sessions stop and
    continue on other workers, as after a failover.
-3. **Install**: `worker.update`. The worker installs the pinned agents, then
+3. **Install**: `worker.update`. The worker installs the agent packages, then
    downloads the artifact, checks its size, its SHA-256 and that it reports
    the version, installs it under `versions/<version>/` in its machine
    directory, and exits for its supervisor to start the new version.
@@ -244,7 +250,7 @@ action from the owner:
    Agents an update installed are checked the same way; when they fail, the
    worker goes back to the ones before.
 5. **Verify**: the worker must link again with the new version and the
-   pinned agents within five minutes.
+   agent versions within five minutes.
 6. **Done**, or **failed**: a version that fails its check or stops before
    it ever linked is rolled back by the supervisor to the previous one, which
    tells the CP why in its hello. The CP marks the update `failed` with that
@@ -267,15 +273,17 @@ is stamped at build with the one it was built from
 (`/etc/jara/worker-image`). A worker reports both, and `jara cp machines`
 shows a worker whose image is older than its Jara as `image outdated`.
 
-The owner updates the image from a workstation with the same Jara version:
+The owner rebuilds the image on the worker's host, from a checkout of the
+same Jara version:
 
 ```sh
-jara worker install HOST --replace [--container NAME]
+docker compose -f deploy/compose/worker.yaml up -d --build
 ```
 
-`--replace` needs no code: the state volume keeps the worker's identity. The
-old container is stopped with its 30 seconds, so its sessions hand over,
-before the new image replaces it.
+It needs no code: the state volume keeps the worker's identity. The old
+container is stopped with its 30 seconds, so its sessions hand over, before
+the new image replaces it, and the new image's Jara runs instead of the
+release the control plane installed in the old one.
 
 This is not automatic on purpose. Rebuilding and replacing a container needs
 the Docker socket, which is root on the host, and the worker container,
@@ -291,14 +299,18 @@ machine of its own.
   platform in the welcome, and announces one published later with
   `release.available`. The client's daemon keeps it in `release.json` in the
   machine directory; the CP never updates a client itself.
-- `jara` offers it when it starts ("no" holds it back for a day), and `jara update` installs it at once: the binary
-  is fetched through the daemon's link, checked (size, SHA-256, reported
-  version) and put in place of the running one, then `jara daemon
-  reload` restarts the daemon once no session on it is busy.
+- `jara` offers it when it starts ("no" holds it back for a day), and `jara
+  update` installs it at once: the binary is fetched through the daemon's
+  link, checked (size, SHA-256, reported version) and put in place of the
+  running one, then `jara daemon reload` restarts the daemon once no session
+  on it is busy.
+- A window waits while an update restarts the swarm: while workers install
+  an update (`update.status`), or for up to three minutes after the control
+  plane said it stops to upgrade itself (`cp.upgrading`) until the link is
+  back. A phone's `jara cp connect` waits the same way. Esc opens the window
+  anyway.
 - The CP accepts link versions `MinLinkVersion`–`LinkVersion`; when the
   link version goes up, the previous one stays accepted for at least one
   release. A machine older than that links in limited mode: it uploads its
   offline work and fetches the release, and is refused everything else
   (`upgrade_required`); see [link-protocol.md](link-protocol.md).
-- Agent CLI versions on a client are the user's; `jara` only says when
-  they are older than the control plane's pins.

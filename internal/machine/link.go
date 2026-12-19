@@ -42,8 +42,8 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	}
 	sess := newSessions(dir, host, logger)
 	sess.worker, sess.client = c.Role == "worker", c.Role == "client"
+	useSelectedAgents(dir)
 	if sess.worker {
-		useSelectedAgents(dir)
 		checkTrialAgents(dir)
 		if onTrial(dir) {
 			if err = selfCheck(dir); err != nil {
@@ -149,6 +149,18 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 			}
 			return nil, nil
 		}
+		if method == wire.MethodAgentsAvailable && note && c.Role == "client" {
+			var p wire.AgentsAvailableParams
+			if json.Unmarshal(params, &p) == nil {
+				saveAgentOffer(dir, p)
+			}
+			return nil, nil
+		}
+		if method == wire.MethodCPUpgrading && note && c.Role == "client" {
+			markUpgrading(dir)
+			logger.Printf("the control plane is upgrading itself")
+			return nil, nil
+		}
 		if method == wire.MethodReleaseAvailable && note && c.Role == "client" {
 			var p wire.UpdateParams
 			if json.Unmarshal(params, &p) == nil {
@@ -185,7 +197,8 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	clearUpdateFailure(dir) // the control plane has it
 	if c.Role == "client" {
 		saveRelease(dir, welcome.Release.Artifact)
-		saveAgentPins(dir, welcome.Release.Agents)
+		saveAgentOffer(dir, wire.AgentsAvailableParams{Versions: welcome.Release.Agents, Artifacts: welcome.Release.AgentArtifacts})
+		clearUpgrading(dir)
 	}
 	sess.reconcile(ctx, welcome.Leases, sess.resumeOffline(ctx, control))
 	sess.forgetReported()

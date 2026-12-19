@@ -1,0 +1,103 @@
+# Deploying Jara
+
+The control plane and the workers run on their hosts, set up by hand: with
+Docker Compose, or as a built binary under systemd. Run every command below
+from a checkout of this repository on that host. Name the version you deploy
+in `JARA_RELEASE` (for example `JARA_RELEASE=$(git describe --tags --always)`):
+the control plane publishes it to its machines under that name.
+
+## Control plane
+
+### Docker Compose
+
+```sh
+cp deploy/compose/control-plane.env.example deploy/compose/.env   # set the values
+docker compose -f deploy/compose/control-plane.yaml up -d --build
+docker compose -f deploy/compose/control-plane.yaml exec -u cp control-plane jara cp invite --client --name laptop
+```
+
+| Variable | Meaning |
+|---|---|
+| `JARA_RELEASE` | the version you build |
+| `JARA_CP_ADDRESS` | the `host:port` machines reach the control plane's SSH at |
+| `JARA_CP_PORT` | the host port for its SSH (default 2222) |
+| `JARA_CP_AUTHORIZED_KEYS` | a file with your SSH public key: you log in as `cp` |
+| `JARA_AUTO_UPDATE` | `off` stops the hourly look for new Codex and Claude Code versions |
+| `JARA_NPM_REGISTRY` | another npm registry for the agent packages |
+
+The image holds the Jara binaries for amd64 and arm64. The control plane
+publishes them on start, so workers update to them and clients are offered
+them. The state (`/var/lib/jara-cp`) and the SSH host keys stay in volumes.
+
+### systemd
+
+```sh
+scripts/build-release.sh 1.2.3                     # dist/jara-linux-amd64, dist/jara-linux-arm64
+sudo install -D -m 0755 dist/jara-linux-amd64 /usr/local/bin/jara      # this host's platform
+sudo install -D -m 0755 -t /usr/local/lib/jara dist/jara-linux-*
+```
+
+Then follow the steps at the top of
+[systemd/jara-cp.service](systemd/jara-cp.service): a `jara-cp` user, the
+unit, and the sshd configuration `jara cp sshd-config` prints.
+
+### Upgrading the control plane
+
+Check out the new version and run the same `docker compose … up -d --build`
+with its `JARA_RELEASE`, or replace the binaries and `systemctl restart
+jara-cp`. When the control plane starts on a different binary it backs up
+its store under `backups/`, runs the new binary, and publishes it:
+
+- workers update to it one at a time, each once its turns finish;
+- clients are asked to install it when `jara` starts (`jara update` does it
+  at once).
+
+`jara cp upgrade VERSION BINARY` still upgrades a running control plane
+in place, with a check on a copy of the store and a rollback.
+
+## Workers
+
+Get a code on the control plane first: `jara cp invite --worker --name build-1`.
+
+### Docker Compose
+
+```sh
+cp deploy/compose/worker.env.example deploy/compose/.env   # JARA_RELEASE, JARA_JOIN_CODE, JARA_WORKER_NAME
+docker compose -f deploy/compose/worker.yaml up -d --build
+```
+
+The worker joins with the code on its first start; its identity stays in the
+state volume. A second worker on the same host needs a project name of its
+own: `docker compose -p jara-worker-2 -f deploy/compose/worker.yaml …`.
+
+### systemd
+
+Install the release binary as `/usr/local/bin/jara`, then follow the steps
+at the top of [systemd/jara-worker.service](systemd/jara-worker.service): a
+`jara-worker` user that joins with the code, and the unit.
+
+### Updates
+
+The control plane updates its workers itself: Jara when it runs a new
+version, and Codex and Claude Code when it takes new versions of them. Each
+worker switches once its turns finish. Rebuild a worker's image only when
+`jara cp machines` reports it as `image outdated`.
+
+## Codex and Claude Code
+
+The control plane fetches the agents' native Linux packages from npm and
+hands them to every machine over its link; no machine needs npm or Node.
+Every machine runs the same versions, so a conversation can move between
+them.
+
+- It looks for new versions every hour, unless `JARA_AUTO_UPDATE=off`.
+- `/update` in a chat window, `jara update` on a client and `jara cp update`
+  on the control plane look now. `jara cp update codex 0.180.0` takes an
+  exact version.
+- `jara cp config set codex-version 0.180.0` (or `claude-version`) pins a
+  version; the newest then no longer replaces it.
+- A client installs the control plane's agents in its machine folder when
+  `jara` starts; your own `codex` and `claude` stay as they are. When yours
+  is newer, `jara` asks whether to move every machine to it.
+- A window opened while workers restart into an update, or while the control
+  plane upgrades itself, waits for it (Esc opens it anyway).

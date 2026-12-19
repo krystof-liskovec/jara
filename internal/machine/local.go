@@ -37,6 +37,10 @@ type localRequest struct {
 	Credential *wire.CredentialParams `json:"credential,omitempty"`
 	// Usage is a session's Claude Code usage report, with wire.MethodUsageReport.
 	Usage json.RawMessage `json:"usage,omitempty"`
+	// Agent is the package to fetch, with wire.StreamAgent.
+	Agent *wire.AgentArtifact `json:"agent,omitempty"`
+	// Versions are the agent versions to take, with wire.MethodAgentsUpdate.
+	Versions map[string]string `json:"versions,omitempty"`
 	// Add and Checkpoint go into the ui header (see wire.UIHeader).
 	Add        *wire.AddParams        `json:"add,omitempty"`
 	Checkpoint *wire.CheckpointParams `json:"checkpoint,omitempty"`
@@ -86,6 +90,18 @@ func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[
 	}
 	if r.Action == wire.StreamRelease {
 		serveLocalRelease(conn, session, r)
+		return
+	}
+	if r.Action == wire.StreamAgent && r.Agent != nil {
+		serveLocalAgent(conn, session, *r.Agent)
+		return
+	}
+	if r.Action == wire.MethodAgentsUpdate && sess != nil { // fetching takes minutes
+		sess.forwardControl(ctx, conn, r.Action, wire.AgentsUpdateParams{Versions: r.Versions}, 30*time.Minute)
+		return
+	}
+	if r.Action == wire.MethodUpdateStatus && sess != nil {
+		sess.forwardControl(ctx, conn, r.Action, nil, 30*time.Second)
 		return
 	}
 	if r.Action == wire.MethodCredentialLease && r.Credential != nil && sess != nil {

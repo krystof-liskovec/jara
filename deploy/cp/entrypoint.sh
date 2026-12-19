@@ -17,7 +17,8 @@ if [ -f /run/secrets/authorized_keys ]; then
 fi
 
 runuser -u cp -- env JARA_CP_HOME="$JARA_CP_HOME" JARA_HOST_KEY_FILES="$JARA_HOST_KEY_FILES" \
-  /usr/local/bin/jara cp run &
+  JARA_CP_ARTIFACTS="$JARA_CP_ARTIFACTS" JARA_AUTO_UPDATE="${JARA_AUTO_UPDATE:-on}" \
+  ${JARA_NPM_REGISTRY:+JARA_NPM_REGISTRY="$JARA_NPM_REGISTRY"} /usr/local/bin/jara cp run &
 serve=$!
 
 for _ in $(seq 100); do

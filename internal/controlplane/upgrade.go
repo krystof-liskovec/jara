@@ -15,6 +15,7 @@ import (
 
 	"krystof.liskovec/jara/internal/buildinfo"
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/wire"
 )
 
 // upgradeAdmin serves version, store-copy (a consistent copy of the store
@@ -45,6 +46,13 @@ func (s *Server) upgradeAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 			return err
 		}
 		s.log.Printf("stopping to upgrade to %s", r.Target)
+		// Windows opened meanwhile wait for the new version.
+		_ = os.WriteFile(filepath.Join(s.home, "upgrading"), nil, 0600)
+		for _, l := range s.linkedClients() {
+			if control := l.control.Load(); control != nil {
+				_ = control.Notify(wire.MethodCPUpgrading, nil)
+			}
+		}
 		go func() {
 			time.Sleep(200 * time.Millisecond) // the answer reaches the owner
 			s.upgrading.Store(true)
@@ -55,26 +63,55 @@ func (s *Server) upgradeAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 	return fmt.Errorf("unknown command %q", r.Command)
 }
 
-// publishSelf publishes the release this control plane runs, when it was
-// installed by an upgrade and is not published yet, so the workers follow.
+// ArtifactsEnv names the directory holding this version's Jara binaries
+// for every platform (jara-linux-amd64, jara-linux-arm64), which the
+// control plane publishes for its machines; default: its own directory.
+const ArtifactsEnv = "JARA_CP_ARTIFACTS"
+
+// publishSelf publishes the version this control plane runs, when it is not
+// published yet, so the workers follow it and clients are offered it: its
+// own binary, and the binaries for the other platforms beside it. A build
+// without a version (dev) is not published.
 func (s *Server) publishSelf(ctx context.Context) {
 	version := buildinfo.Version()
-	if readVersion(s.home, "current") != version {
+	if version == "dev" {
 		return
 	}
 	releases, err := s.store.Releases(ctx)
 	if err != nil {
 		return
 	}
+	published := map[string]bool{}
 	for _, r := range releases {
-		if _, ok := r.ArtifactFor("linux", runtime.GOARCH); ok && r.Version == version {
-			return
+		for _, a := range r.Artifacts {
+			if r.Version == version && a.OS == "linux" {
+				published[a.Arch] = true
+			}
 		}
 	}
-	err = s.releaseAdmin(ctx, AdminRequest{Command: "release-publish", Target: version,
-		Value: filepath.Join(versionsDir(s.home), version, "jara")}, &AdminAnswer{})
+	self, err := os.Executable()
 	if err != nil {
-		s.log.Printf("publish release %s: %v", version, err)
+		return
+	}
+	dir := os.Getenv(ArtifactsEnv)
+	if dir == "" {
+		dir = filepath.Dir(self)
+	}
+	for _, arch := range []string{"amd64", "arm64"} {
+		binary := filepath.Join(dir, "jara-linux-"+arch)
+		if published[arch] {
+			continue
+		}
+		if _, err = os.Stat(binary); err != nil {
+			if arch != runtime.GOARCH {
+				continue
+			}
+			binary = self
+		}
+		err = s.releaseAdmin(ctx, AdminRequest{Command: "release-publish", Target: version, Value: binary, Key: arch}, &AdminAnswer{})
+		if err != nil {
+			s.log.Printf("publish release %s for linux/%s: %v", version, arch, err)
+		}
 	}
 }
 

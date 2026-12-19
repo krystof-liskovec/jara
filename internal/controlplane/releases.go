@@ -91,6 +91,7 @@ func (s *Server) releaseFor(ctx context.Context, os, arch string) wire.Release {
 	out := wire.Release{Version: buildinfo.Version(), MinLinkVersion: wire.MinLinkVersion}
 	if pins, err := s.agentPins(ctx); err == nil && len(pins) > 0 {
 		out.Agents = pins
+		out.AgentArtifacts = s.agentArtifactsFor(pins, arch)
 	}
 	releases, err := s.store.Releases(ctx)
 	if err != nil || len(releases) == 0 {
@@ -113,15 +114,7 @@ func (s *Server) announce(ctx context.Context, a cpstore.Artifact) {
 	if _, ok := releases[0].ArtifactFor(a.OS, a.Arch); !ok {
 		return // published for an older release
 	}
-	s.mu.Lock()
-	var clients []*link
-	for _, l := range s.links {
-		if l.machine.Role == cpstore.RoleClient {
-			clients = append(clients, l)
-		}
-	}
-	s.mu.Unlock()
-	for _, l := range clients {
+	for _, l := range s.linkedClients() {
 		m, err := s.store.Machine(ctx, l.machine.ID)
 		if err != nil || m.OS != a.OS || m.Arch != a.Arch {
 			continue

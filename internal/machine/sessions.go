@@ -258,6 +258,7 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 		if err = journal.Begin(journal.Root(), p.Workspace, p.Epoch, p.Conversations); err != nil {
 			return nil, err
 		}
+		useSelectedAgents(s.dir) // the agents the control plane handed out last
 		if err = s.host.Start(ctx, p); err != nil {
 			return nil, err
 		}

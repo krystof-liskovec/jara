@@ -31,6 +31,24 @@ func (s *sessions) lendCredential(ctx context.Context, conn net.Conn, p wire.Cre
 	answer(c, err)
 }
 
+// forwardControl passes a request of this machine's interfaces or sessions
+// to the control plane: {"result":…} or {"error":…}.
+func (s *sessions) forwardControl(ctx context.Context, conn net.Conn, method string, params any, timeout time.Duration) {
+	control := s.cp.control.Load()
+	if control == nil {
+		_ = wire.WriteJSONLine(conn, map[string]string{"error": "this machine is not linked to the control plane now"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var result json.RawMessage
+	if err := control.Call(ctx, method, params, &result); err != nil {
+		_ = wire.WriteJSONLine(conn, map[string]string{"error": err.Error()})
+		return
+	}
+	_ = wire.WriteJSONLine(conn, map[string]json.RawMessage{"result": result})
+}
+
 // forwardUsage asks the control plane for its logins' usage limits, or
 // passes on a session's Claude Code usage report: {"usage":…} or {"error":…}.
 func (s *sessions) forwardUsage(ctx context.Context, conn net.Conn, r localRequest) {

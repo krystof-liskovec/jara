@@ -177,6 +177,10 @@ func (u *chatUI) response(m appMessage) error {
 		u.acceptChatUsage(m)
 		return nil
 	}
+	if p.method == chatUpdateMethod {
+		u.acceptChatUpdate(m)
+		return nil
+	}
 	if p.method == "jara/btw" {
 		u.acceptChatBtwResponse(m)
 		return nil

@@ -25,9 +25,10 @@ import (
 const cpUsage = `jara cp: the control plane, on its host
 
 Setup:
-  jara cp install [USER@]HOST [--port 2222] [--replace]   build and start it in Docker there, over SSH
   jara cp run                                   the control plane daemon, under its supervisor
   jara cp upgrade VERSION BINARY                check a release on a copy of the store, then switch to it
+  jara cp update [codex|claude VERSION]         look for newer agent versions now, or take one;
+                                                every machine switches to them
   jara cp config get|set KEY [VALUE]            address, ssh-user, git-name, git-email, codex-version, …
 
 Machines:
@@ -92,6 +93,8 @@ func Main(args []string) error {
 		return Supervise(ctx, home, log.New(os.Stderr, "", log.LstdFlags))
 	case "upgrade":
 		return upgradeCommand(home, args[1:], os.Stdout)
+	case "update":
+		return agentsUpdateCommand(home, args[1:])
 	case "shell":
 		return shellCommand(home, args[1:])
 	case "forward":
@@ -263,8 +266,8 @@ func machinesCommand(home string, args []string) error {
 	}
 	for _, m := range a.Machines {
 		if m.ImageOutdated() && m.RevokedAt == 0 {
-			fmt.Printf("\n%s runs in an older worker image than Jara %s needs. From a workstation with Jara %s:\n"+
-				"  jara worker install HOST --replace [--container NAME]\n", m.Name, m.JaraVersion, m.JaraVersion)
+			fmt.Printf("\n%s runs in an older worker image than Jara %s needs. Rebuild it from Jara %s's source on its host:\n"+
+				"  docker compose -f deploy/compose/worker.yaml up -d --build   (deploy/README.md)\n", m.Name, m.JaraVersion, m.JaraVersion)
 			break
 		}
 	}

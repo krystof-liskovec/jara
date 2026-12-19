@@ -2,14 +2,18 @@ package controlplane
 
 import (
 	"bufio"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
+	"krystof.liskovec/jara/internal/tui"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -25,6 +29,11 @@ func connectCommand(home string, args []string) error {
 		return fmt.Errorf("use jara cp connect [WORKSPACE]")
 	}
 	workspace := f.Arg(0)
+	if interactive() {
+		if err := waitForUpdate(home); err != nil {
+			return err
+		}
+	}
 	if workspace == "" && interactive() {
 		return launch(home)
 	}
@@ -46,6 +55,37 @@ func connectCommand(home string, args []string) error {
 		}
 	}
 	return runWindow(func(open bool) (net.Conn, error) { return Window(home, workspace, open) }, "", false)
+}
+
+// waitForUpdate shows a waiting screen while the control plane upgrades
+// itself or workers restart into an update; Esc stops waiting.
+func waitForUpdate(home string) error {
+	check := func() (bool, string, error) {
+		a, err := Admin(home, AdminRequest{Command: "update-status"})
+		switch {
+		case err != nil && upgradingNow(home):
+			return false, "The control plane is upgrading itself", nil
+		case err == nil && a.Value != "":
+			return false, "Updating " + strings.ReplaceAll(a.Value, ",", ", "), nil
+		}
+		return true, "", nil
+	}
+	done, message, _ := check()
+	if done {
+		return nil
+	}
+	err := tui.Wait("update", message+": please wait", 2*time.Second, check, tui.Options{})
+	if errors.Is(err, io.EOF) {
+		return nil
+	}
+	return err
+}
+
+// upgradingNow says whether the control plane stopped to upgrade itself
+// in the last few minutes.
+func upgradingNow(home string) bool {
+	info, err := os.Stat(filepath.Join(home, "upgrading"))
+	return err == nil && time.Since(info.ModTime()) < 3*time.Minute
 }
 
 // runWindow runs the interface on the window dial opens, reconnecting

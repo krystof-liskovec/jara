@@ -1,0 +1,35 @@
+# The control plane in Docker. From the repository's root on its host:
+#
+#   cp deploy/compose/control-plane.env.example deploy/compose/.env   # then edit it
+#   docker compose -f deploy/compose/control-plane.yaml up -d --build
+#
+# To upgrade: check out the new version and run the same command with its
+# JARA_RELEASE. The control plane switches to the new binary (backing up its
+# store), workers follow one at a time, and clients are offered it.
+name: jara-cp
+services:
+  control-plane:
+    build:
+      context: ../..
+      dockerfile: deploy/cp/Dockerfile
+      args:
+        JARA_RELEASE: ${JARA_RELEASE:?set JARA_RELEASE, e.g. JARA_RELEASE=$(git describe --tags --always)}
+    image: jara-cp:${JARA_RELEASE}
+    restart: unless-stopped
+    ports:
+      - "${JARA_CP_PORT:-2222}:22"
+    environment:
+      # The host:port machines reach the control plane's SSH at.
+      JARA_CP_ADDRESS: ${JARA_CP_ADDRESS:?set JARA_CP_ADDRESS to the HOST:PORT machines reach this control plane at}
+      # off: no hourly look for new Codex and Claude Code versions
+      # (/update and jara cp update still update them).
+      JARA_AUTO_UPDATE: ${JARA_AUTO_UPDATE:-on}
+      JARA_NPM_REGISTRY: ${JARA_NPM_REGISTRY:-}
+    volumes:
+      - state:/var/lib/jara-cp
+      - ssh:/var/lib/jara-ssh
+      # The owner's public SSH keys, which log in as the cp user.
+      - ${JARA_CP_AUTHORIZED_KEYS:?set JARA_CP_AUTHORIZED_KEYS to a file with your SSH public key}:/run/secrets/authorized_keys:ro
+volumes:
+  state:
+  ssh:

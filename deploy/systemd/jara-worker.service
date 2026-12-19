@@ -1,0 +1,33 @@
+# A worker without Docker. As root on its host, with the binary at
+# /usr/local/bin/jara (scripts/build-release.sh builds it) and a code from
+# `jara cp invite --worker`:
+#
+#   useradd --system --create-home --home-dir /var/lib/jara-worker --shell /bin/bash jara-worker
+#   sudo -iu jara-worker jara join CODE --name build-1
+#   install -m 0644 deploy/systemd/jara-worker.service /etc/systemd/system/
+#   systemctl enable --now jara-worker
+#
+# The control plane updates Jara and the agent CLIs (Codex, Claude Code) in
+# the user's machine folder, so /usr/local/bin/jara is never rewritten and
+# the host needs neither npm nor Node. Sessions run as jara-worker, with the
+# tools the host has; give it bubblewrap for Codex's sandbox.
+[Unit]
+Description=Jara worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=jara-worker
+ExecStart=/usr/local/bin/jara worker run
+Restart=on-failure
+RestartSec=5
+# SIGTERM reaches the supervisor alone: the worker hands its sessions to
+# other workers before anything else is stopped.
+KillMode=mixed
+TimeoutStopSec=60
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

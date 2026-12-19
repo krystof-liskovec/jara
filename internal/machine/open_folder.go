@@ -54,14 +54,8 @@ func OpenFolderCommand(args []string) error {
 		return err
 	}
 	dir := Dir()
-	if term.IsTerminal(int(os.Stdin.Fd())) {
-		if installed, updateErr := offerUpdate(dir, os.Stdin, os.Stderr, time.Now()); updateErr != nil {
-			fmt.Fprintln(os.Stderr, "The update failed:", updateErr)
-		} else if installed {
-			fmt.Fprintln(os.Stderr, "Run jara again to use it.")
-			return nil
-		}
-		noteOldAgents(dir, os.Stderr, time.Now())
+	if done, err := prepareWindow(dir); done || err != nil {
+		return err
 	}
 	added, err := folderWorkspace(dir, cwd, *yes, os.Stdin, os.Stderr)
 	if err != nil {
@@ -77,6 +71,29 @@ func OpenFolderCommand(args []string) error {
 	}
 	reconnect := func() (net.Conn, error) { return Window(dir, added.Workspace, false) }
 	return RunWindow(conn, reconnect, "", action == "new")
+}
+
+// prepareWindow runs before a window opens on a client: it offers the Jara
+// release the control plane has, asks about the owner's own newer agents,
+// installs the agent versions the control plane runs, and waits while an
+// update restarts the swarm. done means Jara should exit (it updated).
+func prepareWindow(dir string) (done bool, err error) {
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		return false, nil
+	}
+	if installed, updateErr := offerUpdate(dir, os.Stdin, os.Stderr, time.Now()); updateErr != nil {
+		fmt.Fprintln(os.Stderr, "The update failed:", updateErr)
+	} else if installed {
+		fmt.Fprintln(os.Stderr, "Run jara again to use it.")
+		return true, nil
+	}
+	if err = offerNewerAgents(dir, os.Stdin, os.Stderr, time.Now()); err != nil {
+		fmt.Fprintln(os.Stderr, "The agent update failed:", err)
+	}
+	if err = syncClientAgents(dir, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, "Could not fetch the control plane's agents; sessions here run your own for now:", err)
+	}
+	return false, waitForUpdate(dir)
 }
 
 // folderWorkspace finds the workspace this client added for the folder at

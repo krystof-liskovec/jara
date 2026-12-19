@@ -21,11 +21,9 @@ const workerUsage = `jara worker: this machine as a worker of a control plane
   jara worker run                         keep the link to the control plane, and run
                                           the release it updates to
   jara status                             what this machine joined
-  jara worker install [USER@]HOST --code CODE [--name N] [--container NAME] [--replace]
-                                          build and start a worker in Docker there, over SSH
-  jara worker service install --code CODE [--name N] [--user U]
-                                          run this host as a worker without Docker: a
-                                          system user and unit (as root; see service help)
+
+Run it with deploy/compose/worker.yaml, or deploy/systemd/jara-worker.service
+on a host without Docker (deploy/README.md).
 `
 
 // JoinCommand runs `jara join CODE` for a v2 invite code.
@@ -59,7 +57,7 @@ func JoinCommand(args []string) error {
 	fmt.Println("The link works.")
 	switch {
 	case c.Role == "worker":
-		fmt.Println("Keep it running with jara worker run (a service, or the container's entrypoint).")
+		fmt.Println("Keep it running with jara worker run (the container's entrypoint, or deploy/systemd/jara-worker.service).")
 	case *noService || InstallService == nil:
 		fmt.Println("Keep the link with jara daemon run, or install its service with jara daemon install.")
 	default:
@@ -129,8 +127,6 @@ func WorkerCommand(args []string) error {
 			return Run(ctx, Dir(), logger)
 		}
 		return Supervise(ctx, Dir(), logger)
-	case "service":
-		return serviceCommand(args[1:])
 	}
 	return fmt.Errorf("unknown command jara worker %s; see jara worker help", args[0])
 }

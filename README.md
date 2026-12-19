@@ -34,24 +34,25 @@ Requires Go 1.27.3+ or Docker (the installer then builds in Docker).
 ./install.sh
 ```
 
-This installs `jara` into `~/.local/bin` and embeds the source bundle the
-installers below send to a host. If the client daemon runs, it restarts on the
-new binary once no session is busy.
+This installs `jara` into `~/.local/bin`. If the client daemon runs, it
+restarts on the new binary once no session is busy.
 
 ## Set up a control plane
 
-On any Linux host with Docker that your machines can reach over SSH:
+On a Linux host your machines can reach over SSH, from a checkout of this
+repository, with Docker Compose or as a binary under systemd
+([deploy/README.md](deploy/README.md)):
 
 ```sh
-jara cp install admin@cp.lan [--port 2222]
+cp deploy/compose/control-plane.env.example deploy/compose/.env   # address, version, your SSH key
+docker compose -f deploy/compose/control-plane.yaml up -d --build
 ```
 
-It builds the control plane's image there, starts it, authorizes your SSH key
-as the owner's, and prints the host key and a first invite code for this
-workstation. Everything else is done on the control plane, as its `cp` user:
+You log in as its `cp` user with your SSH key; everything else is done there:
 
 ```sh
 ssh -p 2222 cp@cp.lan
+jara cp invite --client --name laptop   # a code for this workstation
 jara cp auth codex          # sign the control plane in (device code)
 jara cp auth claude         # store a claude setup-token
 jara cp auth git github.com # a token for HTTPS Git hosts
@@ -66,7 +67,7 @@ login it needs and keeps refreshing it.
 ## Join this workstation as a client
 
 ```sh
-jara join jara2.…           # the code jara cp install printed; also installs the
+jara join jara2.…           # the code jara cp invite printed; also installs the
                             # user service that keeps the link (jara status shows it)
 ```
 
@@ -89,15 +90,12 @@ it; otherwise the worker's work is kept on a `jara/aside-…` branch.
 
 ```sh
 ssh -p 2222 cp@cp.lan jara cp invite --worker --name build-1 [--labels gpu]
-jara worker install admin@build-1.lan --code jara2.…
 ```
 
-The worker runs in Docker with Codex, Claude Code and mise, and no sshd. On a
-host without Docker, run `sudo jara worker service install --code jara2.…`
-there instead: a system user and a `jara-worker` systemd unit; see
-[registration-and-updates.md](docs/v2/registration-and-updates.md).
-Give a worker container `--stop-timeout 30` so it can hand its sessions over
-when it stops; the installer does.
+Then, on the worker's host, start it with the code: with Docker Compose
+(`deploy/compose/worker.yaml`: Jara, mise and no sshd) or as a `jara-worker`
+systemd unit; see [deploy/README.md](deploy/README.md). A worker container
+gets a 30-second stop timeout, so it can hand its sessions over when it stops.
 
 ## Let your PC serve as a worker
 
@@ -135,14 +133,21 @@ it (`jara cp workspaces branch NAME` does the same).
 
 ## Updates
 
-`jara cp upgrade VERSION BINARY` upgrades the control plane, rolling back if
-the new version does not come up. It then publishes itself as a release:
-workers update one at a time, each after its turns finish, and clients are
-offered the update when `jara` starts (`jara update` installs it now).
-`jara cp config set codex-version|claude-version VERSION` pins the agent CLIs
-workers run, and `jara cp release force WORKER` updates a busy worker now.
-When a release needs a newer worker image, `jara cp machines` says so; run
-`jara worker install HOST --replace` to rebuild it. See
+- **Jara**: upgrade the control plane (a new image, or a new binary; see
+  [deploy/README.md](deploy/README.md)). It publishes its version, workers
+  update one at a time, each after its turns finish, and clients are offered
+  the update when `jara` starts (`jara update` installs it now).
+- **Codex and Claude Code**: the control plane looks for new versions on npm
+  every hour (`JARA_AUTO_UPDATE=off` stops that), fetches them and hands them
+  to every machine: workers switch once their turns finish, clients when
+  `jara` starts. `/update` in a chat window looks now. A client never needs
+  its own Codex or Claude Code; when yours is newer than the control plane's,
+  `jara` offers to move every machine to it. `jara cp config set
+  codex-version|claude-version VERSION` pins a version.
+- A window opened while an update restarts the swarm waits for it.
+
+`jara cp release force WORKER` updates a busy worker now. When a release
+needs a newer worker image, `jara cp machines` says so. See
 [registration-and-updates.md](docs/v2/registration-and-updates.md).
 
 ## Other commands

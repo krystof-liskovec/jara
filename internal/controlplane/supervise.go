@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"krystof.liskovec/jara/internal/buildinfo"
 	"krystof.liskovec/jara/internal/fsutil"
 )
 
@@ -103,6 +104,9 @@ func Supervise(ctx context.Context, home string, logger *log.Logger) error {
 	if err != nil {
 		return err
 	}
+	if err = adoptSelf(home, logger); err != nil {
+		return err
+	}
 	backup := "" // the store before the version on trial
 	backoff := time.Second
 	for {
@@ -164,6 +168,36 @@ func Supervise(ctx context.Context, home string, logger *log.Logger) error {
 		}
 		backoff = min(backoff*2, time.Minute)
 	}
+}
+
+// adoptSelf makes the supervisor run its own binary when that changed since
+// it last started (a new image, or a new binary under systemd), instead of
+// a release jara cp upgrade installed before; the store is backed up first.
+func adoptSelf(home string, logger *log.Logger) error {
+	self := buildinfo.Version()
+	before := readVersion(home, "self")
+	if before == self {
+		return nil
+	}
+	if before != "" {
+		if _, err := os.Stat(storeFiles(home)[0]); err == nil {
+			backup := filepath.Join(home, "backups", time.Now().UTC().Format("20060102-150405")+"-"+before)
+			if err = copyStore(home, backup); err != nil {
+				return fmt.Errorf("back up the store before running %s: %w", self, err)
+			}
+			logger.Printf("this binary changed from %s to %s; the store is backed up in %s", before, self, backup)
+		}
+		if installed := readVersion(home, "current"); installed != "" {
+			logger.Printf("running this binary (%s) instead of the release installed before (%s)", self, installed)
+		}
+	}
+	if err := os.MkdirAll(versionsDir(home), 0700); err != nil {
+		return err
+	}
+	if err := writeVersion(home, "current", ""); err != nil {
+		return err
+	}
+	return writeVersion(home, "self", self)
 }
 
 // prepareUpgrade backs up the stopped server's store and makes the pending

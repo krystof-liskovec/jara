@@ -142,6 +142,14 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 		return s.lendCredential(ctx, l, p)
 	case method == wire.MethodUsageRead && !note:
 		return s.usage(ctx), nil
+	case method == wire.MethodAgentsUpdate && !note:
+		var p wire.AgentsUpdateParams
+		if len(params) > 0 && string(params) != "null" && json.Unmarshal(params, &p) != nil {
+			return nil, &wire.Error{Code: wire.CodeInvalidParams, Message: "invalid parameters"}
+		}
+		return s.agentsUpdateFor(ctx, l, p)
+	case method == wire.MethodUpdateStatus && !note:
+		return s.updateStatus(), nil
 	case method == wire.MethodUsageReport && !note:
 		return s.reportUsage(params)
 	case method == wire.MethodWorkPut && !note:

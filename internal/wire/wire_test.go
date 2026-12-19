@@ -147,3 +147,14 @@ func TestNegotiate(t *testing.T) {
 		t.Fatalf("an old machine: %d %v %v", v, limited, err)
 	}
 }
+
+func TestOlderVersion(t *testing.T) {
+	for _, c := range []struct {
+		a, b  string
+		older bool
+	}{{"0.9.0", "0.10.0", true}, {"1.2.3", "1.2.3", false}, {"2.1.350", "2.1.349", false}, {"unknown", "1.0.0", false}, {"1.0.0-beta.1", "1.0.1", true}} {
+		if got := OlderVersion(c.a, c.b); got != c.older {
+			t.Errorf("OlderVersion(%s, %s) = %v", c.a, c.b, got)
+		}
+	}
+}

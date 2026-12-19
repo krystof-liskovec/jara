@@ -110,6 +110,12 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 				}
 				continue
 			}
+			if message.Method == chatUpdateMethod {
+				if len(message.ID) > 0 {
+					go answerChatUpdate(client, message.ID) // fetching takes minutes
+				}
+				continue
+			}
 			if chatNotifyRequest(message.Method) {
 				if len(message.ID) > 0 {
 					stateMu.Lock()

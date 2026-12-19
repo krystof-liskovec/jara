@@ -27,20 +27,26 @@ type UsageReportParams struct {
 // MachineUsage asks this machine's socket (CredentialSocketEnv), and
 // through it the CP, for the usage limits of the CP's logins.
 func MachineUsage() (json.RawMessage, error) {
-	return askMachineUsage(map[string]string{"action": MethodUsageRead}, 2*time.Minute)
+	return askMachine(map[string]string{"action": MethodUsageRead}, "usage", 2*time.Minute)
 }
 
 // ReportClaudeUsage passes a Claude Code usage report to the CP.
 func ReportClaudeUsage(report json.RawMessage) error {
-	_, err := askMachineUsage(map[string]any{"action": MethodUsageReport, "usage": report}, 30*time.Second)
+	_, err := askMachine(map[string]any{"action": MethodUsageReport, "usage": report}, "usage", 30*time.Second)
 	return err
 }
 
-func askMachineUsage(request any, timeout time.Duration) (json.RawMessage, error) {
+// askMachine sends request to this machine's socket and returns the
+// answer's field key, or its "error".
+func askMachine(request any, key string, timeout time.Duration) (json.RawMessage, error) {
 	socket := os.Getenv(CredentialSocketEnv)
 	if socket == "" {
 		return nil, errors.New("this session runs on no machine of a control plane")
 	}
+	return askSocket(socket, request, key, timeout)
+}
+
+func askSocket(socket string, request any, key string, timeout time.Duration) (json.RawMessage, error) {
 	conn, err := net.DialTimeout("unix", socket, 5*time.Second)
 	if err != nil {
 		return nil, err
@@ -54,15 +60,14 @@ func askMachineUsage(request any, timeout time.Duration) (json.RawMessage, error
 	if err != nil {
 		return nil, err
 	}
-	var answer struct {
-		Usage json.RawMessage `json:"usage"`
-		Error string          `json:"error"`
-	}
+	var answer map[string]json.RawMessage
 	if err = json.Unmarshal(line, &answer); err != nil {
 		return nil, err
 	}
-	if answer.Error != "" {
-		return nil, errors.New(answer.Error)
+	if raw, ok := answer["error"]; ok {
+		var message string
+		_ = json.Unmarshal(raw, &message)
+		return nil, errors.New(message)
 	}
-	return answer.Usage, nil
+	return answer[key], nil
 }

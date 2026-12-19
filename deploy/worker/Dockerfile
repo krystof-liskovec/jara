@@ -3,7 +3,8 @@
 # link to the control plane). Build from the repository root:
 #   docker build -f deploy/worker/Dockerfile -t jara-worker .
 # Run it with deploy/seccomp/codex.json (Codex's sandbox needs it) and a
-# stop timeout of 30 seconds, as jara worker install does.
+# stop timeout of 30 seconds, as deploy/compose/worker.yaml does. The agent
+# CLIs installed here serve until the control plane hands out its own.
 ARG GO_BUILD_VERSION=1.27.3
 ARG NODE_VERSION=22.22.0
 ARG MISE_VERSION=2026.10.24
@@ -17,7 +18,7 @@ COPY internal ./internal
 COPY deploy ./deploy
 # A release build names its version (jara cp release publish checks it).
 ARG JARA_RELEASE=
-RUN CGO_ENABLED=0 go build -tags jara_server -trimpath \
+RUN CGO_ENABLED=0 go build -trimpath \
       -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=${JARA_RELEASE}" -o /out/jara ./cmd/jara \
  && /out/jara _worker-image > /out/worker-image
 

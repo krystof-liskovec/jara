@@ -17,8 +17,8 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-// update installs what the control plane names, the pinned agent versions
-// and a release, then exits for the supervisor to start the new version;
+// update installs what the control plane names, the agent versions and a
+// release, then exits for the supervisor to start the new version;
 // the control plane stopped this worker's sessions first.
 func (s *sessions) update(ctx context.Context, p wire.UpdateParams) error {
 	if os.Getenv(supervisedEnv) != "1" {
@@ -31,9 +31,15 @@ func (s *sessions) update(ctx context.Context, p wire.UpdateParams) error {
 	if err := expectAgents(s.dir, p.Agents); err != nil {
 		return err
 	}
-	if len(p.Agents) > 0 {
-		if err := installAgents(ctx, s.dir, p.Agents); err != nil {
+	if len(p.AgentArtifacts) > 0 {
+		previous, changed, err := installAgents(ctx, s.dir, p.AgentArtifacts, s.fetchAgent)
+		if err != nil {
 			return err
+		}
+		if changed { // the restarted worker checks them, or goes back
+			if err = writeAgents(agentsTrialPath(s.dir), previous); err != nil {
+				return err
+			}
 		}
 	}
 	if binary {
@@ -42,7 +48,7 @@ func (s *sessions) update(ctx context.Context, p wire.UpdateParams) error {
 		}
 		s.logger.Printf("installed %s; restarting into it", p.Version)
 	} else {
-		s.logger.Printf("installed the pinned agents; restarting")
+		s.logger.Printf("installed the agents the control plane names; restarting")
 	}
 	go func() {
 		time.Sleep(200 * time.Millisecond) // the answer reaches the control plane
@@ -98,6 +104,15 @@ func (s *sessions) installRelease(ctx context.Context, p wire.UpdateParams) erro
 		return err
 	}
 	return writeVersion(s.dir, "current", p.Version)
+}
+
+// fetchAgent opens an agent package from the control plane.
+func (s *sessions) fetchAgent(a wire.AgentArtifact) (io.ReadCloser, error) {
+	session := s.cp.link.Load()
+	if session == nil {
+		return nil, fmt.Errorf("not linked")
+	}
+	return session.Open(wire.AgentHeader{Type: wire.StreamAgent, Agent: a.Agent, Version: a.Version, Arch: a.Arch})
 }
 
 // confirmVersion records that this version linked, so its supervisor keeps it.

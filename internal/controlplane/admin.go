@@ -70,8 +70,8 @@ var settings = map[string]string{
 	"ssh-user":        "the SSH user machines log in as (default: the user running jara cp serve)",
 	"git-name":        "the name sessions' commits carry (default: each machine's own Git setting)",
 	"git-email":       "the email sessions' commits carry (default: each machine's own Git setting)",
-	"codex-version":   "the Codex CLI version workers install, e.g. 0.180.0 (default: the worker image's)",
-	"claude-version":  "the Claude Code version workers install, e.g. 2.1.350 (default: the worker image's)",
+	"codex-version":   "pin the Codex version every machine runs, e.g. 0.180.0 (default: the newest, updated by itself)",
+	"claude-version":  "pin the Claude Code version every machine runs, e.g. 2.1.350 (default: the newest, updated by itself)",
 	"update-parallel": "how many workers update at once (default 1)",
 }
 
@@ -151,7 +151,17 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 				}
 			}
 		}
-		return s.store.SetMeta(ctx, r.Key, r.Value, "owner")
+		if err := s.store.SetMeta(ctx, r.Key, r.Value, "owner"); err != nil {
+			return err
+		}
+		if strings.HasSuffix(r.Key, "-version") { // fetch the pinned packages now
+			go func() {
+				if err := s.fetchPinned(context.WithoutCancel(ctx)); err != nil {
+					s.log.Printf("agent packages: %v", err)
+				}
+			}()
+		}
+		return nil
 	case "key-add":
 		key, err := sshkey.Normalize(r.Key)
 		if err != nil {
@@ -187,6 +197,21 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		return s.conversationAdmin(ctx, r, a)
 	case "version", "store-copy", "upgrade":
 		return s.upgradeAdmin(ctx, r, a)
+	case "agents-update":
+		var versions map[string]string
+		if r.Key != "" {
+			if wire.AgentPackages[r.Key] == "" {
+				return fmt.Errorf("unknown agent %q: codex or claude", r.Key)
+			}
+			versions = map[string]string{r.Key: r.Value}
+		}
+		message, err := s.updateAgents(ctx, versions, "owner")
+		a.Value = message
+		return err
+	case "update-status":
+		st := s.updateStatus()
+		a.Value = strings.Join(st.Installing, ",")
+		return nil
 	case "releases", "release-publish", "release-retry", "release-force":
 		return s.releaseAdmin(ctx, r, a)
 	case "mcp-set", "mcp-remove", "mcp-list":

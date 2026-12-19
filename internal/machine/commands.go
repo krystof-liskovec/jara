@@ -31,7 +31,10 @@ func Command(args []string) (handled bool, err error) {
 	case "serve":
 		return true, serveCommand(dir, args[1:])
 	case "update":
-		return true, UpdateClient(dir, os.Stdout)
+		if err = UpdateClient(dir, os.Stdout); err != nil {
+			return true, err
+		}
+		return true, UpdateAgents(dir, os.Stdout)
 	case "shell", "forward":
 		return true, accessCommand(dir, args[0], args[1:])
 	case "workspaces":
@@ -103,6 +106,9 @@ func openNamed(dir string, args []string) error {
 	}
 	if RunWindow == nil {
 		return fmt.Errorf("this build of Jara has no chat interface")
+	}
+	if done, err := prepareWindow(dir); done || err != nil {
+		return err
 	}
 	tellNotices(dir, os.Stderr)
 	conn, err := OpenWindow(dir, workspace, *on)

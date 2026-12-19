@@ -48,9 +48,10 @@ type Release struct {
 	Version        string        `json:"version"`
 	MinLinkVersion int           `json:"min_link_version"`
 	Artifact       *UpdateParams `json:"artifact,omitempty"`
-	// Agents are the agent CLI versions the control plane pins: workers
-	// install them, clients are told when theirs are older.
-	Agents map[string]string `json:"agents,omitempty"`
+	// Agents are the agent CLI versions every machine runs, and
+	// AgentArtifacts their packages for the machine's platform.
+	Agents         map[string]string `json:"agents,omitempty"`
+	AgentArtifacts []AgentArtifact   `json:"agent_artifacts,omitempty"`
 }
 
 // Lease is a lease the control plane believes a machine holds.

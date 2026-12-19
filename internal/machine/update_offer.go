@@ -2,18 +2,14 @@ package machine
 
 import (
 	"bufio"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
-	"krystof.liskovec/jara/internal/wire"
 )
 
 // updateSnooze is how long "no" holds back the offer of one release.
@@ -48,67 +44,4 @@ func offerUpdate(dir string, in io.Reader, out io.Writer, now time.Time) (bool, 
 		return false, err
 	}
 	return true, nil
-}
-
-func agentPinsPath(dir string) string { return filepath.Join(dir, "agent-pins.json") }
-
-// saveAgentPins keeps the agent versions the control plane pins, which a
-// client only compares its own with.
-func saveAgentPins(dir string, pins map[string]string) {
-	if len(pins) == 0 {
-		_ = os.Remove(agentPinsPath(dir))
-		return
-	}
-	if data, err := json.Marshal(pins); err == nil {
-		_ = fsutil.WritePrivateFile(agentPinsPath(dir), data)
-	}
-}
-
-// noteOldAgents tells, at most once a day for each pin, about this
-// client's agent CLIs that are older than the control plane's pins.
-// A client's agents are its owner's to update.
-func noteOldAgents(dir string, out io.Writer, now time.Time) {
-	data, err := os.ReadFile(agentPinsPath(dir))
-	pins := map[string]string{}
-	if err != nil || json.Unmarshal(data, &pins) != nil || len(pins) == 0 {
-		return
-	}
-	for _, agent := range slices.Sorted(mapKeys(pins)) {
-		pin := pins[agent]
-		snooze := snoozePath(dir, "agent-"+agent+"-"+pin)
-		if info, err := os.Stat(snooze); err == nil && now.Sub(info.ModTime()) < updateSnooze {
-			continue
-		}
-		path, ok := agentBinary(agent)
-		if !ok {
-			continue
-		}
-		if have := agentVersion(path); olderVersion(have, pin) {
-			fmt.Fprintf(out, "Your %s is %s; your control plane's workers run %s (npm install --global %s@%s).\n",
-				agent, have, pin, wire.AgentPackages[agent], pin)
-			_ = fsutil.WritePrivateFile(snooze, nil)
-		}
-	}
-}
-
-// olderVersion says whether version a is older than b, comparing their
-// numbers; a version it cannot read is not older.
-func olderVersion(a, b string) bool {
-	numbers := func(v string) []int {
-		v, _, _ = strings.Cut(v, "-")
-		var out []int
-		for _, part := range strings.Split(v, ".") {
-			n, err := strconv.Atoi(part)
-			if err != nil {
-				return nil
-			}
-			out = append(out, n)
-		}
-		return out
-	}
-	x, y := numbers(a), numbers(b)
-	if x == nil || y == nil {
-		return false
-	}
-	return slices.Compare(x, y) < 0
 }

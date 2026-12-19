@@ -20,17 +20,19 @@ type ReleaseHeader struct {
 }
 
 // UpdateParams names the release and the artifact the worker installs.
-// To a worker, an empty Version keeps its binary, and Agents names the agent
-// CLI versions it installs (the control plane's pins).
+// To a worker, an empty Version keeps its binary, Agents names the agent
+// CLI versions it is to run, and AgentArtifacts their packages for its
+// platform, which it fetches on agent streams.
 type UpdateParams struct {
-	Version string            `json:"version"`
-	Name    string            `json:"name"`
-	SHA256  string            `json:"sha256"`
-	Size    int64             `json:"size"`
-	Agents  map[string]string `json:"agents,omitempty"`
+	Version        string            `json:"version"`
+	Name           string            `json:"name"`
+	SHA256         string            `json:"sha256"`
+	Size           int64             `json:"size"`
+	Agents         map[string]string `json:"agents,omitempty"`
+	AgentArtifacts []AgentArtifact   `json:"agent_artifacts,omitempty"`
 }
 
-// Agent CLIs the control plane may pin, and their npm packages.
+// Agent CLIs the control plane distributes, and their npm packages.
 var AgentPackages = map[string]string{
 	"codex":  "@openai/codex",
 	"claude": "@anthropic-ai/claude-code",

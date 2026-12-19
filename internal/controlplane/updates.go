@@ -27,11 +27,13 @@ const updateNote = "[Jara: the machine running this session was updated while yo
 	"Check where the work stands, then continue the unfinished task.]"
 
 // plan is what the workers are updated to: the newest release and the
-// agent CLI versions the owner pinned. label names it in the update records.
+// agent CLI versions every machine runs, with their packages by platform.
+// label names it in the update records.
 type plan struct {
-	release *cpstore.Release
-	pins    map[string]string
-	label   string
+	release   *cpstore.Release
+	pins      map[string]string
+	artifacts map[string][]wire.AgentArtifact // by architecture
+	label     string
 }
 
 func (s *Server) updatePlan(ctx context.Context) (plan, error) {
@@ -42,6 +44,10 @@ func (s *Server) updatePlan(ctx context.Context) (plan, error) {
 	}
 	if p.pins, err = s.agentPins(ctx); err != nil {
 		return p, err
+	}
+	p.artifacts = map[string][]wire.AgentArtifact{}
+	for arch := range npmArch {
+		p.artifacts[arch] = s.agentArtifactsFor(p.pins, arch)
 	}
 	var parts []string
 	if len(releases) > 0 {
@@ -66,11 +72,15 @@ func (p plan) paramsFor(m cpstore.Machine) (wire.UpdateParams, bool) {
 			need = true
 		}
 	}
-	if len(p.pins) > 0 {
-		params.Agents = p.pins
-		for agent, version := range p.pins {
-			need = need || m.Agents[agent] != version
+	// An agent version is rolled out once its package for the worker's
+	// platform is fetched.
+	for _, a := range p.artifacts[m.Arch] {
+		if params.Agents == nil {
+			params.Agents = map[string]string{}
 		}
+		params.Agents[a.Agent] = a.Version
+		params.AgentArtifacts = append(params.AgentArtifacts, a)
+		need = need || m.Agents[a.Agent] != a.Version
 	}
 	return params, need
 }
@@ -300,7 +310,9 @@ func (s *Server) advance(ctx context.Context, r *rollout, p plan) error {
 		l.draining.Store(false)
 		return done(cpstore.UpdateFailed, "install: "+err.Error())
 	}
+	s.mu.Lock()
 	r.state = cpstore.UpdateInstalling
+	s.mu.Unlock()
 	s.log.Printf("%s: installed %s; restarting into it", r.name, r.label)
 	return s.store.SetUpdate(ctx, r.machine, r.label, r.state, "")
 }
@@ -353,21 +365,6 @@ func (s *Server) forceUpdate(ctx context.Context, name string) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("Updating %s to %s; its busy sessions move to other workers.", m.Name, p.label), nil
-}
-
-// agentPins reads the agent CLI versions the owner pinned.
-func (s *Server) agentPins(ctx context.Context) (map[string]string, error) {
-	pins := map[string]string{}
-	for agent := range wire.AgentPackages {
-		version, err := s.store.Meta(ctx, agent+"-version")
-		if err != nil {
-			return nil, err
-		}
-		if version != "" {
-			pins[agent] = version
-		}
-	}
-	return pins, nil
 }
 
 // updateParallel is how many workers may update at once.

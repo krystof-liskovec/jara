@@ -1,14 +1,20 @@
 package machine
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -16,14 +22,14 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-// The agent CLI versions the control plane pins are installed in the
-// machine folder with npm, beside the ones the image or host provides:
+// The agent CLI versions the control plane distributes are installed in the
+// machine folder, beside any the image, host or owner provide:
 //
-//	agents/<agent>-<version>/           the npm prefix
+//	agents/<agent>-<version>/pkg/       the package from the control plane
 //	agents/<agent>-<version>/<agent>    the launcher sessions run
-//	agents/selected.json                the launcher of each pinned agent
+//	agents/selected.json                the launcher of each agent
 //
-// A worker sets JARA_CODEX_BIN and JARA_CLAUDE_BIN to the selected
+// A machine sets JARA_CODEX_BIN and JARA_CLAUDE_BIN to the selected
 // launchers, so its sessions and what they start run those.
 var agentEnv = map[string]string{"codex": "JARA_CODEX_BIN", "claude": "JARA_CLAUDE_BIN"}
 
@@ -45,7 +51,7 @@ func readSelectedAgents(dir string) map[string]string {
 }
 
 // useSelectedAgents points this process, and so everything it starts, at
-// the pinned agents installed here.
+// the agents the control plane handed out.
 func useSelectedAgents(dir string) {
 	for agent, launcher := range readSelectedAgents(dir) {
 		if env := agentEnv[agent]; env != "" && fileExists(launcher) {
@@ -97,39 +103,32 @@ func agentVersion(path string) string {
 	return "unknown"
 }
 
-// installAgents installs the pinned agent versions that are not installed
-// yet and selects them. Nothing is selected unless every pin installed.
-func installAgents(ctx context.Context, dir string, pins map[string]string) error {
+// installAgents installs the agent packages that are not installed yet,
+// fetching each with fetch, and selects them. Nothing is selected unless
+// every package installed. It returns the selection before, and whether
+// it changed.
+func installAgents(ctx context.Context, dir string, artifacts []wire.AgentArtifact,
+	fetch func(wire.AgentArtifact) (io.ReadCloser, error)) (map[string]string, bool, error) {
 	selected := readSelectedAgents(dir)
-	next := map[string]string{}
-	for agent, launcher := range selected {
-		next[agent] = launcher
-	}
-	for _, agent := range slices.Sorted(mapKeys(pins)) {
-		version, pkg := pins[agent], wire.AgentPackages[agent]
-		if pkg == "" || !wire.AgentVersionRE.MatchString(version) {
-			return fmt.Errorf("invalid agent pin %s %s", agent, version)
+	next := maps.Clone(selected)
+	for _, a := range artifacts {
+		if wire.AgentPackages[a.Agent] == "" || !wire.AgentVersionRE.MatchString(a.Version) {
+			return selected, false, fmt.Errorf("invalid agent package %s %s", a.Agent, a.Version)
 		}
-		prefix := filepath.Join(agentsDir(dir), agent+"-"+version)
-		launcher := filepath.Join(prefix, agent)
-		if !fileExists(launcher) || agentVersion(launcher) != version {
-			if err := installAgent(ctx, prefix, launcher, agent, pkg, version); err != nil {
-				return err
-			}
+		launcher, err := installAgent(ctx, dir, a, fetch)
+		if err != nil {
+			return selected, false, err
 		}
-		next[agent] = launcher
+		next[a.Agent] = launcher
 	}
 	if maps.Equal(selected, next) {
-		return nil
-	}
-	if err := writeAgents(agentsTrialPath(dir), selected); err != nil {
-		return err
+		return selected, false, nil
 	}
 	if err := writeAgents(selectedAgentsPath(dir), next); err != nil {
-		return err
+		return selected, false, err
 	}
 	removeUnusedAgents(dir, selected, next)
-	return nil
+	return selected, true, nil
 }
 
 func writeAgents(path string, agents map[string]string) error {
@@ -156,7 +155,7 @@ func checkTrialAgents(dir string) {
 	}
 	previous := map[string]string{}
 	_ = json.Unmarshal(data, &previous)
-	recordUpdateFailure(dir, fmt.Sprintf("the pinned agents failed their check (%v); went back to the ones before", err))
+	recordUpdateFailure(dir, fmt.Sprintf("the new agents failed their check (%v); went back to the ones before", err))
 	if writeAgents(selectedAgentsPath(dir), previous) != nil {
 		return
 	}
@@ -168,98 +167,124 @@ func checkTrialAgents(dir string) {
 	useSelectedAgents(dir)
 }
 
-func installAgent(ctx context.Context, prefix, launcher, agent, pkg, version string) error {
-	npm, node, err := npmTools()
-	if err != nil {
-		return err
+// installAgent installs one agent package, unless it is installed, and
+// returns its launcher.
+func installAgent(_ context.Context, dir string, a wire.AgentArtifact, fetch func(wire.AgentArtifact) (io.ReadCloser, error)) (string, error) {
+	prefix := filepath.Join(agentsDir(dir), a.Agent+"-"+a.Version)
+	launcher := filepath.Join(prefix, a.Agent)
+	if fileExists(launcher) && agentVersion(launcher) == a.Version {
+		return launcher, nil
+	}
+	entry := path.Clean(a.Entry)
+	if a.Entry == "" || path.IsAbs(entry) || entry == ".." || strings.HasPrefix(entry, "../") {
+		return "", fmt.Errorf("invalid entry %q in the %s package", a.Entry, a.Agent)
 	}
 	_ = os.RemoveAll(prefix)
-	if err = os.MkdirAll(prefix, 0700); err != nil {
-		return err
-	}
-	installCtx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(installCtx, npm, "install", "--prefix", prefix, "--no-audit", "--no-fund",
-		"--omit=dev", "--loglevel=error", pkg+"@"+version)
-	cmd.Dir = prefix
-	if out, err := cmd.CombinedOutput(); err != nil {
+	failed := func(err error) (string, error) {
 		_ = os.RemoveAll(prefix)
-		return fmt.Errorf("npm install %s@%s: %v: %s", pkg, version, err, lastLine(string(out)))
+		return "", fmt.Errorf("install %s %s: %w", a.Agent, a.Version, err)
 	}
-	target, err := packageBin(prefix, pkg, agent)
+	body, err := fetch(a)
 	if err != nil {
-		_ = os.RemoveAll(prefix)
-		return err
+		return failed(err)
 	}
-	if err = os.WriteFile(launcher, []byte(launcherScript(agent, pkg, version, node, target)), 0700); err != nil {
-		return err
+	defer body.Close()
+	sum := sha256.New()
+	counted := io.TeeReader(io.LimitReader(body, a.Size+1), sum)
+	n, err := unpackPackage(counted, filepath.Join(prefix, "pkg"))
+	if err != nil {
+		return failed(err)
 	}
-	if got := agentVersion(launcher); got != version {
-		_ = os.RemoveAll(prefix)
-		return fmt.Errorf("%s@%s installed, but reports version %s", pkg, version, got)
+	if n != a.Size || hex.EncodeToString(sum.Sum(nil)) != a.SHA256 {
+		return failed(fmt.Errorf("the package does not match the control plane's manifest"))
 	}
-	return nil
+	target := filepath.Join(prefix, "pkg", filepath.FromSlash(entry))
+	if info, err := os.Stat(target); err != nil || !info.Mode().IsRegular() {
+		return failed(fmt.Errorf("the package holds no %s", a.Entry))
+	}
+	if err = os.WriteFile(launcher, []byte(launcherScript(a.Agent, a.Version, target)), 0700); err != nil {
+		return failed(err)
+	}
+	if got := agentVersion(launcher); got != a.Version {
+		return failed(fmt.Errorf("it reports version %s", got))
+	}
+	return launcher, nil
 }
 
-// npmTools finds npm and the node it runs with. The image's own Node comes
-// first: project toolchains (mise shims) may stand in front of it on PATH.
-func npmTools() (npm, node string, err error) {
-	npm = os.Getenv("JARA_NPM")
-	if npm == "" {
-		if fileExists("/usr/local/bin/npm") {
-			npm = "/usr/local/bin/npm"
-		} else if npm, err = exec.LookPath("npm"); err != nil {
-			return "", "", fmt.Errorf("npm is not installed on this worker, so it cannot install pinned agent versions")
+// unpackPackage extracts a gzip'd npm tarball's files and folders into dir,
+// returning how many compressed bytes it read.
+func unpackPackage(r io.Reader, dir string) (int64, error) {
+	counter := &countingReader{r: r}
+	zr, err := gzip.NewReader(counter)
+	if err != nil {
+		return 0, err
+	}
+	tr := tar.NewReader(zr)
+	for {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return 0, err
+		}
+		name := path.Clean(h.Name)
+		if path.IsAbs(name) || name == ".." || strings.HasPrefix(name, "../") {
+			return 0, fmt.Errorf("the package names %q", h.Name)
+		}
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		switch h.Typeflag {
+		case tar.TypeDir:
+			err = os.MkdirAll(target, 0700)
+		case tar.TypeReg:
+			err = writePackageFile(target, tr, os.FileMode(h.Mode)&0755|0600)
+		}
+		if err != nil {
+			return 0, err
 		}
 	}
-	node = filepath.Join(filepath.Dir(npm), "node")
-	if !fileExists(node) {
-		if node, err = exec.LookPath("node"); err != nil {
-			node = ""
-		}
-	}
-	return npm, node, nil
+	_, _ = io.Copy(io.Discard, zr)
+	_, err = io.Copy(io.Discard, counter) // the rest, for the digest
+	return counter.n, err
 }
 
-// packageBin is the file the package's bin entry for agent names.
-func packageBin(prefix, pkg, agent string) (string, error) {
-	root := filepath.Join(prefix, "node_modules", filepath.FromSlash(pkg))
-	data, err := os.ReadFile(filepath.Join(root, "package.json"))
+func writePackageFile(target string, r io.Reader, mode os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 	if err != nil {
-		return "", fmt.Errorf("%s: %w", pkg, err)
+		return err
 	}
-	var manifest struct {
-		Bin json.RawMessage `json:"bin"`
+	_, err = io.Copy(f, r)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
 	}
-	if err = json.Unmarshal(data, &manifest); err != nil {
-		return "", fmt.Errorf("%s's package.json: %w", pkg, err)
-	}
-	var single string
-	bins := map[string]string{}
-	if json.Unmarshal(manifest.Bin, &single) != nil {
-		_ = json.Unmarshal(manifest.Bin, &bins)
-		single = bins[agent]
-	}
-	if single == "" || filepath.IsAbs(single) || strings.Contains(filepath.Clean(single), "..") {
-		return "", fmt.Errorf("%s names no %s command", pkg, agent)
-	}
-	return filepath.Join(root, filepath.FromSlash(single)), nil
+	return err
 }
 
-// launcherScript runs a JavaScript entry point with the image's Node, so a
-// project's toolchain cannot replace it, and anything else directly.
-func launcherScript(agent, pkg, version, node, target string) string {
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+// launcherScript runs an agent's executable the way Jara's sessions need
+// it: Claude Code without its own updater (the control plane updates it),
+// Codex with network in its sandbox in opt-in Docker-in-Docker workspaces.
+func launcherScript(agent, version, target string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "#!/bin/sh\n# Installed by Jara for the control plane's pin %s@%s.\n", pkg, version)
-	if agent == "claude" {
+	fmt.Fprintf(&b, "#!/bin/sh\n# Installed by Jara: %s %s from the control plane.\n", agent, version)
+	switch agent {
+	case "claude":
 		b.WriteString("DISABLE_AUTOUPDATER=1\nexport DISABLE_AUTOUPDATER\n")
-	}
-	switch strings.ToLower(filepath.Ext(target)) {
-	case ".js", ".mjs", ".cjs":
-		if node != "" {
-			fmt.Fprintf(&b, "exec %s %s \"$@\"\n", shellQuote(node), shellQuote(target))
-			return b.String()
-		}
+	case "codex":
+		b.WriteString("if [ \"${JARA_DOCKER:-0}\" = 1 ]; then\n  set -- -c sandbox_workspace_write.network_access=true \"$@\"\nfi\n")
 	}
 	fmt.Fprintf(&b, "exec %s \"$@\"\n", shellQuote(target))
 	return b.String()

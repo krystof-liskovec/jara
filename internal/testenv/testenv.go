@@ -28,6 +28,9 @@ func Isolate() (cleanup func()) {
 		"JARA_CONFIG":       filepath.Join(dir, ".config", "jara", "config.json"),
 		"CODEX_HOME":        filepath.Join(dir, ".codex"),
 		"CLAUDE_CONFIG_DIR": filepath.Join(dir, ".claude"),
+		// No control plane a test starts looks at the real npm registry.
+		"JARA_AUTO_UPDATE":  "off",
+		"JARA_NPM_REGISTRY": "http://127.0.0.1:9",
 	} {
 		if err = os.Setenv(key, value); err != nil {
 			fmt.Fprintln(os.Stderr, "isolate test environment:", err)

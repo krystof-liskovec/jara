@@ -270,6 +270,9 @@ func (s *Server) serveStreams(ctx context.Context, l *link) {
 		case wire.StreamRelease:
 			go s.serveRelease(ctx, l, in)
 			continue
+		case wire.StreamAgent:
+			go s.serveAgent(ctx, l, in)
+			continue
 		case wire.StreamShell, wire.StreamForward:
 			go s.relayAccess(ctx, l, in)
 			continue
