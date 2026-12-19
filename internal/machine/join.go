@@ -119,13 +119,15 @@ func redeem(ctx context.Context, address, user, key, known string, request []byt
 }
 
 // sshArgs are the options of every connection to the control plane: only
-// the given key, the host keys pinned, no agent, no forwarding, no config.
+// the given key, the host keys pinned, no agent, no forwarding, no config,
+// compressed. No SSH keepalives: the link's own pings find a dead link
+// (wire.Client), and a join has a deadline.
 func sshArgs(address, user, key, known string) []string {
 	host, port, _ := wire.SplitAddress(address)
 	return []string{"-F", "none", "-T", "-i", key,
 		"-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes",
 		"-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + known, "-o", "GlobalKnownHostsFile=/dev/null",
-		"-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3",
+		"-o", "ConnectTimeout=15", "-o", "Compression=yes",
 		"-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes",
 		"-p", strconv.Itoa(port), "-l", user, "--", host}
 }

@@ -11,8 +11,8 @@ machine ── ssh -T cp jara _link ──▶ sshd ──▶ jara _link ──un
 ```
 
 - The machine starts `ssh -T` with the CP's host keys pinned in a Jara-owned
-  `known_hosts`, its machine key, `ServerAliveInterval 10` and
-  `ServerAliveCountMax 3`. The CP's sshd forces `jara _link` on that key
+  `known_hosts`, its machine key and `Compression yes` (the stream is
+  mostly JSON). The CP's sshd forces `jara _link` on that key
   with `restrict` (no forwarding, no pty, no agent, no X11).
 - `jara _link` learns the machine from its forced command, which
   `AuthorizedKeysCommand` writes per key (`jara _link --home DIR --machine
@@ -24,6 +24,13 @@ machine ── ssh -T cp jara _link ──▶ sshd ──▶ jara _link ──un
   stalled transfer cannot block the control channel or a session. A stream
   may have up to 16 MiB in flight (yamux's default, 256 KiB, would hold a
   transfer to about 5 MB/s at a 50 ms round trip).
+- Dead links: each side relies on one check. The machine's yamux pings the
+  CP every 15 s and ends the link when a ping goes unanswered for 30 s, so
+  it notices a silently dead link, or a CP that stopped answering, within
+  45 s. The CP does not ping: it ends a link after `offline_after_seconds`
+  (30) without a heartbeat. No SSH keepalives run on the machine; sshd's
+  `ClientAliveInterval 15` only acts on a client silent for 15 s, which a
+  live link never is, and cleans up sshd's side of a dead one.
 - Reconnect: on any error the machine reconnects with exponential backoff
   (1 s doubling to 30 s, with jitter). A new link from the same machine
   replaces the old one; the CP closes the older link.

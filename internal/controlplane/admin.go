@@ -107,8 +107,9 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		online := s.online()
 		for _, m := range machines {
 			status := MachineStatus{Machine: m, Linked: online[m.ID]}
-			if l := s.linkOf(m.ID); l != nil && m.Role == cpstore.RoleClient {
-				status.Serves = l.serves.Load()
+			if l := s.linkOf(m.ID); l != nil {
+				status.Serves = m.Role == cpstore.RoleClient && l.serves.Load()
+				status.LastSeen = max(status.LastSeen, time.Unix(0, l.lastBeat.Load()).Unix())
 			}
 			a.Machines = append(a.Machines, status)
 		}

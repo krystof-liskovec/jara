@@ -42,11 +42,19 @@ type Session struct{ mux *yamux.Session }
 // each end's setting applies to what it receives.
 const streamWindow = 16 << 20
 
-func muxConfig() *yamux.Config {
+// keepAliveInterval is how often the machine's end pings the control plane.
+// A ping unanswered for the write timeout ends the link, so the machine
+// notices a silently dead link, or a control plane that stopped answering,
+// within 45 seconds. The control plane's end does not ping: the machine's
+// heartbeats stop on a dead link, and it ends the link after OfflineAfter.
+// SSH's own keepalives are left off, as these cover the whole path.
+const keepAliveInterval = 15 * time.Second
+
+func muxConfig(keepAlive bool) *yamux.Config {
 	c := yamux.DefaultConfig()
 	c.MaxStreamWindowSize = streamWindow
-	c.EnableKeepAlive = true
-	c.KeepAliveInterval = 10 * time.Second
+	c.EnableKeepAlive = keepAlive
+	c.KeepAliveInterval = keepAliveInterval
 	c.ConnectionWriteTimeout = 30 * time.Second
 	c.LogOutput = io.Discard
 	return c
@@ -54,13 +62,13 @@ func muxConfig() *yamux.Config {
 
 // Client starts the machine's end of a link.
 func Client(conn io.ReadWriteCloser) (*Session, error) {
-	mux, err := yamux.Client(conn, muxConfig())
+	mux, err := yamux.Client(conn, muxConfig(true))
 	return &Session{mux}, err
 }
 
 // Server starts the control plane's end of a link.
 func Server(conn io.ReadWriteCloser) (*Session, error) {
-	mux, err := yamux.Server(conn, muxConfig())
+	mux, err := yamux.Server(conn, muxConfig(false))
 	return &Session{mux}, err
 }
 

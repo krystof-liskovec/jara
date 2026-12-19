@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // Revoke stops a machine from linking again. The caller closes its link.
@@ -67,10 +68,10 @@ func (s *Store) LinkUp(ctx context.Context, id string, info LinkInfo) error {
 	})
 }
 
-// Seen records a heartbeat.
-func (s *Store) Seen(ctx context.Context, id string) error {
+// Seen records the machine's heartbeat at at.
+func (s *Store) Seen(ctx context.Context, id string, at time.Time) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`UPDATE machines SET last_seen = ? WHERE id = ? AND state = 'online'`, s.unix(), id)
+		_, err := tx.Exec(`UPDATE machines SET last_seen = ? WHERE id = ? AND state = 'online'`, at.Unix(), id)
 		return err
 	})
 }
