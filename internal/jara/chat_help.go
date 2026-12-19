@@ -52,6 +52,7 @@ var chatHelpSections = []struct {
 		{"/crunch", "PROMPT", "Work until done, waiting out usage limits; /crunch status or stop manages it"},
 		{"/goalcrunch", "OBJECTIVE", "Like /crunch, until the goal is marked complete"},
 		{"/schedule", "in 30m PROMPT", "Run a prompt later, also when you are away; /schedule list or cancel ID manages them"},
+		{"/compare", "PROMPT", "Run a prompt with Codex and Claude Code in two new worktrees; /compare status, /compare pick A|B"},
 	}},
 	{"Workspace", []chatHelpEntry{
 		{"/diff", "", "Show or hide the changes pane, or list the changes"},

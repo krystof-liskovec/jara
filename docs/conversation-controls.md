@@ -106,6 +106,22 @@ Prompts typed while a window reconnects wait in that window until it is back.
   also reports the conversation's totals. Neither agent reports how the prompt
   splits into system prompt, tools, files and messages, and `/context` says
   so. From 70% used it suggests `/compact`.
+- `/compare PROMPT` (or `/race`) runs one prompt with Codex and with Claude
+  Code side by side. The control plane makes two worktrees of this workspace
+  from its latest checkpoint (`NAME-2`, `NAME-3`, as the launcher's "New
+  conversation in a new worktree" does), starts them where it places
+  worktrees, and opens a conversation in each with the prompt on that agent's
+  default model. They appear in the launcher (`/menu`) like any workspace.
+  `/compare status` shows whether each is still working and what it changed
+  since it was made. `/compare pick A|B` asks first, then
+  `/compare pick A yes` brings the chosen worktree's changes, committed or
+  not, into this workspace as uncommitted changes (`git apply`, three-way
+  when needed), and stops and deletes the other worktree. The chosen one
+  stays until you delete it. Its branch is not merged: the worktrees share
+  history only through the control plane's mirror, not this checkout, and
+  agents mostly leave their work uncommitted, so a patch carries it where a
+  merge would not. `/compare forget` drops a run. It needs a window opened
+  through the control plane (the launcher, or `jara` on a client).
 - `/rewind` opens a list of this conversation's prompts (`/rewind N` picks one
   directly). The agent forgets the chosen prompt and everything after it, the
   transcript reloads, and the prompt returns to the input box to edit and send.

@@ -98,6 +98,14 @@ func clientBackend(dir, self string) controlplane.LauncherBackend {
 	}
 }
 
+// shareBackend lets a window opened without the launcher reach the control
+// plane as the launcher's do, for /compare.
+func shareBackend(dir string) {
+	if c, err := Load(dir); err == nil {
+		controlplane.SetWindowBackend(clientBackend(dir, c.Name))
+	}
+}
+
 // clientAdmin runs a launcher's command through the link; this client's
 // own folders it lists and adds itself, serving or not.
 func clientAdmin(dir, self string, r controlplane.AdminRequest) (controlplane.AdminAnswer, error) {

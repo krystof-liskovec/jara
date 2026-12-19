@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"sync/atomic"
 	"time"
 
 	"krystof.liskovec/jara/internal/cpstore"
@@ -81,8 +82,19 @@ func loadLauncher(b LauncherBackend) (launcherData, error) {
 
 func launch(home string) error { return Launch(HostBackend(home)) }
 
+// windowBackend is how windows in this process reach the control plane.
+var windowBackend atomic.Pointer[LauncherBackend]
+
+// SetWindowBackend lets this process's windows act on other workspaces
+// through b, as /compare does.
+func SetWindowBackend(b LauncherBackend) { windowBackend.Store(&b) }
+
+// WindowBackend is the backend SetWindowBackend set, or nil.
+func WindowBackend() *LauncherBackend { return windowBackend.Load() }
+
 // Launch runs the launcher on b until its user leaves it.
 func Launch(b LauncherBackend) error {
+	SetWindowBackend(b)
 	notice := ""
 	side, row, focus := 0, 0, false
 	selectFirst := b.Select

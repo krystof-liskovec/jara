@@ -118,6 +118,7 @@ func openNamed(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	shareBackend(dir)
 	return RunWindow(conn, func() (net.Conn, error) { return Window(dir, workspace, false) }, "", false)
 }
 
