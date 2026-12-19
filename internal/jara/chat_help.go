@@ -58,7 +58,7 @@ var chatHelpSections = []struct {
 		{"@PATH", "", "Mention a workspace file; typing @ lists matches"},
 	}},
 	{"Session", []chatHelpEntry{
-		{"/status", "", "Show connection, runtime and turn state"},
+		{"/status", "", "Show where it runs, the connection and its latency, and the turn state"},
 		{"/alerts", "[on or off]", "Bell and desktop alerts for long turns and pending requests"},
 		{"/notify", "[URL or off or test]", "Push notifications to a phone (ntfy.sh topic or webhook)"},
 		{"/mcp", "", "Show the MCP servers this conversation loaded (the control plane defines them)"},

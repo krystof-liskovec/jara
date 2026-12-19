@@ -31,7 +31,12 @@ Prompts typed while a window reconnects wait in that window until it is back.
   result from the last `/sessions` list.
 - `/status` shows the connection, conversation, turn state and pending approvals,
   including while a turn is running. A live terminal alone does not mean the
-  agent is working.
+  agent is working. On a session it also shows the latency, measured when you
+  run it: the round trip from the window to the session and back, this
+  device's link to the control plane (on a client; a phone window runs on the
+  control plane's host), and the control plane's link to the machine running
+  the session, e.g. `Latency: 61 ms round trip · this device ↔ control plane
+  28 ms · control plane ↔ jellyfish 31 ms`. It waits up to 3 seconds for them.
 - `/usage` shows the usage limits of the Codex and Claude Code logins the
   control plane lends, like `jara cp usage` on its host. Codex's are read live;
   Claude Code reports usage only during a turn, so its newest report from any

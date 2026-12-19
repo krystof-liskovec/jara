@@ -21,8 +21,9 @@ type chatLoopOptions struct {
 	attachedTurn            string // the running turn, when the session knows it
 	resumeAtStart           bool
 	resumeLatest            bool
-	reconnect               chatReconnector // nil when a lost connection ends the interface
-	notice                  string          // shown in the transcript once it loads
+	reconnect               chatReconnector               // nil when a lost connection ends the interface
+	linkLatency             func() (time.Duration, error) // this device's link, for /status
+	notice                  string                        // shown in the transcript once it loads
 }
 
 func chatLoopWithOptions(c *appConnection, input io.Reader, output io.Writer, options chatLoopOptions) error {
@@ -35,7 +36,7 @@ func chatLoopWithOptions(c *appConnection, input io.Reader, output io.Writer, op
 		attachedTurnActive:  options.attachedTurnActive,
 		resumeAtStart:       options.resumeAtStart, resumeLatest: options.resumeLatest,
 		pending: map[string]chatPending{}, pendingTurnModels: map[string]chatTurnRequest{},
-		items: map[string]json.RawMessage{},
+		items: map[string]json.RawMessage{}, windowLinkLatency: options.linkLatency,
 	}
 	if options.attachedTurnActive {
 		u.turn = options.attachedTurn // so /cancel and steering reach it
@@ -96,6 +97,8 @@ func chatPlainLoop(u *chatUI, input io.Reader, output io.Writer) error {
 			if err := u.acceptReconnect(result); err != nil {
 				return err
 			}
+		case apply := <-u.background:
+			apply()
 		case line := <-lines:
 			quit, err := u.line(line)
 			if err != nil {

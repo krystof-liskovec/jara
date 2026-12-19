@@ -46,8 +46,7 @@ func (u *chatUI) line(line string) (bool, error) {
 			u.print("\n" + u.help() + "Compose> ")
 			return false, nil
 		case "/status":
-			u.print("\n" + u.status() + "Compose> ")
-			return false, nil
+			return false, u.showStatus("Compose> ")
 		case "/quit":
 			return true, u.quitSession()
 		case "/detach":
@@ -123,8 +122,7 @@ func (u *chatUI) line(line string) (bool, error) {
 		}
 		return false, u.c.reply(m.ID, map[string]string{"decision": decision})
 	case line == "/status":
-		u.print("\n" + u.status() + "You> ")
-		return false, nil
+		return false, u.showStatus("You> ")
 	case isChatGoalCommand(line):
 		return false, u.runChatGoalCommand(line)
 	case isChatPlanCommand(line):

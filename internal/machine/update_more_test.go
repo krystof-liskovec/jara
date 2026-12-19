@@ -213,9 +213,15 @@ func TestAClientRunsTheControlPlanesAgentsAndOffersItsOwnNewerOne(t *testing.T) 
 	if err := healthCommand(client.dir); err != nil {
 		t.Fatalf("a linked machine is unhealthy: %v", err)
 	}
+	if rtt, err := LinkLatency(client.dir); err != nil || rtt <= 0 || rtt > 2*time.Second {
+		t.Fatalf("the link's round trip: %v %v", rtt, err)
+	}
 	client.kill()
 	if err := healthCommand(client.dir); err == nil {
 		t.Fatal("a machine without its daemon is healthy")
+	}
+	if _, err := LinkLatency(client.dir); err == nil {
+		t.Fatal("a machine without its daemon measured its link")
 	}
 }
 

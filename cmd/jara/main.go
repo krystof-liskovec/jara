@@ -3,8 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strings"
+	"time"
 
 	"krystof.liskovec/jara/deploy"
 	"krystof.liskovec/jara/internal/buildinfo"
@@ -23,7 +25,10 @@ func main() {
 	controlplane.RunWindow = jara.RunWindow
 	controlplane.QuitError = jara.ErrUIQuit
 	controlplane.LauncherBehind = jara.SetLauncherBehind
-	machine.RunWindow = jara.RunWindow
+	machine.RunWindow = func(conn net.Conn, reconnect func() (net.Conn, error), conversation string, newConversation bool) error {
+		linkLatency := func() (time.Duration, error) { return machine.LinkLatency(machine.Dir()) }
+		return jara.RunLinkedWindow(conn, reconnect, conversation, newConversation, linkLatency)
+	}
 	if err := run(os.Args[1:]); err != nil {
 		if errors.Is(err, jara.ErrUIQuit) {
 			os.Exit(130)

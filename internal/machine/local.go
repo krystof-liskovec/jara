@@ -112,6 +112,10 @@ func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[
 		sess.forwardUsage(ctx, conn, r)
 		return
 	}
+	if r.Action == wire.MethodLinkLatency {
+		answerLinkLatency(conn, session)
+		return
+	}
 	if r.Action == wire.StreamShell || r.Action == wire.StreamForward {
 		serveLocalAccess(conn, session, r)
 		return
@@ -226,4 +230,25 @@ func Workspaces(dir string) ([]wire.WorkspaceInfo, error) {
 	var list []wire.WorkspaceInfo
 	err := uiCall(dir, localRequest{Action: wire.UIWorkspaces}, &list)
 	return list, err
+}
+
+// answerLinkLatency pings the control plane over the link, for a window's
+// /status.
+func answerLinkLatency(conn net.Conn, session *wire.Session) {
+	if session == nil {
+		_ = wire.WriteJSONLine(conn, map[string]string{"error": "this machine is not linked to the control plane now"})
+		return
+	}
+	rtt, err := session.Ping()
+	if err != nil {
+		_ = wire.WriteJSONLine(conn, map[string]string{"error": err.Error()})
+		return
+	}
+	_ = wire.WriteJSONLine(conn, map[string]any{"result": wire.LinkLatencyResult{Millis: float64(rtt) / float64(time.Millisecond)}})
+}
+
+// LinkLatency is this machine's round trip to the control plane, which its
+// daemon measures over the link.
+func LinkLatency(dir string) (time.Duration, error) {
+	return wire.LinkLatencyAt(socketPath(dir))
 }

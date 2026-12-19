@@ -20,6 +20,14 @@ type chatUI struct {
 	pending           map[string]chatPending
 	pendingTurnModels map[string]chatTurnRequest
 	items             map[string]json.RawMessage // items of the running turn, by ID
+	// background carries work finished off the loop back onto it.
+	background chan func()
+	// latency is /status's measurement while it runs; lastLatency the one
+	// it prints.
+	latency, lastLatency *chatLatency
+	// windowLinkLatency measures this device's link to the control plane;
+	// nil where the window has none of its own.
+	windowLinkLatency func() (time.Duration, error)
 
 	chatSessionOptions
 	chatTurnState

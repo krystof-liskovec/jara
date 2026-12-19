@@ -69,6 +69,9 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 				_ = writeChatDaemonState(paths, snapshot)
 				stateWriteMu.Unlock()
 			}
+			if answerChatLatency(message, client) {
+				continue
+			}
 			if message.Method == "jara/git/diff" {
 				if len(message.ID) > 0 {
 					stateMu.Lock()

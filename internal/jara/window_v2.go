@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"time"
 )
 
 // RunWindow runs Jara's chat interface on a v2 window: a connection the
@@ -12,6 +13,12 @@ import (
 // shows conversation, or the session's current one when that is empty, or
 // starts a new one with newConversation.
 func RunWindow(conn net.Conn, reconnect func() (net.Conn, error), conversation string, newConversation bool) error {
+	return RunLinkedWindow(conn, reconnect, conversation, newConversation, nil)
+}
+
+// RunLinkedWindow is RunWindow on a client, whose /status also shows the
+// round trip linkLatency measures to the control plane.
+func RunLinkedWindow(conn net.Conn, reconnect func() (net.Conn, error), conversation string, newConversation bool, linkLatency func() (time.Duration, error)) error {
 	app := startChatConnection(conn)
 	defer app.close()
 	ready, err := awaitRemoteChatReady(app)
@@ -27,7 +34,7 @@ func RunWindow(conn net.Conn, reconnect func() (net.Conn, error), conversation s
 	options := chatLoopOptions{
 		cwd: ready.CWD, id: conversation, workspaceLabel: ready.Workspace, machine: ready.Machine,
 		persistentSession: true, initialized: ready.Initialized, attachedTurnActive: ready.ActiveTurn, attachedTurn: ready.TurnID,
-		sharedTurnSelection: ready.TurnSelection,
+		sharedTurnSelection: ready.TurnSelection, linkLatency: linkLatency,
 	}
 	if reconnect != nil {
 		options.reconnect = func(string) (*appConnection, remoteChatServerReady, error) {

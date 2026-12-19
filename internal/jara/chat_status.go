@@ -56,6 +56,9 @@ func (u *chatUI) status() string {
 		connection += " · session up " + time.Since(u.startedAt).Round(time.Second).String()
 	}
 	fmt.Fprintf(&b, "Connection: %s\n", connection)
+	if latency := u.latencyLine(); latency != "" {
+		fmt.Fprintf(&b, "Latency: %s\n", latency)
+	}
 	state := u.currentState()
 	if u.turn != "" && !u.turnStartedAt.IsZero() {
 		state += " · turn " + time.Since(u.turnStartedAt).Round(time.Second).String()
