@@ -188,17 +188,41 @@ jara cp config set claude-version 2.1.350
   link). A client whose own `codex` or `claude` on `PATH` is newer than the
   control plane's asks at `jara`'s start whether to move every machine to
   it; "no" holds that version back for a day.
-- **Workers** are updated like for a release (below): `worker.update` names
-  the versions and their packages, the worker fetches them on `agent`
-  streams, installs them in `agents/<agent>-<version>/` in its machine folder
-  with a launcher, and its sessions run those (`JARA_CODEX_BIN`,
-  `JARA_CLAUDE_BIN`). Agents an update installed are checked before the
-  worker links again; when they fail, it goes back to the ones before.
-- **Clients** keep the versions and their packages for their platform
-  (`agents/offer.json`, from the welcome and `agents.available`), and `jara`
-  installs them when it starts; sessions started later run them, the
-  running ones keep theirs. The owner's own Codex and Claude Code are left
+- **Install at once.** When its versions change, the control plane sends
+  `agents.install` to every linked worker and client, busy or not, with the
+  packages for its platform, and again to a machine that links on other
+  versions. The machine fetches them on `agent` streams and installs them in
+  `agents/<agent>-<version>/` in its machine folder with a launcher, beside
+  the versions its sessions run. It does not restart and nothing drains:
+  there is no wait screen for agents. Before it selects them
+  (`agents/selected.json`) it checks that they run: each reports its version,
+  and a request goes through the agent router to the new Codex and back.
+  A version that fails keeps the selection before, and the control plane
+  shows why in `jara cp machines`. `jara` on a client still installs what
+  the control plane offers when it starts (`agents/offer.json`, from the
+  welcome and `agents.available`), as a catch-up.
+- **New sessions** start on the selected versions: every session daemon a
+  machine starts gets `JARA_CODEX_BIN` and `JARA_CLAUDE_BIN` from the
+  selection at its start. The owner's own Codex and Claude Code are left
   alone, and Claude Code's own updater is off in Jara's copies.
+- **Running sessions keep theirs.** A session daemon, its agent router and
+  app-servers stay on the binaries they started with. The session records
+  its launchers in its state, and pruning removes a version only when it is
+  selected neither now nor before and no live session runs it.
+- **Moving to them.** A session watches the machine's selection (a stat
+  every few seconds) and tells its windows when newer versions are ready
+  (`jara/ready`, `jara/agents`); they show `Codex 0.180.0 ready · /restart`
+  in the controls row. `/restart` restarts the session on the same machine
+  with the same conversation, once no turn runs. A session no window is
+  attached to restarts by itself once idle (no turn, queued prompt, prompt
+  scheduled within a minute, `/crunch` work or delegated task), so unwatched
+  machines converge; a busy one, or one a window is attached to, only shows
+  the notice.
+- **Safety.** A conversation moves between machines only by starting a
+  session on the other machine, which runs that machine's selected (newest
+  installed) versions, and a session moves to newer versions only by
+  restarting. So an older agent never resumes session files a newer one
+  wrote, even while machines briefly differ.
 
 ## Updating the control plane
 
@@ -240,7 +264,7 @@ needs a new image, like a worker's (below).
 ## Rolling update of workers
 
 When the CP has a release newer than a worker, it updates it with no
-action from the owner:
+action from the owner (agent versions do not go this way; see above):
 
 1. **Pick a worker**, one at a time unless `jara cp config set
    update-parallel N` allows more, preferring those with the fewest leases.
@@ -251,18 +275,15 @@ action from the owner:
    another worker. Draining gives up after an hour and tries again later.
    `jara cp release force WORKER` does not wait: busy sessions stop and
    continue on other workers, as after a failover.
-3. **Install**: `worker.update`. The worker installs the agent packages, then
-   downloads the artifact (unless `versions/<version>/jara` already is that
+3. **Install**: `worker.update`. The worker downloads the artifact (unless `versions/<version>/jara` already is that
    artifact), checks its size, its SHA-256 and that it reports
    the version, installs it under `versions/<version>/` in its machine
    directory, and exits for its supervisor to start the new version.
 4. **Check**: before it links, the new version checks itself: every agent
-   the worker had, and every pinned one, starts, and a request goes through
-   the agent router to Codex and back (`initialize`, no login needed).
-   Agents an update installed are checked the same way; when they fail, the
-   worker goes back to the ones before.
-5. **Verify**: the worker must link again with the new version and the
-   agent versions within five minutes.
+   the worker had starts, and a request goes through the agent router to
+   Codex and back (`initialize`, no login needed).
+5. **Verify**: the worker must link again with the new version within five
+   minutes.
 6. **Done**, or **failed**: a version that fails its check or stops before
    it ever linked is rolled back by the supervisor to the previous one, which
    tells the CP why in its hello. The CP marks the update `failed` with that
@@ -317,8 +338,8 @@ machine of its own.
   link, checked (size, SHA-256, reported version) and put in place of the
   running one, then `jara daemon reload` restarts the daemon once no session
   on it is busy.
-- A window waits while an update restarts the swarm: while workers install
-  an update (`update.status`), or for up to three minutes after the control
+- A window waits while a release update restarts the swarm: while workers
+  install a release (`update.status`), or for up to three minutes after the control
   plane said it stops to upgrade itself (`cp.upgrading`) until the link is
   back. A phone's `jara cp connect` waits the same way. Esc opens the window
   anyway.

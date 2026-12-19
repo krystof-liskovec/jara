@@ -37,6 +37,16 @@ Prompts typed while a window reconnects wait in that window until it is back.
   control plane's host), and the control plane's link to the machine running
   the session, e.g. `Latency: 61 ms round trip · this device ↔ control plane
   28 ms · control plane ↔ jellyfish 31 ms`. It waits up to 3 seconds for them.
+- When the machine running the session installed newer Codex or Claude Code
+  versions than the session runs, the controls row shows them in the warning
+  color, like `Codex 0.180.0 ready · /restart` (`update · /restart` on a
+  phone, in a row of its own when the controls leave no room); the
+  transcript says so once too. Tapping it, or `/restart`, restarts the
+  session on the same machine with the same conversation: the window
+  reconnects and marks the moment with a divider such as
+  `restarted on Codex 0.180.0 · 19:58`. During a turn `/restart` is refused:
+  wait for the turn to finish or `/cancel` it first. A session with no
+  window attached restarts onto the new versions by itself once idle.
 - `/usage` shows the usage limits of the Codex and Claude Code logins the
   control plane lends, like `jara cp usage` on its host. Codex's are read live;
   Claude Code reports usage only during a turn, so its newest report from any
