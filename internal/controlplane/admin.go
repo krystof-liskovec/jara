@@ -197,6 +197,8 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		return s.conversationAdmin(ctx, r, a)
 	case "version", "store-copy", "upgrade":
 		return s.upgradeAdmin(ctx, r, a)
+	case "gc":
+		return s.collectAdmin(ctx, r, a)
 	case "agents-update":
 		var versions map[string]string
 		if r.Key != "" {

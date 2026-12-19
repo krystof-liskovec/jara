@@ -29,6 +29,7 @@ Setup:
   jara cp upgrade VERSION BINARY                check a release on a copy of the store, then switch to it
   jara cp update [codex|claude VERSION]         look for newer agent versions now, or take one;
                                                 every machine switches to them
+  jara cp gc [WORKSPACE]                        thin old checkpoints and compact the Git mirrors now
   jara cp config get|set KEY [VALUE]            address, ssh-user, git-name, git-email, codex-version, …
 
 Machines:
@@ -95,6 +96,8 @@ func Main(args []string) error {
 		return upgradeCommand(home, args[1:], os.Stdout)
 	case "update":
 		return agentsUpdateCommand(home, args[1:])
+	case "gc":
+		return gcCommand(home, args[1:])
 	case "shell":
 		return shellCommand(home, args[1:])
 	case "forward":

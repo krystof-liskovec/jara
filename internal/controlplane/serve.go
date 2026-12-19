@@ -86,6 +86,8 @@ type Server struct {
 	// started; tests change those.
 	beat, offline time.Duration
 	mirrorMu      sync.Mutex
+	// mirrorLocks holds each workspace's mirror lock (mirrorLock).
+	mirrorLocks sync.Map
 	// homing holds the workspaces returning home now, and when a failed
 	// return may be tried again.
 	homing map[string]time.Time
@@ -153,6 +155,7 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 	go s.homeLoop(ctx)
 	go s.updateLoop(ctx)
 	go s.agentLoop(ctx)
+	go s.mirrorLoop(ctx)
 	go s.publishSelf(ctx)
 	logger.Printf("control plane serving in %s", home)
 	for {

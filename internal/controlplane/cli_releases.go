@@ -131,3 +131,20 @@ func agentsUpdateCommand(home string, args []string) error {
 	}
 	return err
 }
+
+// gcCommand is jara cp gc [WORKSPACE]: it thins old checkpoints and
+// compacts the mirrors now.
+func gcCommand(home string, args []string) error {
+	if len(args) > 1 {
+		return fmt.Errorf("use jara cp gc [WORKSPACE]")
+	}
+	request := AdminRequest{Command: "gc"}
+	if len(args) == 1 {
+		request.Key = args[0]
+	}
+	a, err := Admin(home, request)
+	if a.Value != "" {
+		fmt.Println(a.Value)
+	}
+	return err
+}

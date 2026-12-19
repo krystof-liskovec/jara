@@ -92,6 +92,9 @@ func (s *Server) serveGit(ctx context.Context, l *link, in *wire.Incoming) {
 	if h.Type == wire.StreamGitReceive {
 		command = "receive-pack"
 	}
+	lock := s.mirrorLock(h.Workspace) // garbage collection waits
+	lock.RLock()
+	defer lock.RUnlock()
 	cmd := exec.CommandContext(ctx, "git", command, dir)
 	cmd.Env = append(os.Environ(), "JARA_REF_PREFIX="+wire.CheckpointRefs(h.Workspace), "GIT_TERMINAL_PROMPT=0")
 	cmd.Stdin, cmd.Stdout = in, in

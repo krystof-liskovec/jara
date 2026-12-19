@@ -162,10 +162,12 @@ Defaults:
   (hidden), not partly deleted.
 - **Native files are kept whole**, one file per agent session, appended in
   place; compressing them is left for phase 7.
-- **Checkpoint refs** older than 30 days are thinned to one per day, keeping
-  the latest 50, every `final` checkpoint, and every checkpoint a
-  conversation's last event points to, so any kept conversation still has
-  matching files. Git garbage collection runs weekly.
+- **Checkpoint refs** older than 30 days are thinned to the newest of each
+  day (UTC), keeping the latest 50, every `final` and `aside` checkpoint and
+  the one the workspace continues from. Then Git packs the mirror (deltas
+  across checkpoints) and drops what no ref reaches: at most weekly per
+  mirror, only when its checkpoints changed, with pushes to it waiting.
+  `jara cp gc [WORKSPACE]` does it now and shows the size before and after.
 - **Releases**: publishing one removes those older than the two newest
   (except the one the CP runs), with their files.
 - **The supervisor's files**: installed versions that `current`, `previous`
