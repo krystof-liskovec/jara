@@ -144,7 +144,8 @@ func (s *Store) WorkspacePaths(ctx context.Context, workspace string) (map[strin
 var ErrWorkspaceRunning = errors.New("the workspace runs; stop it first")
 
 // DeleteWorkspace hides a workspace that does not run and frees its name;
-// its conversations, checkpoints and mirror stay until retention removes them.
+// its conversations stay until retention removes them, its checkpoints go
+// with its mirror (the control plane's removeMirror).
 func (s *Store) DeleteWorkspace(ctx context.Context, idOrName, actor string) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {
 		var id, name string

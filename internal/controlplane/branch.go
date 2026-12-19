@@ -52,7 +52,9 @@ func (s *Server) branchWorkspace(ctx context.Context, parentName, name string) (
 			Ref: ref, Commit: from.Commit, Tree: from.Tree, Branch: w.Branch, Head: from.Head}, "owner")
 	}
 	if err = seed(); err != nil {
-		_ = s.store.DeleteWorkspace(ctx, w.ID, "owner")
+		if s.store.DeleteWorkspace(ctx, w.ID, "owner") == nil {
+			_ = s.removeMirror(ctx, w.ID)
+		}
 		return cpstore.Workspace{}, err
 	}
 	s.log.Printf("branched %s from %s at checkpoint %d, on %s", w.Name, parent.Name, from.Seq, w.Branch)

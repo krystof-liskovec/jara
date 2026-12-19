@@ -168,6 +168,10 @@ Defaults:
   across checkpoints) and drops what no ref reaches: at most weekly per
   mirror, only when its checkpoints changed, with pushes to it waiting.
   `jara cp gc [WORKSPACE]` does it now and shows the size before and after.
+- **A deleted workspace's mirror and checkpoints** go when it is deleted
+  (nothing restores one; a branch of it keeps its own copy of the
+  checkpoint it started from); the maintenance removes those left by
+  workspaces deleted before.
 - **Releases**: publishing one removes those older than the two newest
   (except the one the CP runs), with their files.
 - **The supervisor's files**: installed versions that `current`, `previous`

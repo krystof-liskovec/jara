@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -58,5 +59,44 @@ func TestCollectingAMirrorPacksItsCheckpoints(t *testing.T) {
 	a := &AdminAnswer{}
 	if err = s.collectAdmin(ctx, AdminRequest{Command: "gc", Key: "demo"}, a); err != nil || !strings.HasPrefix(a.Value, "demo: ") {
 		t.Fatalf("jara cp gc demo: %q %v", a.Value, err)
+	}
+}
+
+// Deleting a workspace removes its mirror and checkpoints; a mirror left
+// by a workspace deleted before is removed by the maintenance.
+func TestADeletedWorkspaceLosesItsMirror(t *testing.T) {
+	s, one, _, w := checkpointServer(t)
+	ctx := context.Background()
+	mirror, err := s.mirror(w.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.store.RecordCheckpoint(ctx, cpstore.Checkpoint{Workspace: w.ID, Epoch: 1, Machine: one.machine.ID,
+		Kind: cpstore.CheckpointTurn, Ref: "r", Commit: "c"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.store.SetLeaseState(ctx, w.ID, one.machine.ID, 1, cpstore.LeaseReleased, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.workspaceAdmin(ctx, AdminRequest{Command: "workspace-delete", Target: "demo"}, &AdminAnswer{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(mirror); !os.IsNotExist(err) {
+		t.Fatalf("the mirror is still there: %v", err)
+	}
+	if list, _ := s.store.Checkpoints(ctx, w.ID, 10); len(list) != 0 {
+		t.Fatalf("checkpoints left: %v", list)
+	}
+
+	// As if deleted before mirrors went with their workspace.
+	if _, err = s.mirror(w.ID); err != nil {
+		t.Fatal(err)
+	}
+	a := &AdminAnswer{}
+	if err = s.collectAdmin(ctx, AdminRequest{Command: "gc"}, a); err != nil || !strings.Contains(a.Value, "(deleted): removed") {
+		t.Fatalf("jara cp gc: %q %v", a.Value, err)
+	}
+	if _, err = os.Stat(mirror); !os.IsNotExist(err) {
+		t.Fatalf("the old mirror is still there: %v", err)
 	}
 }

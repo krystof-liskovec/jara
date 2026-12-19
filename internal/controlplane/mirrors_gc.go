@@ -43,11 +43,18 @@ func (s *Server) mirrorLoop(ctx context.Context) {
 			return
 		case <-time.After(time.Minute): // after the start's work
 		}
+		deleted := s.deletedWorkspaces(ctx)
 		for _, workspace := range s.mirrorList() {
 			if ctx.Err() != nil {
 				return
 			}
-			if _, err := s.collectMirror(ctx, workspace, false); err != nil {
+			var err error
+			if deleted[workspace] {
+				err = s.removeMirror(ctx, workspace)
+			} else {
+				_, err = s.collectMirror(ctx, workspace, false)
+			}
+			if err != nil {
 				s.log.Printf("maintain the mirror of %s: %v", workspace, err)
 			}
 		}
@@ -69,6 +76,39 @@ func (s *Server) mirrorList() []string {
 		}
 	}
 	return list
+}
+
+func (s *Server) deletedWorkspaces(ctx context.Context) map[string]bool {
+	ids, err := s.store.DeletedWorkspaces(ctx)
+	if err != nil {
+		s.log.Printf("list the deleted workspaces: %v", err)
+	}
+	deleted := map[string]bool{}
+	for _, id := range ids {
+		deleted[id] = true
+	}
+	return deleted
+}
+
+// removeMirror removes a deleted workspace's mirror and forgets its
+// checkpoints; nothing can bring the workspace back. A branch of it has
+// its own copy of the checkpoint it started from.
+func (s *Server) removeMirror(ctx context.Context, workspace string) error {
+	lock := s.mirrorLock(workspace)
+	lock.Lock()
+	defer lock.Unlock()
+	dir := filepath.Join(s.home, "mirrors", workspace+".git")
+	size := dirSize(dir)
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := s.store.ForgetCheckpoints(ctx, workspace); err != nil {
+		return err
+	}
+	if size > 0 {
+		s.log.Printf("removed the mirror of the deleted workspace %s (%s)", workspace, humanSize(size))
+	}
+	return nil
 }
 
 // collectMirror thins the workspace's checkpoints and collects its mirror's
@@ -145,13 +185,17 @@ func (s *Server) collectAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 			names[w.ID] = w.Name
 		}
 	}
+	deleted := s.deletedWorkspaces(ctx)
 	var lines []string
 	for _, id := range list {
-		name := names[id]
-		if name == "" {
-			name = id + " (deleted)"
+		name, note := names[id], ""
+		var err error
+		if deleted[id] {
+			name, note = id+" (deleted)", "removed, "+humanSize(dirSize(filepath.Join(s.home, "mirrors", id+".git")))
+			err = s.removeMirror(ctx, id)
+		} else {
+			note, err = s.collectMirror(ctx, id, true)
 		}
-		note, err := s.collectMirror(ctx, id, true)
 		if err != nil {
 			note = "failed: " + err.Error()
 		}

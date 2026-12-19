@@ -64,7 +64,10 @@ func (s *Server) workspaceAdmin(ctx context.Context, r AdminRequest, a *AdminAns
 		if err != nil {
 			return notFound(err, "workspace", r.Target)
 		}
-		return s.store.DeleteWorkspace(ctx, w.ID, "owner")
+		if err = s.store.DeleteWorkspace(ctx, w.ID, "owner"); err != nil {
+			return err
+		}
+		return s.removeMirror(ctx, w.ID)
 	case "stop":
 		return s.stop(ctx, r.Target)
 	case "workspace-branch":
