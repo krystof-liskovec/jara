@@ -20,3 +20,11 @@ var launcherBehind atomic.Bool
 
 // SetLauncherBehind is controlplane.LauncherBehind.
 func SetLauncherBehind(on bool) { launcherBehind.Store(on) }
+
+// wentBack is set when a window ended because its user asked for the
+// launcher (/menu, or Left on an empty input).
+var wentBack atomic.Bool
+
+// WentBack reports whether the last window ended asking for the launcher,
+// and forgets it.
+func WentBack() bool { return wentBack.Swap(false) }

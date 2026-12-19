@@ -102,3 +102,22 @@ func TestTheSessionAnswersLatencyRequests(t *testing.T) {
 		t.Fatal("answered another request")
 	}
 }
+
+// Going back to the launcher is told apart from leaving the window.
+func TestAWindowSaysItWentBackToTheLauncher(t *testing.T) {
+	var out, sent bytes.Buffer
+	u := newChatCommandTestUI(&out, &sent)
+	u.persistentSession = true
+	WentBack()
+	if quit, err := u.backToMenu("You> "); err != nil || quit || WentBack() {
+		t.Fatalf("without a launcher: %v %v", quit, err)
+	}
+	SetLauncherBehind(true)
+	defer SetLauncherBehind(false)
+	if quit, err := u.backToMenu("You> "); err != nil || !quit || !WentBack() {
+		t.Fatalf("with a launcher: %v %v", quit, err)
+	}
+	if WentBack() {
+		t.Fatal("it was not forgotten")
+	}
+}

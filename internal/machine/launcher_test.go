@@ -2,6 +2,9 @@ package machine
 
 import (
 	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"krystof.liskovec/jara/internal/controlplane"
@@ -100,5 +103,23 @@ func launcherScenario(t *testing.T, backendFor func(cpHome string) controlplane.
 	do(controlplane.LauncherAction{Kind: "delete", Workspace: "demo"})
 	if m, _ := where(); m != "deleted" {
 		t.Fatalf("after delete: %s", m)
+	}
+}
+
+// jara starts a conversation in a Git checkout, and opens the launcher
+// elsewhere.
+func TestJaraKnowsAProjectFolder(t *testing.T) {
+	dir, repo, plain := t.TempDir(), t.TempDir(), t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", repo).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	sub := filepath.Join(repo, "a", "b")
+	if err := os.MkdirAll(sub, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]bool{repo: true, sub: true, plain: false, "": false} {
+		if got := inProject(dir, path); got != want {
+			t.Errorf("%q: %v, want %v", path, got, want)
+		}
 	}
 }

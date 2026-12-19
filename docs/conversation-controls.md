@@ -161,10 +161,10 @@ Prompts typed while a window reconnects wait in that window until it is back.
 - `/detach` closes the window and leaves the session running. Open the
   workspace again, or pick it in the launcher, to attach.
 - `/menu`, or Left on an empty input box, goes back to the launcher the
-  conversation was opened from (`jara` on a client, `jara cp connect` on the
-  control plane), leaving the session running as `/detach` does. In a window
-  opened another way (`jara open`, `jara new`), Left opens the recent sessions
-  instead.
+  conversation was opened from (`jara` on a client, in a project's folder or
+  not, or `jara cp connect` on the control plane), leaving the session running
+  as `/detach` does. In a window opened another way (`jara open`, `jara new`),
+  Left opens the recent sessions instead.
 
 Use `/help` to discover commands without leaving the conversation. Commands are
 written on separate lines so they remain readable in narrow SSH terminals.

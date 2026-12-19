@@ -10,15 +10,25 @@ import (
 
 	"golang.org/x/term"
 
+	"krystof.liskovec/jara/internal/checkpoint"
 	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/wire"
 )
 
-// LauncherCommand is `jara` on a client: the launcher the control plane's
-// host shows, through this client's link, with the current folder's
-// workspace first. Without a terminal, or with the link down, it opens the
-// current folder as `jara open` does.
+// Hooks cmd/jara fills in from the chat interface.
+var (
+	// LauncherBehind tells windows that Left and /menu go to the launcher.
+	LauncherBehind func(on bool)
+	// WentBack reports whether the last window ended asking for it.
+	WentBack func() bool
+)
+
+// LauncherCommand is `jara` on a client. In a project's folder it starts a
+// new conversation there, as `jara new` does, and Left or /menu in it goes
+// on to the launcher; elsewhere it opens the launcher: the one the control
+// plane's host shows, through this client's link, with the current
+// folder's workspace first. Without a terminal it is `jara new`.
 func LauncherCommand() error {
 	dir := Dir()
 	c, err := Load(dir)
@@ -26,21 +36,48 @@ func LauncherCommand() error {
 		return err
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
-		return OpenFolderCommand(nil)
+		return OpenFolderCommand([]string{"new"})
 	}
-	if done, err := prepareWindow(dir); done || err != nil {
-		return err
+	cwd, _ := os.Getwd()
+	if inProject(dir, cwd) {
+		setLauncherBehind(true)
+		err := OpenFolderCommand([]string{"new"})
+		setLauncherBehind(false)
+		if err != nil || WentBack == nil || !WentBack() {
+			return err
+		}
+	} else {
+		if done, err := prepareWindow(dir); done || err != nil {
+			return err
+		}
+		tellNotices(dir, os.Stderr)
 	}
-	tellNotices(dir, os.Stderr)
 	b := clientBackend(dir, c.Name)
-	if cwd, err := os.Getwd(); err == nil {
-		b.Select = workspaceAt(dir, cwd)
-	}
+	b.Select = workspaceAt(dir, cwd)
 	if _, err := b.Admin(controlplane.AdminRequest{Command: "machines"}); err != nil {
-		fmt.Fprintf(os.Stderr, "The launcher needs the control plane (%v); opening this folder instead.\n", err)
-		return OpenFolderCommand(nil)
+		return fmt.Errorf("the launcher needs the control plane: %w", err)
 	}
 	return controlplane.Launch(b)
+}
+
+func setLauncherBehind(on bool) {
+	if LauncherBehind != nil {
+		LauncherBehind(on)
+	}
+}
+
+// inProject says whether path is in a workspace this client added, or in
+// a Git checkout other than the home folder.
+func inProject(dir, path string) bool {
+	if path == "" {
+		return false
+	}
+	if workspaceAt(dir, path) != "" {
+		return true
+	}
+	top, err := checkpoint.Git(path, "rev-parse", "--show-toplevel")
+	home, _ := os.UserHomeDir()
+	return err == nil && top != "" && top != home && top != "/"
 }
 
 // clientBackend is the launcher on a client named self.

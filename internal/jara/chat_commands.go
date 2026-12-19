@@ -309,6 +309,7 @@ func (u *chatUI) backToMenu(prompt string) (bool, error) {
 		u.print("This window was not opened from the launcher (jara, or jara cp connect); /detach leaves the session running.\n" + prompt)
 		return false, nil
 	}
+	wentBack.Store(true)
 	if u.persistentSession {
 		return true, u.sendPersistentExit("jara/detach")
 	}

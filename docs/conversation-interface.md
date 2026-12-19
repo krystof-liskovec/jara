@@ -6,9 +6,10 @@ session, and a session can have several at once, for example your laptop and
 your phone:
 
 ```sh
-jara                     # on a client: the launcher, the current folder's
-                         # workspace selected, then any workspace on any machine
-jara open                # straight into the current folder's workspace
+jara                     # on a client, in a project's folder: a new conversation
+                         # there; Left goes on to the launcher. Elsewhere: the
+                         # launcher, any workspace on any machine
+jara open                # the current folder's workspace, its current conversation
 jara new                 # a new conversation there
 jara resume              # pick an earlier one
 jara cp connect          # the same launcher on the control plane, or from a

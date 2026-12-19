@@ -25,6 +25,8 @@ func main() {
 	controlplane.RunWindow = jara.RunWindow
 	controlplane.QuitError = jara.ErrUIQuit
 	controlplane.LauncherBehind = jara.SetLauncherBehind
+	machine.LauncherBehind = jara.SetLauncherBehind
+	machine.WentBack = jara.WentBack
 	machine.RunWindow = func(conn net.Conn, reconnect func() (net.Conn, error), conversation string, newConversation bool) error {
 		linkLatency := func() (time.Duration, error) { return machine.LinkLatency(machine.Dir()) }
 		return jara.RunLinkedWindow(conn, reconnect, conversation, newConversation, linkLatency)
@@ -86,9 +88,12 @@ func run(args []string) error {
 const usage = `jara: agent sessions run by a control plane on its workers and clients
 
 On a client:
-  jara                                    the launcher: workspaces, conversations, machines
+  jara                                    in a project's folder: a new conversation there
+                                          (Left goes on to the launcher); elsewhere the
+                                          launcher: workspaces, conversations, machines
   jara open|new|resume [--on MACHINE|here]
-                                          a chat window on this folder's workspace
+                                          this folder's workspace: its current, a new,
+                                          or an earlier conversation
   jara open WORKSPACE|- [--on MACHINE|here]
                                           a chat window on any workspace (-: choose one)
   jara add [PATH] [--name N] [--labels a,b]
