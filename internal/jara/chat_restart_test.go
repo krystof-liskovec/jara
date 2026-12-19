@@ -187,6 +187,13 @@ func TestRestartReconnectsAndMarksTheNewVersions(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- chatLoopWithOptions(first, input, out, options) }()
 	firstSession.expect(t, "thread/resume")
+	// Typed before the resume is answered, /restart would be refused as busy.
+	for deadline := time.Now().Add(5 * time.Second); !strings.Contains(out.String(), "Conversation th-1"); {
+		if time.Now().After(deadline) {
+			t.Fatalf("the conversation did not resume:\n%s", out.String())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	if _, err := io.WriteString(typed, "/restart\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +202,7 @@ func TestRestartReconnectsAndMarksTheNewVersions(t *testing.T) {
 		select {
 		case ask = <-firstSession.requests:
 		case <-time.After(5 * time.Second):
-			t.Fatal("the session was not asked to restart")
+			t.Fatalf("the session was not asked to restart; window:\n%s", out.String())
 		}
 	}
 	firstSession.send(t, map[string]any{"id": ask["id"], "result": map[string]bool{"restarting": true}})
