@@ -9,6 +9,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
+
+	"krystof.liskovec/jara/internal/theme"
 )
 
 // ErrQuit reports Ctrl-C: leave Jara's menus altogether. Going back (Esc, ←)
@@ -35,6 +38,9 @@ func (o Options) program(model tea.Model) *tea.Program {
 	if o.Width > 0 && o.Height > 0 {
 		opts = append(opts, tea.WithWindowSize(o.Width, o.Height))
 	}
+	if theme.NoColor() {
+		opts = append(opts, tea.WithColorProfile(colorprofile.Ascii))
+	}
 	return tea.NewProgram(model, opts...)
 }
 
@@ -46,8 +52,8 @@ type screen struct {
 }
 
 func newScreen(o Options) screen {
-	dark, forced := forcedTheme()
-	s := screen{theme: newTheme(dark), forced: forced, width: 80, height: 24}
+	palette, forced := theme.Forced()
+	s := screen{theme: newTheme(palette), forced: forced, width: 80, height: 24}
 	if o.Width > 0 && o.Height > 0 {
 		s.width, s.height = o.Width, o.Height
 	}
@@ -69,7 +75,7 @@ func (s *screen) update(msg tea.Msg) bool {
 		return true
 	case tea.BackgroundColorMsg:
 		if !s.forced {
-			s.theme = newTheme(msg.IsDark())
+			s.theme = backgroundTheme(msg.Color)
 		}
 		return true
 	}

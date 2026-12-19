@@ -2,11 +2,20 @@ package jara
 
 import (
 	"fmt"
-	"os"
 	"sync"
+
+	"krystof.liskovec/jara/internal/theme"
 )
 
-type menuPalette struct{ canvas, surface, selection, text, muted, accent, green, brand string }
+// menuPalette is the chat window's view of Jara's one palette
+// (internal/theme), as "r;g;b" strings for SGR sequences. The launcher
+// draws with the same colors, so opening a conversation keeps the app's
+// look. green is the palette's Local color and brand its Accent: names the
+// chat window's roles already use.
+type menuPalette struct {
+	canvas, surface, selection, text, muted, accent, green, brand string
+	faint, border, remote, busy, warn, error                      string
+}
 
 var menuTerminalTheme struct {
 	once    sync.Once
@@ -14,11 +23,8 @@ var menuTerminalTheme struct {
 }
 
 func menuColors() menuPalette {
-	switch os.Getenv("JARA_THEME") {
-	case "light":
-		return menuPalette{"251;241;199", "235;219;178", "213;196;161", "60;56;54", "124;111;100", "175;58;3", "121;116;14", "175;58;3"}
-	case "dark":
-		return menuPalette{"40;40;40", "60;56;54", "80;73;69", "235;219;178", "168;153;132", "254;128;25", "184;187;38", "254;128;25"}
+	if p, forced := theme.Forced(); forced {
+		return menuPaletteOf(p)
 	}
 	background, err := terminalBackground()
 	if err != nil {
@@ -28,43 +34,22 @@ func menuColors() menuPalette {
 }
 
 func menuColorsForBackground(background terminalRGB) menuPalette {
-	dark := background.foreground().r > 128
-	mix := func(source, target byte, portion float64) byte {
-		return byte(float64(source)*(1-portion) + float64(target)*portion + 0.5)
+	return menuPaletteOf(theme.ForBackground(theme.RGB{R: background.r, G: background.g, B: background.b}))
+}
+
+func menuPaletteOf(p theme.Palette) menuPalette {
+	return menuPalette{
+		canvas: p.Background.SGR(), surface: p.Surface.SGR(), selection: p.Selection.SGR(),
+		text: p.Text.SGR(), muted: p.Muted.SGR(), accent: p.Accent.SGR(), green: p.Local.SGR(), brand: p.Accent.SGR(),
+		faint: p.Faint.SGR(), border: p.Border.SGR(), remote: p.Remote.SGR(), busy: p.Busy.SGR(),
+		warn: p.Warn.SGR(), error: p.Error.SGR(),
 	}
-	blend := func(source, target terminalRGB, portion float64) terminalRGB {
-		return terminalRGB{mix(source.r, target.r, portion), mix(source.g, target.g, portion), mix(source.b, target.b, portion)}
-	}
-	rgb := func(c terminalRGB) string { return fmt.Sprintf("%d;%d;%d", c.r, c.g, c.b) }
-	edge := terminalRGB{0, 0, 0}
-	strength := 0.10
-	accent := terminalRGB{175, 58, 3}
-	green := terminalRGB{121, 116, 14}
-	text := terminalRGB{60, 56, 54}
-	muted := terminalRGB{124, 111, 100}
-	if dark {
-		edge = terminalRGB{255, 255, 255}
-		strength = 0.13
-		accent = terminalRGB{254, 128, 25}
-		green = terminalRGB{184, 187, 38}
-		text = terminalRGB{235, 219, 178}
-		muted = terminalRGB{168, 153, 132}
-	}
-	surface := blend(background, edge, strength)
-	selection := blend(surface, accent, 0.38)
-	surfaceBrightness := (299*int(surface.r) + 587*int(surface.g) + 114*int(surface.b)) / 1000
-	if surfaceBrightness > 115 {
-		text = terminalRGB{60, 56, 54}
-		muted = terminalRGB{124, 111, 100}
-		green = terminalRGB{121, 116, 14}
-	}
-	return menuPalette{rgb(background), rgb(surface), rgb(selection), rgb(text), rgb(muted), rgb(accent), rgb(green), rgb(accent)}
 }
 
 // Read the terminal once before entering raw menu mode. Nested menus share its palette.
 func menuColorsForTerminal() menuPalette {
-	if os.Getenv("JARA_THEME") == "light" || os.Getenv("JARA_THEME") == "dark" {
-		return menuColors()
+	if p, forced := theme.Forced(); forced {
+		return menuPaletteOf(p)
 	}
 	menuTerminalTheme.once.Do(func() {
 		background, err := menuTerminalBackground()

@@ -9,6 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"krystof.liskovec/jara/internal/theme"
 )
 
 // Check reports whether what a waiting screen waits for has happened, and
@@ -34,10 +36,8 @@ type waitModel struct {
 	err            error
 }
 
-var spinner = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-
 func (m waitModel) tick() tea.Cmd {
-	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return waitTick{} })
+	return tea.Tick(theme.SpinnerInterval, func(time.Time) tea.Msg { return waitTick{} })
 }
 
 func (m waitModel) poll() tea.Cmd {
@@ -90,7 +90,7 @@ func (m waitModel) View() tea.View {
 	inner := cells - 2
 	elapsed := time.Since(m.started).Round(time.Second)
 	body := []string{"",
-		" " + t.accent().Render(spinner[m.frame%len(spinner)]) + "  " + t.title().Render(fit(m.message, inner-5)),
+		" " + t.accent().Render(theme.Spinner[m.frame%len(theme.Spinner)]) + "  " + t.title().Render(fit(m.message, inner-5)),
 	}
 	if m.status != "" {
 		body = append(body, "    "+t.muted().Render(fit(m.status, inner-5)))

@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"krystof.liskovec/jara/internal/theme"
 )
 
 func TestPreviewPicker(t *testing.T) {
@@ -72,7 +74,10 @@ func TestPreviewDump(t *testing.T) {
 	for _, dark := range []bool{true, false} {
 		name := map[bool]string{true: "dark", false: "light"}[dark]
 		m := newLauncher(previewLauncher(), Options{Width: 100, Height: 22})
-		m.theme = newTheme(dark)
+		m.theme = newTheme(theme.Light())
+		if dark {
+			m.theme = newTheme(theme.Dark())
+		}
 		m.focus = rowsPane
 		m.rows.selected = 1
 		_ = os.WriteFile(dir+"/launcher-"+name+".ansi", []byte(m.View().Content), 0o600)

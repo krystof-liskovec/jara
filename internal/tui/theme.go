@@ -5,10 +5,10 @@ package tui
 
 import (
 	"image/color"
-	"os"
-	"strings"
 
 	"charm.land/lipgloss/v2"
+
+	"krystof.liskovec/jara/internal/theme"
 )
 
 // Tone colors a badge or status by meaning rather than by hue.
@@ -24,39 +24,24 @@ const (
 	ToneAccent      // actions, such as starting something new
 )
 
-// Theme holds the styles of one palette.
+// Theme holds the launcher's colors, taken from the palette the chat
+// window draws with too.
 type Theme struct {
-	dark bool
-
 	Text, Muted, Faint, Border, Accent, Selection color.Color
 	Local, Remote, Busy, Warn                     color.Color
 }
 
-func newTheme(dark bool) Theme {
-	if dark {
-		return Theme{dark: true,
-			Text: lipgloss.Color("#E4E4E7"), Muted: lipgloss.Color("#9198A1"), Faint: lipgloss.Color("#5C636E"),
-			Border: lipgloss.Color("#3A3F47"), Accent: lipgloss.Color("#F5A742"), Selection: lipgloss.Color("#262A31"),
-			Local: lipgloss.Color("#7FD88F"), Remote: lipgloss.Color("#7AA2F7"), Busy: lipgloss.Color("#F5A742"), Warn: lipgloss.Color("#F7768E"),
-		}
-	}
+func newTheme(p theme.Palette) Theme {
 	return Theme{
-		Text: lipgloss.Color("#1F2328"), Muted: lipgloss.Color("#59636E"), Faint: lipgloss.Color("#8C959F"),
-		Border: lipgloss.Color("#D0D7DE"), Accent: lipgloss.Color("#BC4C00"), Selection: lipgloss.Color("#EEF1F4"),
-		Local: lipgloss.Color("#1A7F37"), Remote: lipgloss.Color("#0969DA"), Busy: lipgloss.Color("#BC4C00"), Warn: lipgloss.Color("#CF222E"),
+		Text: p.Text, Muted: p.Muted, Faint: p.Faint, Border: p.Border, Accent: p.Accent, Selection: p.Selection,
+		Local: p.Local, Remote: p.Remote, Busy: p.Busy, Warn: p.Warn,
 	}
 }
 
-// forcedTheme reports a palette chosen with JARA_THEME, overriding the
-// terminal's background.
-func forcedTheme() (dark, forced bool) {
-	switch strings.ToLower(os.Getenv("JARA_THEME")) {
-	case "light":
-		return false, true
-	case "dark":
-		return true, true
-	}
-	return true, false
+// backgroundTheme is the theme for a terminal background Bubble Tea read.
+func backgroundTheme(c color.Color) Theme {
+	r, g, b, _ := c.RGBA()
+	return newTheme(theme.ForBackground(theme.RGB{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8)}))
 }
 
 func (t Theme) tone(tone Tone) color.Color {
