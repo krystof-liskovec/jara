@@ -123,6 +123,9 @@ func (u *chatUI) line(line string) (bool, error) {
 		return false, u.c.reply(m.ID, map[string]string{"decision": decision})
 	case line == "/status":
 		return false, u.showStatus("You> ")
+	case line == "/copy" || strings.HasPrefix(line, "/copy "):
+		u.print("/copy works in the full-screen window; here, select the text in your terminal.\nYou> ")
+		return false, nil
 	case isChatGoalCommand(line):
 		return false, u.runChatGoalCommand(line)
 	case isChatPlanCommand(line):

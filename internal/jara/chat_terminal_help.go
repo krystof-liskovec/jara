@@ -165,6 +165,8 @@ func (t *chatTerminal) openOverlayCommand(line string) bool {
 	case "/find":
 		t.openSearch(args)
 		t.search.typing = args == ""
+	case "/copy":
+		t.copyCommand(args)
 	default:
 		return false
 	}

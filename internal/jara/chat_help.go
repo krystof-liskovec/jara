@@ -20,6 +20,7 @@ var chatHelpSections = []struct {
 		{"/resume", "[N or ID]", "Browse recent sessions or resume one"},
 		{"/rewind", "[N]", "Go back to before prompt N and edit it; files are not reverted"},
 		{"/export", "[PATH]", "Save the conversation as Markdown"},
+		{"/copy", "[code [N]]", "Copy the last answer, or its last (or Nth) code block, to the clipboard"},
 		{"/find", "TEXT", "Search the conversation (Ctrl+F); Enter goes to older matches"},
 		{"/compose", "", "Compose a multi-line message"},
 		{"/send", "", "Send the composed message"},

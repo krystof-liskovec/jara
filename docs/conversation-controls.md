@@ -114,6 +114,8 @@ Prompts typed while a window reconnects wait in that window until it is back.
   `set -g set-clipboard on`. On a desktop Jara also copies with `wl-copy` or
   `xclip` when they are installed. A click released where it was pressed is a
   tap. Shift+drag (Option on macOS) still uses the terminal's own selection.
+- `/copy` copies the agent's last answer, as it wrote it in Markdown, the same
+  way; `/copy code` copies its last code block and `/copy code N` the Nth.
 - `/diff` shows or hides the changes pane. In plain output, which has no
   pane, it lists the uncommitted changes (or, outside Git, the conversation's
   file changes, oldest first).

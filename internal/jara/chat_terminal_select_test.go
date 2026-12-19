@@ -60,3 +60,44 @@ func TestTheCopyNoticeShowsOnTheLastRow(t *testing.T) {
 		t.Fatalf("last row: %q", got)
 	}
 }
+
+// /copy copies the last answer, and /copy code its code blocks.
+func TestCopyCopiesTheLastAnswerAndItsCode(t *testing.T) {
+	term, _ := newTestChatTerminal(t)
+	path := filepath.Join(t.TempDir(), "out")
+	output, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	term.output = output
+	copied := func() string {
+		written, _ := os.ReadFile(path)
+		parts := strings.Split(string(written), "\x1b]52;c;")
+		encoded, _, _ := strings.Cut(parts[len(parts)-1], "\x07")
+		text, _ := base64.StdEncoding.DecodeString(encoded)
+		return string(text)
+	}
+	term.copyCommand("")
+	if term.copied != "No answer to copy yet" {
+		t.Fatalf("before an answer: %q", term.copied)
+	}
+	term.transcript.append("assistant", "An older answer.\n")
+	term.transcript.append("user", "and the tests?\n")
+	answer := "Run them:\n\n```sh\ngo test ./...\n```\n\nThen:\n\n~~~go\nfunc x() {}\n~~~\n"
+	term.transcript.append("assistant", answer)
+	for _, c := range []struct{ args, want, notice string }{
+		{"", strings.TrimSpace(answer), "Copied the answer"},
+		{"code", "func x() {}", "Copied code block 2"},
+		{"code 1", "go test ./...", "Copied code block 1"},
+	} {
+		term.copyCommand(c.args)
+		if got := copied(); got != c.want || !strings.HasPrefix(term.copied, c.notice) {
+			t.Errorf("/copy %s: %q, %q", c.args, got, term.copied)
+		}
+	}
+	term.copyCommand("code 3")
+	if term.copied != "The last answer has code blocks 1 to 2" {
+		t.Fatalf("/copy code 3: %q", term.copied)
+	}
+}
