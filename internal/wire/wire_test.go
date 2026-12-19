@@ -158,3 +158,13 @@ func TestOlderVersion(t *testing.T) {
 		}
 	}
 }
+
+// Only the machine's end pings; the control plane watches heartbeats.
+func TestOnlyTheMachinePings(t *testing.T) {
+	if c := muxConfig(true); !c.EnableKeepAlive || c.KeepAliveInterval+c.ConnectionWriteTimeout > time.Minute {
+		t.Fatalf("the machine's end: keepalive %v every %s, timeout %s", c.EnableKeepAlive, c.KeepAliveInterval, c.ConnectionWriteTimeout)
+	}
+	if muxConfig(false).EnableKeepAlive {
+		t.Fatal("the control plane's end pings")
+	}
+}

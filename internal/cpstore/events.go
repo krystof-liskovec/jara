@@ -46,7 +46,7 @@ func (e *GapError) Error() string {
 	return fmt.Sprintf("events out of sequence: expected %d", e.Expected)
 }
 
-// segmentLimit closes a segment once it is this large.
+// segmentLimit closes a segment once it is this large (events_close.go).
 var segmentLimit int64 = 8 << 20
 
 // eventLocks serializes appends per conversation.
@@ -136,7 +136,8 @@ func (s *Store) AppendEvents(ctx context.Context, workspace, conversation string
 }
 
 // writeSegment appends events to the conversation's open segment, starting
-// a new one past segmentLimit, syncs it, and returns its number.
+// a new one past segmentLimit or after a closed one, syncs it, and returns
+// its number.
 func (s *Store) writeSegment(conversation string, events []Event) (int, error) {
 	dir := s.eventDir(conversation)
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -145,6 +146,8 @@ func (s *Store) writeSegment(conversation string, events []Event) (int, error) {
 	number := lastSegment(dir)
 	if number == 0 {
 		number = 1
+	} else if segmentClosed(dir, number) {
+		number++
 	} else if info, err := os.Stat(segmentPath(dir, number)); err == nil && info.Size() >= segmentLimit {
 		number++
 	}
@@ -189,15 +192,16 @@ func trimTornLine(path string) error {
 		return err
 	}
 	size := info.Size()
+	var last [1]byte
+	if _, err = f.ReadAt(last[:], size-1); err != nil || last[0] == '\n' {
+		return err // the usual case: whole lines
+	}
 	tail := make([]byte, min(size, 64<<10))
 	for end := size; end > 0; {
 		start := max(end-int64(len(tail)), 0)
 		chunk := tail[:end-start]
 		if _, err = f.ReadAt(chunk, start); err != nil {
 			return err
-		}
-		if end == size && chunk[len(chunk)-1] == '\n' {
-			return nil
 		}
 		if i := bytes.LastIndexByte(chunk, '\n'); i >= 0 {
 			return f.Truncate(start + int64(i) + 1)
@@ -207,9 +211,9 @@ func trimTornLine(path string) error {
 	return f.Truncate(0)
 }
 
-// lastSegment is the highest segment number in dir, or 0.
+// lastSegment is the highest segment number in dir, open or closed, or 0.
 func lastSegment(dir string) int {
-	matches, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	matches, _ := filepath.Glob(filepath.Join(dir, "*.jsonl*"))
 	last := 0
 	for _, m := range matches {
 		var n int
@@ -286,12 +290,12 @@ func (s *Store) Events(ctx context.Context, conversation string, after int64, li
 	var out []Event
 	seen := after // a crash before a commit may leave a resent event twice
 	for n := 1; n <= lastSegment(dir); n++ {
-		f, err := os.Open(segmentPath(dir, n))
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
+		f, err := openSegment(dir, n)
 		if err != nil {
 			return nil, err
+		}
+		if f == nil {
+			continue
 		}
 		lines := bufio.NewScanner(f)
 		lines.Buffer(make([]byte, 64<<10), 64<<20)

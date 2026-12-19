@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/buildinfo"
+	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/fsutil"
 )
 
@@ -97,6 +98,16 @@ func copyStore(from, to string) error {
 		}
 	}
 	return nil
+}
+
+// backUpStore copies the stopped server's store to backup, first moving
+// its write-ahead log into the database, so the backup is one compact file;
+// when that fails, the log is copied with it.
+func backUpStore(home, backup string, logger *log.Logger) error {
+	if err := cpstore.CheckpointWAL(home); err != nil {
+		logger.Printf("fold the store's write-ahead log in before the backup: %v", err)
+	}
+	return copyStore(home, backup)
 }
 
 // Supervise runs the control plane until ctx ends.
@@ -188,7 +199,7 @@ func adoptSelf(home string, logger *log.Logger) error {
 	if before != "" {
 		if _, err := os.Stat(storeFiles(home)[0]); err == nil {
 			backup := filepath.Join(home, "backups", time.Now().UTC().Format("20060102-150405")+"-"+before)
-			if err = copyStore(home, backup); err != nil {
+			if err = backUpStore(home, backup, logger); err != nil {
 				return fmt.Errorf("back up the store before running %s: %w", self, err)
 			}
 			logger.Printf("this binary changed from %s to %s; the store is backed up in %s", before, self, backup)
@@ -221,7 +232,7 @@ func prepareUpgrade(home, from string, logger *log.Logger) (string, error) {
 	if from == "" {
 		backup = filepath.Join(home, "backups", time.Now().UTC().Format("20060102-150405")+"-installed")
 	}
-	if err := copyStore(home, backup); err != nil {
+	if err := backUpStore(home, backup, logger); err != nil {
 		return "", fmt.Errorf("back up the store: %w", err)
 	}
 	if err := writeVersion(home, "previous", from); err != nil {

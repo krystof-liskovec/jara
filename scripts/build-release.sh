@@ -9,7 +9,7 @@ version=$(JARA_RELEASE=${1:-} sh deploy/version.sh)
 mkdir -p dist
 for arch in amd64 arm64; do
   CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
-    -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=$version" \
+    -ldflags "-s -w -X krystof.liskovec/jara/internal/buildinfo.release=$version" \
     -o "dist/jara-linux-$arch" ./cmd/jara
 done
 echo "Built Jara $version in dist/."

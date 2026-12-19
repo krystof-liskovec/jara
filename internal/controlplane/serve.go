@@ -156,6 +156,7 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 	go s.updateLoop(ctx)
 	go s.agentLoop(ctx)
 	go s.mirrorLoop(ctx)
+	go s.storeLoop(ctx)
 	go s.publishSelf(ctx)
 	logger.Printf("control plane serving in %s", home)
 	for {

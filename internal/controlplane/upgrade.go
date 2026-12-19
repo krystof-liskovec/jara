@@ -155,7 +155,7 @@ func upgradeCommand(home string, args []string, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "Version %s migrated a copy of the store.\n", version)
 	installed := filepath.Join(versionsDir(home), version, "jara")
-	if _, _, err = copyArtifact(binary, installed); err != nil {
+	if _, _, err = copyArtifact(binary, installed, false); err != nil {
 		return err
 	}
 	if err = os.Chmod(installed, 0700); err != nil {

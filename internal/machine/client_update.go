@@ -56,14 +56,20 @@ func serveLocalRelease(conn net.Conn, session *wire.Session, r localRequest) {
 		_ = wire.WriteJSONLine(conn, map[string]any{"ok": false, "error": "this client is not linked to the control plane now"})
 		return
 	}
-	stream, err := session.Open(wire.ReleaseHeader{Type: wire.StreamRelease, Version: r.Version, Name: r.Workspace})
+	// Compressed on the link; the interface gets the artifact as it is.
+	stream, err := session.Open(wire.ReleaseHeader{Type: wire.StreamRelease, Version: r.Version, Name: r.Workspace, Encoding: wire.EncodingZstd})
+	var artifact io.ReadCloser
+	if err == nil {
+		defer stream.Close()
+		artifact, err = wire.ReleaseReader(stream)
+	}
 	if err != nil {
 		_ = wire.WriteJSONLine(conn, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	defer stream.Close()
+	defer artifact.Close()
 	if wire.WriteJSONLine(conn, map[string]any{"ok": true}) == nil {
-		_, _ = io.Copy(conn, stream)
+		_, _ = io.Copy(conn, artifact)
 	}
 }
 

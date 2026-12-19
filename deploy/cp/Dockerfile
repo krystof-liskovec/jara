@@ -20,13 +20,14 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY deploy ./deploy
 # The version names the release workers update to and clients are offered.
+# -s -w leave out the symbol table and debug information, which only a
+# debugger reads: the binaries are a third smaller to store and to send.
 COPY --from=version /version /version
 RUN for arch in amd64 arm64; do \
       CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
-        -ldflags "-X krystof.liskovec/jara/internal/buildinfo.release=$(cat /version)" \
+        -ldflags "-s -w -X krystof.liskovec/jara/internal/buildinfo.release=$(cat /version)" \
         -o /out/jara-linux-$arch ./cmd/jara || exit 1; \
-    done \
- && cp /out/jara-linux-$(go env GOARCH) /out/jara
+    done
 
 FROM debian:bookworm-slim
 RUN apt-get update \
@@ -38,8 +39,10 @@ RUN apt-get update \
  && chown cp:cp /var/lib/jara-cp && chmod 0700 /var/lib/jara-cp \
  && rm -f /etc/ssh/ssh_host_* \
  && echo 'JARA_CP_HOME=/var/lib/jara-cp' >> /etc/environment
-COPY --from=build /out/jara /usr/local/bin/jara
+# The control plane's own binary is the one for this platform, not a copy.
 COPY --from=build /out/jara-linux-amd64 /out/jara-linux-arm64 /usr/local/lib/jara/
+RUN ln -s "/usr/local/lib/jara/jara-linux-$(dpkg --print-architecture)" /usr/local/bin/jara \
+ && /usr/local/bin/jara _version
 COPY deploy/cp/sshd.conf /etc/ssh/sshd_config.d/jara-cp.conf
 COPY deploy/cp/entrypoint.sh /usr/local/bin/jara-cp-entrypoint
 ENV JARA_CP_HOME=/var/lib/jara-cp \

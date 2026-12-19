@@ -18,9 +18,11 @@ type link struct {
 	session  *wire.Session
 	control  atomic.Pointer[wire.Conn]
 	lastBeat atomic.Int64
-	reason   atomic.Value // why the control plane ended it
-	draining atomic.Bool  // shutting down: nothing more is placed on it
-	since    time.Time    // when the link came up
+	// seenWritten is when the store's last_seen was last written.
+	seenWritten atomic.Int64
+	reason      atomic.Value // why the control plane ended it
+	draining    atomic.Bool  // shutting down: nothing more is placed on it
+	since       time.Time    // when the link came up
 	// updateFailure is why the machine's last update was rolled back, as
 	// its hello said.
 	updateFailure string
@@ -106,9 +108,7 @@ func (s *Server) serveLink(ctx context.Context, conn net.Conn, machineID string)
 				}
 				s.mu.Unlock()
 			}
-			if err := s.store.Seen(ctx, l.machine.ID); err != nil {
-				s.log.Printf("%s: record heartbeat: %v", l.machine.Name, err)
-			}
+			s.recordSeen(ctx, l, false)
 			return nil, nil
 		}
 		if l.limited && !limitedMethods[method] {
@@ -158,6 +158,7 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 		leases = append(leases, wire.Lease{Workspace: lease.Workspace, Epoch: lease.Epoch})
 	}
 	l.lastBeat.Store(time.Now().UnixNano())
+	l.seenWritten.Store(time.Now().UnixNano()) // LinkUp wrote it
 	s.mu.Lock()
 	old := s.links[l.machine.ID]
 	s.links[l.machine.ID] = l
@@ -217,10 +218,29 @@ loop:
 		return
 	}
 	s.log.Printf("%s: offline: %s", l.machine.Name, reason)
+	s.recordSeen(context.WithoutCancel(ctx), l, true)
 	if err := s.store.LinkDown(context.WithoutCancel(ctx), l.machine.ID, reason); err != nil {
 		s.log.Printf("%s: record offline: %v", l.machine.Name, err)
 	}
 	go s.failoverLater(ctx, l)
+}
+
+// seenEvery is how often a heartbeat updates the machine's last_seen in the
+// store; jara cp machines shows a linked machine's last heartbeat from
+// memory, so the stored time only matters once it is offline.
+const seenEvery = time.Minute
+
+// recordSeen writes the machine's last heartbeat to the store, when the
+// stored one is seenEvery old or always.
+func (s *Server) recordSeen(ctx context.Context, l *link, always bool) {
+	beat := l.lastBeat.Load()
+	if !always && time.Duration(beat-l.seenWritten.Load()) < seenEvery {
+		return
+	}
+	l.seenWritten.Store(beat)
+	if err := s.store.Seen(ctx, l.machine.ID, time.Unix(0, beat)); err != nil {
+		s.log.Printf("%s: record heartbeat: %v", l.machine.Name, err)
+	}
 }
 
 // drop tells a machine it is revoked and ends its link.
