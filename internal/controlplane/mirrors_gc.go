@@ -56,6 +56,7 @@ func (s *Server) mirrorLoop(ctx context.Context) {
 			if deleted[workspace] {
 				continue
 			}
+			s.configureMirror(workspace)
 			if _, err := s.collectMirror(ctx, workspace, false); err != nil {
 				s.log.Printf("maintain the mirror of %s: %v", workspace, err)
 			}
@@ -65,6 +66,50 @@ func (s *Server) mirrorLoop(ctx context.Context) {
 			return
 		case <-time.After(mirrorLoopInterval - time.Minute):
 		}
+	}
+}
+
+// configureMirror brings a mirror created before to the settings new ones
+// get: receive.unpackLimit 1 keeps each push as one pack, where Git would
+// explode a small one into loose objects, a file each, until the next gc.
+func (s *Server) configureMirror(workspace string) {
+	dir := filepath.Join(s.home, "mirrors", workspace+".git")
+	if v, _ := gitOutput(dir, "config", "--get", "receive.unpackLimit"); v == "1" {
+		return
+	}
+	if out, err := exec.Command("git", "-C", dir, "config", "receive.unpackLimit", "1").CombinedOutput(); err != nil {
+		s.log.Printf("configure the mirror of %s: %v: %s", workspace, err, out)
+	}
+}
+
+// packLimit is how many packs a mirror collects before a push rolls the
+// small ones together (git repack --geometric), as git gc --auto would.
+const packLimit = 50
+
+// consolidating holds the mirrors being repacked.
+var consolidating sync.Map
+
+// consolidatePacks rolls a mirror's small packs together when it has more
+// than packLimit, waiting for the Git streams on it to end. It prunes
+// nothing, unlike collectMirror.
+func (s *Server) consolidatePacks(ctx context.Context, workspace, dir string) {
+	packs, _ := filepath.Glob(filepath.Join(dir, "objects", "pack", "*.pack"))
+	if len(packs) <= packLimit {
+		return
+	}
+	if _, busy := consolidating.LoadOrStore(dir, true); busy {
+		return
+	}
+	defer consolidating.Delete(dir)
+	lock := s.mirrorLock(workspace)
+	lock.Lock()
+	defer lock.Unlock()
+	if _, err := os.Stat(dir); err != nil || ctx.Err() != nil {
+		return // removed with its workspace, or stopping
+	}
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "repack", "-d", "-q", "--geometric=2")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		s.log.Printf("repack the mirror of %s: %v: %s", workspace, err, out)
 	}
 }
 

@@ -58,7 +58,16 @@ below.
   stale epoch. The payload is the v1 chat daemon window protocol unchanged, so
   the interface needs no new wire format.
 - `git-receive` accepts only `refs/jara/<workspace>/…` for a workspace whose
-  current lease is the machine's, at the epoch in the header.
+  current lease is the machine's, at the epoch in the header. The CP shows
+  the push only the workspace's 20 newest checkpoint refs (and any other
+  ref), not the thousands a mirror keeps: each ref costs about 120 bytes
+  per push (3,000 refs: 363 KB). A machine pushes a checkpoint under a new
+  name, building on a recent one, so it still sends only what the mirror
+  lacks.
+- `git-upload` runs `upload-pack` with protocol v2 (`GIT_PROTOCOL`), which
+  lists only the refs the fetch names (262 bytes instead of 363 KB with
+  3,000 refs). The machine's Git (2.18 or newer) follows the server's
+  version.
 - `shell` (`{type, worker, rows, cols, term}`) and `forward`
   (`{type, worker, port}`) serve `jara shell|forward` on a client and
   `jara cp shell|forward` for the owner on the CP's host. The opener names

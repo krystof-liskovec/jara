@@ -2,7 +2,9 @@ package controlplane
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,6 +49,7 @@ func (s *Server) mirror(workspace string) (string, error) {
 		{"init", "-q", "--bare", tmp},
 		{"-C", tmp, "config", "receive.denyNonFastForwards", "false"},
 		{"-C", tmp, "config", "gc.auto", "0"},
+		{"-C", tmp, "config", "receive.unpackLimit", "1"},
 	} {
 		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
 			return "", fmt.Errorf("create the mirror of %s: %v: %s", workspace, err, out)
@@ -97,12 +100,39 @@ func (s *Server) serveGit(ctx context.Context, l *link, in *wire.Incoming) {
 	defer lock.RUnlock()
 	cmd := exec.CommandContext(ctx, "git", command, dir)
 	cmd.Env = append(os.Environ(), "JARA_REF_PREFIX="+wire.CheckpointRefs(h.Workspace), "GIT_TERMINAL_PROMPT=0")
-	cmd.Stdin, cmd.Stdout = in, in
+	cmd.Stdin = in
 	var stderr limitedBuffer
 	cmd.Stderr = &stderr
-	if err = cmd.Run(); err != nil {
+	if command == "upload-pack" {
+		cmd.Env = append(cmd.Env, "GIT_PROTOCOL=version=2") // lists only the refs fetched (mirrors_refs.go)
+		cmd.Stdout = in
+		err = cmd.Run()
+	} else {
+		err = s.receivePack(ctx, cmd, in, h.Workspace)
+	}
+	if err != nil {
 		s.log.Printf("%s: git %s on %s: %v %s", l.machine.Name, command, h.Workspace, err, stderr.String())
 	}
+	if command == "receive-pack" {
+		go s.consolidatePacks(ctx, h.Workspace, dir)
+	}
+}
+
+// receivePack runs cmd, receive-pack, relaying its output to w with the
+// ref advertisement cut down (mirrors_refs.go).
+func (s *Server) receivePack(ctx context.Context, cmd *exec.Cmd, w io.Writer, workspace string) error {
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+	relayErr := relayReceivePack(stdout, w, s.advertisedRefs(ctx, workspace))
+	if relayErr != nil {
+		_, _ = io.Copy(io.Discard, stdout) // receive-pack ends once its input does
+	}
+	return errors.Join(cmd.Wait(), relayErr)
 }
 
 // limitedBuffer keeps the start of a command's error output.

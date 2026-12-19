@@ -12,8 +12,9 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-// Checkpoints pushed one by one leave loose objects; collecting the mirror
-// packs them, keeps every ref, and is not due again until it changes.
+// Checkpoints pushed one by one leave a pack each (receive.unpackLimit 1),
+// not loose objects; collecting the mirror packs them into one, keeps every
+// ref, and is not due again until it changes.
 func TestCollectingAMirrorPacksItsCheckpoints(t *testing.T) {
 	s, _, _, w := checkpointServer(t)
 	ctx := context.Background()
@@ -40,15 +41,19 @@ func TestCollectingAMirrorPacksItsCheckpoints(t *testing.T) {
 		out, _ := run(t, mirror, nil, "count-objects")
 		return out
 	}
-	if strings.HasPrefix(loose(), "0 objects") {
-		t.Fatalf("no loose objects before: %s", loose())
+	packs := func() int {
+		list, _ := filepath.Glob(filepath.Join(mirror, "objects", "pack", "*.pack"))
+		return len(list)
+	}
+	if !strings.HasPrefix(loose(), "0 objects") || packs() != 20 {
+		t.Fatalf("before: %s, %d packs", loose(), packs())
 	}
 	note, err := s.collectMirror(ctx, w.ID, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(loose(), "0 objects") {
-		t.Fatalf("loose objects after collecting (%s): %s", note, loose())
+	if !strings.HasPrefix(loose(), "0 objects") || packs() != 1 {
+		t.Fatalf("after collecting (%s): %s, %d packs", note, loose(), packs())
 	}
 	if refs, _ := run(t, mirror, nil, "for-each-ref", "--format=%(refname)"); len(strings.Fields(refs)) != 20 {
 		t.Fatalf("refs after collecting: %s", refs)
