@@ -9,6 +9,7 @@ import (
 
 	"github.com/rivo/uniseg"
 	"krystof.liskovec/jara/internal/textutil"
+	"krystof.liskovec/jara/internal/theme"
 )
 
 // Animation timing. Frames are derived from wall-clock time so every redraw
@@ -62,10 +63,7 @@ func chatColorIsLight(color string) bool {
 // chatDiffColors derives addition and deletion tints from the theme so diffs
 // stay legible on light and dark terminals.
 func chatDiffColors(palette menuPalette) (addBG, delBG, delFG string) {
-	red := "232;92;92"
-	if chatColorIsLight(palette.canvas) {
-		red = "190;40;40"
-	}
+	red := palette.error
 	return blendChatColor(palette.canvas, palette.green, 0.2), blendChatColor(palette.canvas, red, 0.22), red
 }
 
@@ -103,14 +101,9 @@ func paintChatShimmer(text string, tick int, base, glow, bg, bold string) string
 // The activity row shows a spinner, the label with a trailing ellipsis
 // under a sweeping shimmer, and muted details in parentheses, e.g.
 // "⠹ Thinking… (12s · ctrl+c to interrupt)". The spinner is one braille
-// cell, the same as the launcher's wait screen, so the row never shifts.
-//
-// The frames match internal/tui's spinner; once the shared theme package
-// exports one, use it here.
-var chatSpinnerFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-
+// cell, the launcher's (theme.Spinner), so the row never shifts.
 func chatSpinnerGlyph(frame int) string {
-	return chatSpinnerFrames[max(0, frame)%len(chatSpinnerFrames)]
+	return theme.Spinner[max(0, frame)%len(theme.Spinner)]
 }
 
 func chatActivityViewLine(model chatViewModel) chatViewLine {

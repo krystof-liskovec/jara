@@ -99,8 +99,7 @@ func chatLinkColor(link string, palette menuPalette) string {
 	case chatLinkConnected:
 		return palette.green
 	case chatLinkOffline:
-		_, _, red := chatDiffColors(palette)
-		return red
+		return palette.error
 	}
 	return palette.accent
 }
