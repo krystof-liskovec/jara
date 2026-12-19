@@ -23,7 +23,8 @@ services:
         max-size: ${JARA_LOG_SIZE:-10m}
         max-file: "${JARA_LOG_FILES:-5}"
     ports:
-      - "${JARA_CP_PORT:-2222}:22"
+      # JARA_CP_BIND limits it to one address, e.g. a LAN or VPN one.
+      - "${JARA_CP_BIND:+${JARA_CP_BIND}:}${JARA_CP_PORT:-2222}:22"
     environment:
       # The host:port machines reach the control plane's SSH at.
       JARA_CP_ADDRESS: ${JARA_CP_ADDRESS:?set JARA_CP_ADDRESS to the HOST:PORT machines reach this control plane at}
@@ -31,11 +32,18 @@ services:
       # (/update and jara cp update still update them).
       JARA_AUTO_UPDATE: ${JARA_AUTO_UPDATE:-on}
       JARA_NPM_REGISTRY: ${JARA_NPM_REGISTRY:-}
+      TZ: ${JARA_TZ:-UTC}
     volumes:
       - state:/var/lib/jara-cp
       - ssh:/var/lib/jara-ssh
       # The owner's public SSH keys, which log in as the cp user.
       - ${JARA_CP_AUTHORIZED_KEYS:?set JARA_CP_AUTHORIZED_KEYS to a file with your SSH public key}:/run/secrets/authorized_keys:ro
+    healthcheck: # the daemon answers on its socket
+      test: ["CMD", "jara", "cp", "_health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
 volumes:
   state:
   ssh:

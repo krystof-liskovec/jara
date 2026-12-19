@@ -24,6 +24,8 @@ docker compose -f deploy/compose/control-plane.yaml exec -u cp control-plane jar
 | `JARA_CP_AUTHORIZED_KEYS` | a file with your SSH public key: you log in as `cp` |
 | `JARA_AUTO_UPDATE` | `off` stops the hourly look for new Codex and Claude Code versions |
 | `JARA_NPM_REGISTRY` | another npm registry for the agent packages |
+| `JARA_CP_BIND` | listen only on this address (default: every one), e.g. a LAN or VPN address |
+| `JARA_TZ` | the time zone of logs and sessions (default UTC; also for workers) |
 | `JARA_LOG_SIZE`, `JARA_LOG_FILES` | the container log's size limit: files of 10m, 5 of them (also for workers) |
 
 The image holds the Jara binaries for amd64 and arm64. The control plane
@@ -41,6 +43,9 @@ sudo install -D -m 0755 -t /usr/local/lib/jara dist/jara-linux-*
 Then follow the steps at the top of
 [systemd/jara-cp.service](systemd/jara-cp.service): a `jara-cp` user, the
 unit, and the sshd configuration `jara cp sshd-config` prints.
+
+Both containers have health checks: the control plane's daemon answers, a
+worker's link is up. `docker compose ps` shows them.
 
 ### Upgrading the control plane
 
@@ -68,7 +73,9 @@ docker compose -f deploy/compose/worker.yaml up -d --build
 ```
 
 The worker joins with the code on its first start; its identity stays in the
-state volume. A second worker on the same host needs a project name of its
+state volume, the agents' home in another, and Go's and npm's caches in a
+third, so they survive image rebuilds. `JARA_WORKER_MEMORY`, `JARA_WORKER_CPUS`
+and `JARA_WORKER_PIDS` limit what the agents run (default: no limit). A second worker on the same host needs a project name of its
 own: `docker compose -p jara-worker-2 -f deploy/compose/worker.yaml …`.
 
 ### systemd

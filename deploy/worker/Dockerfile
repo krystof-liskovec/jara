@@ -36,7 +36,8 @@ RUN apt-get update \
  && rm /usr/local/bin/claude /usr/local/bin/codex \
  && npm cache clean --force \
  && useradd --uid 1001 --create-home --shell /bin/bash agent \
- && mkdir -p /var/lib/jara && chown agent:agent /var/lib/jara && chmod 0700 /var/lib/jara
+ && mkdir -p /var/lib/jara && chown agent:agent /var/lib/jara && chmod 0700 /var/lib/jara \
+ && mkdir -p /tmp/jara-cache && chown agent:agent /tmp/jara-cache
 COPY --from=build /out/jara /usr/local/bin/jara
 # The recipe this image was built from: a worker reports it, so the control
 # plane shows when a release needs a newer image.

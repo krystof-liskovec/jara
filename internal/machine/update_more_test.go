@@ -210,6 +210,13 @@ func TestAClientRunsTheControlPlanesAgentsAndOffersItsOwnNewerOne(t *testing.T) 
 	if wait, why := updateWait(client.dir, now); wait {
 		t.Fatalf("no update runs, but the window waits: %s", why)
 	}
+	if err := healthCommand(client.dir); err != nil {
+		t.Fatalf("a linked machine is unhealthy: %v", err)
+	}
+	client.kill()
+	if err := healthCommand(client.dir); err == nil {
+		t.Fatal("a machine without its daemon is healthy")
+	}
 }
 
 // A worker reports the image it runs in and the one its Jara belongs with,

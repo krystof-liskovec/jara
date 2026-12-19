@@ -32,9 +32,23 @@ services:
     environment:
       JARA_JOIN_CODE: ${JARA_JOIN_CODE:-}
       JARA_WORKER_NAME: ${JARA_WORKER_NAME:-}
+      TZ: ${JARA_TZ:-UTC}
     volumes:
       - state:/var/lib/jara
       - home:/home/agent
+      # Go's build and module caches and npm's, kept across image rebuilds.
+      - cache:/tmp/jara-cache
+    # Limits for what the agents run; 0 is no limit.
+    mem_limit: ${JARA_WORKER_MEMORY:-0}
+    cpus: ${JARA_WORKER_CPUS:-0}
+    pids_limit: ${JARA_WORKER_PIDS:-0}
+    healthcheck: # the link to the control plane is up
+      test: ["CMD", "jara", "_health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
 volumes:
   state:
   home:
+  cache:

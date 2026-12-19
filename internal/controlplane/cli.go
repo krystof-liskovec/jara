@@ -101,6 +101,12 @@ func Main(args []string) error {
 		return forwardCommand(home, args[1:])
 	case "_check":
 		return checkCommand(args[1:])
+	case "_health": // a container health check: the daemon answers
+		a, err := Admin(home, AdminRequest{Command: "version"})
+		if err == nil {
+			fmt.Println("control plane", a.Value, "answers")
+		}
+		return err
 	case "invite":
 		return inviteCommand(home, args[1:])
 	case "invites":

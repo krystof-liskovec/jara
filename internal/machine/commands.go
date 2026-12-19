@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"krystof.liskovec/jara/internal/controlplane"
+	"krystof.liskovec/jara/internal/wire"
 )
 
 // Hooks the jara package fills in for the client's link service.
@@ -39,6 +40,8 @@ func Command(args []string) (handled bool, err error) {
 		return true, accessCommand(dir, args[0], args[1:])
 	case "workspaces":
 		return true, workspacesCommand(dir)
+	case "_health": // a container health check: the link is up
+		return true, healthCommand(dir)
 	}
 	return false, nil
 }
@@ -116,4 +119,18 @@ func openNamed(dir string, args []string) error {
 		return err
 	}
 	return RunWindow(conn, func() (net.Conn, error) { return Window(dir, workspace, false) }, "", false)
+}
+
+// healthCommand succeeds when this machine's link to the control plane is
+// up: the control plane answers through it.
+func healthCommand(dir string) error {
+	c, err := Load(dir)
+	if err != nil {
+		return err
+	}
+	if _, err = askControlPlane[wire.UpdateStatus](dir, localRequest{Action: wire.MethodUpdateStatus}); err != nil {
+		return err
+	}
+	fmt.Printf("%s is linked to the control plane\n", c.Name)
+	return nil
 }
