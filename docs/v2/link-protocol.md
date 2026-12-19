@@ -21,7 +21,9 @@ machine ── ssh -T cp jara _link ──▶ sshd ──▶ jara _link ──un
   bare environment.
 - The byte stream is multiplexed with **yamux** (`github.com/hashicorp/yamux`):
   flow control per stream, either side can open streams, and keepalive. One
-  stalled transfer cannot block the control channel or a session.
+  stalled transfer cannot block the control channel or a session. A stream
+  may have up to 16 MiB in flight (yamux's default, 256 KiB, would hold a
+  transfer to about 5 MB/s at a 50 ms round trip).
 - Reconnect: on any error the machine reconnects with exponential backoff
   (1 s doubling to 30 s, with jitter). A new link from the same machine
   replaces the old one; the CP closes the older link.

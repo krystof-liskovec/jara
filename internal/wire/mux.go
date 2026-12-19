@@ -36,8 +36,15 @@ const maxHeaderBytes = 64 << 10
 // Session is one multiplexed link.
 type Session struct{ mux *yamux.Session }
 
+// streamWindow is how much one stream may have in flight. yamux's default,
+// 256 KiB, holds a transfer to about 5 MB/s at a 50 ms round trip; 16 MiB
+// leaves the limit to SSH's own channel window. A receiver grants it, so
+// each end's setting applies to what it receives.
+const streamWindow = 16 << 20
+
 func muxConfig() *yamux.Config {
 	c := yamux.DefaultConfig()
+	c.MaxStreamWindowSize = streamWindow
 	c.EnableKeepAlive = true
 	c.KeepAliveInterval = 10 * time.Second
 	c.ConnectionWriteTimeout = 30 * time.Second
