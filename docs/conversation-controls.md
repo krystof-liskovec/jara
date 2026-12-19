@@ -86,7 +86,21 @@ Prompts typed while a window reconnects wait in that window until it is back.
   transcript reloads, and the prompt returns to the input box to edit and send.
   A conversation that only ran on Codex is reverted natively with Codex's
   `thread/revert`; any other conversation continues in a fresh session briefed
-  on the remaining turns. Files in the working tree are not rolled back.
+  on the remaining turns. Files in the working tree are not rolled back;
+  `/undo` does that.
+- `/undo` restores the workspace's files to how they were before the last
+  turn, and `/undo N` to before prompt N, numbered as in `/rewind`. Jara's
+  session records the working tree (tracked files, and untracked files that
+  are not ignored) as each turn starts, under `refs/jara/undo/`. Undoing
+  writes back the files the turn changed or deleted and deletes the files it
+  added; ignored files, `.git`, submodules, the index and the branch are left
+  alone, so commits made since stay. It reports what changed ("Restored 3
+  files to before turn 4 · /redo puts them back"). The conversation is
+  unchanged unless `--conversation` is added, which also rewinds it as
+  `/rewind N` does. `/redo` puts the files back as they were before the last
+  `/undo`, until the next turn starts; if files changed since the undo it
+  refuses, and `/redo force` overwrites them. Neither runs during a turn.
+  They work in Git checkouts, on workers and on clients.
 - `@` lists the workspace's files; `@folder/` lists that folder (dotfiles after `.`), other text adds fuzzy
   search. Enter or Tab inserts `@path`; a folder inserts `@folder/` and lists it.
 - Images join a prompt as `[Image #N]` placeholders: paste or drop an image

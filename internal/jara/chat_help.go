@@ -18,7 +18,7 @@ var chatHelpSections = []struct {
 		{"/clear", "", "Start a new conversation with an empty transcript"},
 		{"/sessions", "[query]", "Browse saved sessions in this folder"},
 		{"/resume", "[N or ID]", "Browse recent sessions or resume one"},
-		{"/rewind", "[N]", "Go back to before prompt N and edit it; files are not reverted"},
+		{"/rewind", "[N]", "Go back to before prompt N and edit it; files stay (/undo restores them)"},
 		{"/export", "[PATH]", "Save the conversation as Markdown"},
 		{"/copy", "[code [N]]", "Copy the last answer, or its last (or Nth) code block, to the clipboard"},
 		{"/find", "TEXT", "Search the conversation (Ctrl+F); Enter goes to older matches"},
@@ -57,6 +57,10 @@ var chatHelpSections = []struct {
 		{"/agents", "[N]", "List subagents or view subagent N; Ctrl+↓/↑ switches, Esc returns"},
 		{"!COMMAND", "", "Run a shell command in this workspace"},
 		{"@PATH", "", "Mention a workspace file; typing @ lists matches"},
+	}},
+	{"Git", []chatHelpEntry{
+		{"/undo", "[N] [--conversation]", "Restore the files to before the last turn (or prompt N); --conversation rewinds it too"},
+		{"/redo", "", "Put back the files the last /undo restored"},
 	}},
 	{"Session", []chatHelpEntry{
 		{"/status", "", "Show where it runs, the connection and its latency, and the turn state"},
