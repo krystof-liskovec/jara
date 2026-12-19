@@ -52,7 +52,10 @@ func Open(dir string) (*Store, error) {
 	path := filepath.Join(dir, "cp.db")
 	dsn := func(readOnly bool) string {
 		q := url.Values{}
-		for _, p := range []string{"journal_mode(WAL)", "synchronous(NORMAL)", "foreign_keys(ON)", "busy_timeout(5000)"} {
+		// journal_size_limit: a checkpoint truncates the WAL back to 64 MiB
+		// after a burst of writes grew it, instead of keeping its peak size.
+		for _, p := range []string{"journal_mode(WAL)", "synchronous(NORMAL)", "foreign_keys(ON)", "busy_timeout(5000)",
+			"journal_size_limit(67108864)"} {
 			q.Add("_pragma", p)
 		}
 		if readOnly {

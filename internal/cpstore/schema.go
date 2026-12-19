@@ -179,6 +179,8 @@ var migrations = []string{
 		updated_at INTEGER NOT NULL,
 		PRIMARY KEY (scope, name)
 	);`,
+	// 10: audit rows older than a year are deleted by time.
+	`CREATE INDEX audit_at ON audit (at);`,
 }
 
 // SchemaVersion is the schema this build writes.

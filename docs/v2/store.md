@@ -14,9 +14,15 @@ What the control plane (CP) keeps and how. Design context:
   native/<conversation>/     native session files (<agent>-<backend id>.jsonl) and
                              the router record (record.json), with paths canonical
   mirrors/<workspace>.git    bare mirror per workspace, with a pre-receive hook
-  releases/<version>/        Jara binaries per platform, plus manifest.json
+  releases/<version>/        Jara binaries per platform (jara-linux-<arch>), and
+                             their zstd-compressed copies (.zst) for machines
+  agents/<agent>/<version>/  agent CLI packages the CP distributes
+  versions/                  releases jara cp upgrade installed, and the
+                             supervisor's state (current, previous, pending)
+  backups/<time>-<version>/  the database as it was before an upgrade or a
+                             new binary (the supervisor's)
+  checks/                    store copies jara cp upgrade checks a version on
   secret.key                 32-byte key for credentials at rest (0600)
-  backups/                   output of jara cp backup
 ```
 
 The store keeps large or append-heavy data in files and puts only metadata
@@ -27,7 +33,9 @@ and pointers in SQLite.
 - One process, `jara cp serve`, opens the database. Everything else asks it
   over its Unix socket.
 - Pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`,
-  `busy_timeout=5000`.
+  `busy_timeout=5000`, `journal_size_limit=67108864` (a checkpoint truncates
+  the WAL back to 64 MiB after a burst grew it). `PRAGMA optimize` runs
+  daily.
 - **Single writer.** All writes go through one goroutine's queue. It takes
   a write, then every write already waiting, and commits them in one
   transaction, each in its own savepoint, so one failing write rolls back
@@ -37,8 +45,11 @@ and pointers in SQLite.
 - **Events go to files first.** `events.append` writes the events to the
   conversation's open segment, calls `fsync` once per batch, then records the
   new `last_seq` in SQLite in the next group commit, and only then
-  acknowledges. Recovery after a crash trusts the segment, truncated after its
-  last complete line, and repairs `last_seq` from it.
+  acknowledges. After a crash, the next append first cuts the segment after
+  its last complete line (it checks the last byte, and reads back further
+  only when that is not a newline). Events written but not committed stay
+  invisible, as readers stop at `last_seq`; the machine sends them again,
+  and readers skip a seq they already returned.
 - Streaming deltas are never written.
 
 Expected load, one user: tens of sessions, a few hundred event lines per
@@ -59,7 +70,7 @@ seconds. JSON columns hold documents the CP validates on write.
 | Table | Columns |
 |---|---|
 | `meta` | `key*`, `value` (`schema_version`, `cp_id`, `created_at`) |
-| `audit` | `id*`, `at`, `actor` (machine id, `owner`, `cp`), `action`, `target`, `detail` JSON |
+| `audit` | `id*`, `at` (indexed, migration 10), `actor` (machine id, `owner`, `cp`), `action`, `target`, `detail` JSON |
 
 The audit log records joins, revocations, lease changes, failovers, shells,
 forwards, credential leases, updates and forks.
@@ -71,6 +82,10 @@ forwards, credential leases, updates and forks.
 | `machines` | `id*`, `name` unique, `role` (`worker`/`client`), `labels` JSON, `key_fingerprint` unique, `public_key`, `joined_at`, `revoked_at`, `state` (`online`/`offline`/`draining`/`updating`), `last_seen`, `link_version`, `jara_version`, `agents` JSON, `capabilities` JSON, `os`, `arch` |
 | `invites` | `id*` (first 8 bytes of the SHA-256 of the derived public key, hex), `public_key`, `role`, `name`, `labels` JSON, `created_at`, `expires_at` |
 | `client_keys` | `fingerprint*`, `public_key`, `name`, `kind` (`owner`/`connect-only`), `added_at` |
+
+`last_seen` is the machine's last heartbeat: a link writes it when the
+stored value is a minute old, and when it goes down; `jara cp machines`
+shows a linked machine's from memory.
 
 An invite row is deleted before the join it authorizes is processed, so a
 code works once (in the same transaction, so a failed join leaves the code
@@ -93,8 +108,9 @@ outside the store, in their own volume (`/var/lib/jara-ssh` in the image).
 - `workspace_paths` maps each machine's checkout path; the CP rewrites paths in
   native files with it, as v1 does, and `cached_seq` tells placement which
   machines already have the repository.
-- A native file is a chain of blobs: delta upload appends one, and compaction
-  occasionally merges the chain into one blob.
+- A native file is one file per agent session,
+  `native/<conversation>/<agent>-<backend id>.jsonl`, appended in place at
+  the offset the machine sends; `native_files.length` is its length.
 
 ### Conversations and events
 
@@ -110,9 +126,15 @@ Event line format (one per line in a segment):
 {"seq":1830,"at":1797400012,"epoch":41,"machine":"m-7f3a","kind":"item.completed","data":{…}}
 ```
 
-A segment closes at 8 MiB or after an hour idle, is compressed with zstd, and
-gets its hash recorded. `thread/list` and `thread/read` for windows are served
-from `conversations` and the segments, without any machine.
+A segment closes once it reaches 8 MiB (appends move on to the next one) or
+after an hour without events. The CP's store loop looks every 10 minutes: it
+compresses a closing segment with zstd into `NNNNNN.jsonl.zst`, syncs it,
+removes the `.jsonl` and records `closed`, the new `path` and the SHA-256 of
+the compressed file in `event_segments`, in that order. Readers take either
+form (the `.jsonl` when both exist), an append after a closed segment starts
+a new one, and a closing a crash interrupted is finished on the next look.
+`thread/list` and `thread/read` for windows are served from `conversations`
+and the segments, without any machine.
 
 ### Configuration and credentials
 
@@ -168,6 +190,9 @@ Defaults:
   across checkpoints) and drops what no ref reaches: at most weekly per
   mirror, only when its checkpoints changed, with pushes to it waiting.
   `jara cp gc [WORKSPACE]` does it now and shows the size before and after.
+  Between collections each push stays one pack (`receive.unpackLimit 1`),
+  and a push that leaves more than 50 packs rolls the small ones together
+  (`git repack -d --geometric=2`, pruning nothing).
 - **A deleted workspace** loses its mirror, conversations (events and native
   session files), checkpoints, waiting work and MCP servers when it is
   deleted: nothing restores one, and a branch of it keeps its own copy of
@@ -181,8 +206,11 @@ Defaults:
   and `pending` do not name, and all but the five newest store backups
   (and the one a rollback would use), go when the supervisor starts the
   server outside an upgrade's trial.
-- **Audit rows** older than a year are removed.
-- **Unreferenced blobs** are swept after a day of grace.
+- **Audit rows** older than a year, and invitations expired for a day, are
+  removed daily.
+- **Leftovers of interrupted writes**: `.tmp` files (artifacts, versions,
+  agent packages, event segments, native files, backups) and store copies
+  under `checks/` older than an hour go at start and daily.
 - On workers, copies are caches: a worker may delete a workspace's
   checkout and native files once its lease is gone for 7 days; the CP
   restores them on the next placement. A client's own files are the user's
@@ -199,11 +227,18 @@ Sources:
 
 ## Migrations and backups
 
-- `meta.schema_version` is checked at start. Migrations are forward-only Go
-  functions, run in one transaction, after an automatic backup. A CP refuses
-  a database newer than itself.
-- `jara cp backup` writes `VACUUM INTO` for the database, then hard-links or
-  copies the files it references, so the backup is consistent: segments and
-  blobs are append-only or immutable once referenced, and a mirror is copied
-  after the database snapshot. `jara cp restore DIR` does the reverse on a
-  stopped CP.
+- `meta.schema_version` is checked at start. Migrations are SQL statements,
+  forward-only, run in one transaction when the store opens. A CP refuses a
+  database newer than itself.
+- `jara cp upgrade VERSION BINARY` first has the new version migrate a copy
+  of the database (`VACUUM INTO` under `checks/`) and check its integrity.
+- The supervisor (`jara cp run`) backs up the database while no server
+  runs: before it starts a version `jara cp upgrade` asked for, and before
+  it runs a changed binary. It first folds the WAL into the database, so a
+  backup is one compact file (`backups/<time>-<version>/cp.db`); if that
+  fails, it copies the WAL with it. A version that does not come up is
+  replaced by the previous one on that backup, which also takes the place of
+  the WAL. A backup holds the database only: event segments, native files
+  and mirrors only grow or are rewritten atomically, and stay in place.
+- There is no backup or restore command; copying the directory of a stopped
+  CP copies all of it.

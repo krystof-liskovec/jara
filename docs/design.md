@@ -104,7 +104,7 @@ project toolchains through mise, and editor handling stay as they are.
 |---|---|---|
 | Conversation events | CP event log | journal of events the CP has not acknowledged yet |
 | Workspace files | CP Git mirror (checkpoint refs) | the checkout the agent works in |
-| Native agent session files | CP blobs (append-only deltas) | the files the CLIs read |
+| Native agent session files | CP files, appended in place | the files the CLIs read |
 | Leases, placement, queue, schedules, `/crunch` tasks | CP store | cached for the running session |
 | MCP servers, credentials, Git identity | CP store | rendered per session, private to it |
 
