@@ -274,6 +274,11 @@ func machinesCommand(home string, args []string) error {
 		return err
 	}
 	for _, m := range a.Machines {
+		if m.AgentsFailure != "" {
+			fmt.Printf("\n%s could not install the new agent versions, so it keeps the ones before: %s\n", m.Name, m.AgentsFailure)
+		}
+	}
+	for _, m := range a.Machines {
 		if m.ImageOutdated() && m.RevokedAt == 0 {
 			fmt.Printf("\n%s runs in an older worker image than Jara %s needs. Rebuild it from Jara %s's source on its host:\n"+
 				"  docker compose -f deploy/compose/worker.yaml up -d --build   (deploy/README.md)\n", m.Name, m.JaraVersion, m.JaraVersion)

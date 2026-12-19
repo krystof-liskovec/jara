@@ -17,39 +17,26 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-// update installs what the control plane names, the agent versions and a
-// release, then exits for the supervisor to start the new version;
-// the control plane stopped this worker's sessions first.
+// update installs the release the control plane names, then exits for the
+// supervisor to start it; the control plane stopped this worker's sessions
+// first. Agent versions come in agents.install instead, without a restart.
 func (s *sessions) update(ctx context.Context, p wire.UpdateParams) error {
 	if os.Getenv(supervisedEnv) != "1" {
 		return wire.Errorf(wire.ReasonNotPermitted, "this worker runs without its supervisor (jara worker run), so it cannot update itself")
 	}
-	binary := p.Version != "" && p.Version != buildinfo.Version()
-	if binary && (!cpstore.VersionRE.MatchString(p.Version) || p.Name == "" || strings.ContainsAny(p.Name, "/\\")) {
+	if p.Version == "" || p.Version == buildinfo.Version() {
+		return nil // nothing to install
+	}
+	if !cpstore.VersionRE.MatchString(p.Version) || p.Name == "" || strings.ContainsAny(p.Name, "/\\") {
 		return &wire.Error{Code: wire.CodeInvalidParams, Message: "invalid release"}
 	}
-	if err := expectAgents(s.dir, p.Agents); err != nil {
+	if err := expectAgents(s.dir, nil); err != nil {
 		return err
 	}
-	if len(p.AgentArtifacts) > 0 {
-		previous, changed, err := installAgents(ctx, s.dir, p.AgentArtifacts, s.fetchAgent)
-		if err != nil {
-			return err
-		}
-		if changed { // the restarted worker checks them, or goes back
-			if err = writeAgents(agentsTrialPath(s.dir), previous); err != nil {
-				return err
-			}
-		}
+	if err := s.installRelease(ctx, p); err != nil {
+		return err
 	}
-	if binary {
-		if err := s.installRelease(ctx, p); err != nil {
-			return err
-		}
-		s.logger.Printf("installed %s; restarting into it", p.Version)
-	} else {
-		s.logger.Printf("installed the agents the control plane names; restarting")
-	}
+	s.logger.Printf("installed %s; restarting into it", p.Version)
 	go func() {
 		time.Sleep(200 * time.Millisecond) // the answer reaches the control plane
 		os.Exit(exitUpdated)
@@ -136,13 +123,14 @@ func sameFile(path string, size int64, sha string) bool {
 	return err == nil && hex.EncodeToString(sum.Sum(nil)) == sha
 }
 
-// fetchAgent opens an agent package from the control plane.
-func (s *sessions) fetchAgent(a wire.AgentArtifact) (io.ReadCloser, error) {
-	session := s.cp.link.Load()
-	if session == nil {
-		return nil, fmt.Errorf("not linked")
+// fetchAgentOver opens agent packages from the control plane over link.
+func fetchAgentOver(link *wire.Session) func(wire.AgentArtifact) (io.ReadCloser, error) {
+	return func(a wire.AgentArtifact) (io.ReadCloser, error) {
+		if link == nil {
+			return nil, fmt.Errorf("not linked")
+		}
+		return link.Open(wire.AgentHeader{Type: wire.StreamAgent, Agent: a.Agent, Version: a.Version, Arch: a.Arch})
 	}
-	return session.Open(wire.AgentHeader{Type: wire.StreamAgent, Agent: a.Agent, Version: a.Version, Arch: a.Arch})
 }
 
 // confirmVersion records that this version linked, so its supervisor keeps it.

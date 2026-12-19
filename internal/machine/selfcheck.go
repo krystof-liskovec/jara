@@ -85,7 +85,7 @@ func selfCheck(dir string) error {
 		}
 	}
 	if slices.Contains(expected, "codex") {
-		if err = routerRoundTrip(); err != nil {
+		if err = routerRoundTrip(protocol.CodexExecutable()); err != nil {
 			return fmt.Errorf("a request through the agent router to Codex: %w", err)
 		}
 	}
@@ -93,16 +93,16 @@ func selfCheck(dir string) error {
 }
 
 // routerRoundTrip starts the agent router this binary runs sessions with
-// and has Codex answer initialize; that needs no login.
-func routerRoundTrip() error {
+// over the Codex CLI at codex and has it answer initialize; that needs no
+// login.
+func routerRoundTrip(codex string) error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	codex := []string{protocol.CodexExecutable(), "app-server"}
-	cmd := exec.CommandContext(ctx, self, append([]string{"_agent-server", "--"}, codex...)...)
+	cmd := exec.CommandContext(ctx, self, "_agent-server", "--", codex, "app-server")
 	cmd.Dir = os.TempDir()
 	in, err := cmd.StdinPipe()
 	if err != nil {

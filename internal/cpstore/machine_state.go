@@ -68,6 +68,18 @@ func (s *Store) LinkUp(ctx context.Context, id string, info LinkInfo) error {
 	})
 }
 
+// SetMachineAgents records the agent versions a machine's new sessions run,
+// after it installed new ones.
+func (s *Store) SetMachineAgents(ctx context.Context, id string, agents map[string]string) error {
+	if agents == nil {
+		agents = map[string]string{}
+	}
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE machines SET agents = ? WHERE id = ?`, jsonText(agents), id)
+		return err
+	})
+}
+
 // Seen records the machine's heartbeat at at.
 func (s *Store) Seen(ctx context.Context, id string, at time.Time) error {
 	return s.Write(ctx, func(tx *sql.Tx) error {

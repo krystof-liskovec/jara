@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -26,14 +25,12 @@ const updateNote = "[Jara: the machine running this session was updated while yo
 	"so the session moved to another machine. The working tree holds the changes up to a few seconds before that. " +
 	"Check where the work stands, then continue the unfinished task.]"
 
-// plan is what the workers are updated to: the newest release and the
-// agent CLI versions every machine runs, with their packages by platform.
-// label names it in the update records.
+// plan is what the workers are updated to: the newest release. label names
+// it in the update records. Agent versions are not part of it: every
+// machine installs them at once without restarting (agents.install).
 type plan struct {
-	release   *cpstore.Release
-	pins      map[string]string
-	artifacts map[string][]wire.AgentArtifact // by architecture
-	label     string
+	release *cpstore.Release
+	label   string
 }
 
 func (s *Server) updatePlan(ctx context.Context) (plan, error) {
@@ -42,61 +39,30 @@ func (s *Server) updatePlan(ctx context.Context) (plan, error) {
 	if err != nil {
 		return p, err
 	}
-	if p.pins, err = s.agentPins(ctx); err != nil {
-		return p, err
-	}
-	p.artifacts = map[string][]wire.AgentArtifact{}
-	for arch := range npmArch {
-		p.artifacts[arch] = s.agentArtifactsFor(p.pins, arch)
-	}
-	var parts []string
 	if len(releases) > 0 {
 		p.release = &releases[0]
-		parts = append(parts, releases[0].Version)
+		p.label = releases[0].Version
 	}
-	for _, agent := range slices.Sorted(mapKeys(p.pins)) {
-		parts = append(parts, agent+" "+p.pins[agent])
-	}
-	p.label = strings.Join(parts, ", ")
 	return p, nil
 }
 
 // paramsFor says what a worker installs to follow the plan, and whether it
 // needs anything.
 func (p plan) paramsFor(m cpstore.Machine) (wire.UpdateParams, bool) {
-	var params wire.UpdateParams
-	need := false
 	if p.release != nil && m.JaraVersion != p.release.Version {
 		if a, ok := p.release.ArtifactFor(m.OS, m.Arch); ok {
-			params = wire.UpdateParams{Version: p.release.Version, Name: a.Name, SHA256: a.SHA256, Size: a.Size}
-			need = true
+			return wire.UpdateParams{Version: p.release.Version, Name: a.Name, SHA256: a.SHA256, Size: a.Size}, true
 		}
 	}
-	// An agent version is rolled out once its package for the worker's
-	// platform is fetched.
-	for _, a := range p.artifacts[m.Arch] {
-		if params.Agents == nil {
-			params.Agents = map[string]string{}
-		}
-		params.Agents[a.Agent] = a.Version
-		params.AgentArtifacts = append(params.AgentArtifacts, a)
-		need = need || m.Agents[a.Agent] != a.Version
-	}
-	return params, need
+	return wire.UpdateParams{}, false
 }
 
 // shortfall says what a worker that came back lacks of its update.
 func shortfall(m cpstore.Machine, params wire.UpdateParams) string {
-	var missing []string
 	if params.Version != "" && m.JaraVersion != params.Version {
-		missing = append(missing, "it came back on "+m.JaraVersion)
+		return "it came back on " + m.JaraVersion
 	}
-	for _, agent := range slices.Sorted(mapKeys(params.Agents)) {
-		if got := m.Agents[agent]; got != params.Agents[agent] {
-			missing = append(missing, fmt.Sprintf("%s is %s, not %s", agent, textOr(got, "missing"), params.Agents[agent]))
-		}
-	}
-	return strings.Join(missing, "; ")
+	return ""
 }
 
 // rollout is one worker's update.

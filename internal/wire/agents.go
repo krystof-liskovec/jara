@@ -10,9 +10,11 @@ import (
 
 // The control plane keeps the agent CLIs (Codex, Claude Code) machines run:
 // it fetches each version's native Linux packages from npm and hands them to
-// workers in worker.update and to clients, which install them in their
-// machine folders. Every machine runs the same versions, so a conversation
-// can move between them.
+// every linked worker and client in agents.install, which installs them in
+// its machine folder beside the versions its running sessions use. New
+// sessions start on the newest; a running session keeps its version until it
+// restarts. A conversation moves only by restarting its session, so an older
+// agent never resumes session files a newer one wrote.
 const (
 	// StreamAgent sends one agent package (AgentHeader): the CP answers with
 	// its bytes, a gzip'd npm tarball, then closes the stream.
@@ -25,6 +27,11 @@ const (
 	// platform after the CP's versions changed (CP → client, a notification
 	// with AgentsAvailableParams).
 	MethodAgentsAvailable = "agents.available"
+	// MethodAgentsInstall has a machine install the agent packages for its
+	// platform now, busy or not, without restarting (CP → machine:
+	// AgentsInstallParams; answers AgentsInstallResult). The machine checks
+	// that each new version runs before its new sessions start on it.
+	MethodAgentsInstall = "agents.install"
 	// MethodUpdateStatus asks the CP whether an update is in progress
 	// (machine → CP; answers UpdateStatus).
 	MethodUpdateStatus = "update.status"
@@ -71,6 +78,19 @@ type AgentsUpdateResult struct {
 type AgentsAvailableParams struct {
 	Versions  map[string]string `json:"versions,omitempty"`
 	Artifacts []AgentArtifact   `json:"artifacts"`
+}
+
+// AgentsInstallParams are the agent versions every machine runs and their
+// packages for the machine's platform.
+type AgentsInstallParams struct {
+	Versions  map[string]string `json:"versions,omitempty"`
+	Artifacts []AgentArtifact   `json:"artifacts"`
+}
+
+// AgentsInstallResult names the agent versions the machine's new sessions
+// start on now.
+type AgentsInstallResult struct {
+	Agents map[string]string `json:"agents"`
 }
 
 // UpdateStatus says whether the swarm is being updated: Installing names
