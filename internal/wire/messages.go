@@ -75,6 +75,8 @@ type Welcome struct {
 	Limited bool `json:"limited,omitempty"`
 	// Features name what this CP reads beyond link version 1 (Feature…).
 	Features []string `json:"features,omitempty"`
+	// Addresses are the ones the owner set (MethodCPAddresses).
+	Addresses []string `json:"addresses,omitempty"`
 }
 
 // SessionState is one session in a heartbeat.

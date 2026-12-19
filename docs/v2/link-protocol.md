@@ -137,13 +137,15 @@ The CP answers `welcome`, or an error:
   "release":{"version":"2.0.1","min_link_version":1,
              "artifact":{"version":"2.0.1","name":"jara-linux-amd64","sha256":"…","size":31154030}},
   "leases":[{"workspace":"ws-12","epoch":41}],
-  "features":["native-zstd"]
+  "features":["native-zstd"], "addresses":["cp.lan:2222","100.64.0.1:2222"]
 }}
 ```
 
 `features` names what the CP reads beyond link version 1; `native-zstd`:
 native uploads with compressed bodies (see Checkpoints). An older CP sends
-none, and the machine uploads uncompressed.
+none, and the machine uploads uncompressed. `addresses` are the ones the
+owner set: the machine saves them (and their host keys) as its own, keeping
+the address this link runs through last until it links through one of them.
 
 - The CP picks the highest version in both ranges. It supports its own version
   N and N−1 in full. An older machine links in **limited mode** at its own
@@ -374,6 +376,7 @@ after any helper the machine's own Git configuration names.
 |---|---|---|
 | `credential.lease {provider, refresh?, host?}` | machine → CP | only from a machine holding a lease; result `{access_token, account_id, expires_at}` (Codex), `{token, expires_at}` (Claude Code) or `{username, token}` (provider `git`, for `host`; empty when the CP has none). `refresh` when Codex reported the token refused: the keeper refreshes, once a minute at most whoever asks. Recorded in the audit log |
 | `release.available {version, name, sha256, size}` (notification) | CP → client | a newer release for the client's platform; the client offers it to its owner |
+| `cp.addresses {addresses}` (notification) | CP → worker or client | the owner changed the addresses: the machine saves them as it does from a welcome |
 | `agents.install {versions, artifacts}` | CP → worker or client | when the CP's agent versions change, or the machine links on others: fetch each package on an `agent` stream, install it beside the versions running sessions use, check that it runs, and select it for new sessions; no restart. Result `{agents}`, the versions new sessions now run; an error keeps the selection before |
 | `worker.update {version, name, sha256, size}` | CP → worker | fetch the artifact on a `release` stream (header `{type, version, name}`), check its size and SHA-256 and that it reports `version`, answer, then exit for the supervisor to start it |
 

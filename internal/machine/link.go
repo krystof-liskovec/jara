@@ -67,6 +67,8 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	go sess.housekeep(ctx)
 	delay := backoffFirst
 	for attempt := 0; ; attempt++ {
+		// The control plane may have named new addresses meanwhile.
+		c.Addresses = currentAddresses(dir, c.Addresses)
 		address := c.Addresses[attempt%len(c.Addresses)]
 		up, err := runLink(ctx, dir, c, address, sess, current, logger)
 		if ctx.Err() != nil {
@@ -156,6 +158,13 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 			}
 			return nil, nil
 		}
+		if method == wire.MethodCPAddresses && note {
+			var p wire.AddressesParams
+			if json.Unmarshal(params, &p) == nil {
+				adoptAddresses(dir, p.Addresses, address, logger)
+			}
+			return nil, nil
+		}
 		if method == wire.MethodCPUpgrading && note && c.Role == "client" {
 			markUpgrading(dir)
 			logger.Printf("the control plane is upgrading itself")
@@ -202,6 +211,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	}
 	confirmVersion(dir)
 	clearUpdateFailure(dir) // the control plane has it
+	adoptAddresses(dir, welcome.Addresses, address, logger)
 	if c.Role == "client" {
 		saveRelease(dir, welcome.Release.Artifact)
 		saveAgentOffer(dir, wire.AgentsAvailableParams{Versions: welcome.Release.Agents, Artifacts: welcome.Release.AgentArtifacts})

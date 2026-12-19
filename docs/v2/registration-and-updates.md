@@ -18,7 +18,11 @@ the steps.
   (`JARA_CP_ARTIFACTS`, `/usr/local/lib/jara`). Without Docker, run `jara cp
   run` as a service user and install what `jara cp sshd-config` prints. Set
   the address machines reach it at with `JARA_CP_ADDRESS` or `jara cp config
-  set address HOST:PORT`.
+  set address HOST:PORT[,HOST:PORT…]`. Joined machines follow a change: the
+  control plane sends linked machines its addresses at once and in every
+  welcome. To move it, add the new address, let the machines link once, then
+  remove the old one; a machine keeps the address it is linked through until
+  it has linked through a new one.
 - A worker's image (`deploy/worker/Dockerfile`: Jara, mise and bubblewrap,
   without sshd) runs with Codex's seccomp profile, a 30-second stop timeout
   and volumes for the machine's state and the agent's home; it joins with

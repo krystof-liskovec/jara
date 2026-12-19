@@ -159,6 +159,9 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		if err := s.store.SetMeta(ctx, r.Key, r.Value, "owner"); err != nil {
 			return err
 		}
+		if r.Key == "address" {
+			s.announceAddresses(ctx)
+		}
 		if strings.HasSuffix(r.Key, "-version") { // fetch the pinned packages now
 			go func() {
 				if err := s.fetchPinned(context.WithoutCancel(ctx)); err != nil {

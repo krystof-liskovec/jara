@@ -187,6 +187,7 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 		Leases:              leases,
 		Limited:             limited,
 		Features:            []string{wire.FeatureNativeZstd},
+		Addresses:           s.addresses(ctx),
 	}, nil
 }
 
