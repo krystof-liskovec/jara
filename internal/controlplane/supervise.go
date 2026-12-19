@@ -118,6 +118,7 @@ func Supervise(ctx context.Context, home string, logger *log.Logger) error {
 	if err != nil {
 		return err
 	}
+	logger.Printf("starting the control plane %s in %s", buildinfo.Version(), home)
 	if err = adoptSelf(home, logger); err != nil {
 		return err
 	}
@@ -197,12 +198,13 @@ func adoptSelf(home string, logger *log.Logger) error {
 		return nil
 	}
 	if before != "" {
-		if _, err := os.Stat(storeFiles(home)[0]); err == nil {
+		if info, err := os.Stat(storeFiles(home)[0]); err == nil {
 			backup := filepath.Join(home, "backups", time.Now().UTC().Format("20060102-150405")+"-"+before)
+			logger.Printf("this binary changed from %s to %s: backing up the store (%d MB) first", before, self, info.Size()>>20)
 			if err = backUpStore(home, backup, logger); err != nil {
 				return fmt.Errorf("back up the store before running %s: %w", self, err)
 			}
-			logger.Printf("this binary changed from %s to %s; the store is backed up in %s", before, self, backup)
+			logger.Printf("the store is backed up in %s", backup)
 		}
 		if installed := readVersion(home, "current"); installed != "" {
 			logger.Printf("running this binary (%s) instead of the release installed before (%s)", self, installed)
