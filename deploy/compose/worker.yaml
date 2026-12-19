@@ -17,6 +17,12 @@ services:
         JARA_RELEASE: ${JARA_RELEASE:?set JARA_RELEASE, e.g. JARA_RELEASE=$(git describe --tags --always)}
     image: jara-worker:${JARA_RELEASE}
     restart: unless-stopped
+    # Docker keeps at most JARA_LOG_FILES files of JARA_LOG_SIZE each.
+    logging:
+      driver: json-file
+      options:
+        max-size: ${JARA_LOG_SIZE:-10m}
+        max-file: "${JARA_LOG_FILES:-5}"
     # A stopped worker hands its sessions to other workers first.
     stop_grace_period: 30s
     security_opt:

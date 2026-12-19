@@ -24,6 +24,7 @@ docker compose -f deploy/compose/control-plane.yaml exec -u cp control-plane jar
 | `JARA_CP_AUTHORIZED_KEYS` | a file with your SSH public key: you log in as `cp` |
 | `JARA_AUTO_UPDATE` | `off` stops the hourly look for new Codex and Claude Code versions |
 | `JARA_NPM_REGISTRY` | another npm registry for the agent packages |
+| `JARA_LOG_SIZE`, `JARA_LOG_FILES` | the container log's size limit: files of 10m, 5 of them (also for workers) |
 
 The image holds the Jara binaries for amd64 and arm64. The control plane
 publishes them on start, so workers update to them and clients are offered

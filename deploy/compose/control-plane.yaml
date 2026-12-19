@@ -16,6 +16,12 @@ services:
         JARA_RELEASE: ${JARA_RELEASE:?set JARA_RELEASE, e.g. JARA_RELEASE=$(git describe --tags --always)}
     image: jara-cp:${JARA_RELEASE}
     restart: unless-stopped
+    # Docker keeps at most JARA_LOG_FILES files of JARA_LOG_SIZE each.
+    logging:
+      driver: json-file
+      options:
+        max-size: ${JARA_LOG_SIZE:-10m}
+        max-file: "${JARA_LOG_FILES:-5}"
     ports:
       - "${JARA_CP_PORT:-2222}:22"
     environment:
