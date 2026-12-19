@@ -9,8 +9,9 @@
 #
 # Machines log in over SSH as jara-cp; put your own public key in
 # ~jara-cp/.ssh/authorized_keys to run jara cp commands as the owner.
-# To upgrade, replace /usr/local/bin/jara (and the jara-linux-* binaries
-# beside it) and restart the unit: workers follow, clients are offered it.
+# To upgrade, replace the jara-linux-* binaries in /usr/local/lib/jara
+# (/usr/local/bin/jara links to this host's, deploy/README.md) and restart
+# the unit: workers follow, clients are offered it.
 [Unit]
 Description=Jara control plane
 Wants=network-online.target
