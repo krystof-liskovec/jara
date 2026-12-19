@@ -20,6 +20,7 @@ type chatGitDiff struct {
 	changes          []protocol.FileChange
 	omitted          int
 	signature        [32]byte
+	hostSignature    string // the session's name for the changes shown, if it gives one
 	requesting       bool
 	again            bool // refresh once more when the current reply arrives
 	lastRequest      time.Time
@@ -52,7 +53,11 @@ func (u *chatUI) refreshGitDiff() {
 		return
 	}
 	g.requesting, g.lastRequest = true, time.Now()
-	if err := u.requestWithAction("jara/git/diff", map[string]any{}, ""); err != nil {
+	params := chatGitDiffParams{}
+	if g.available {
+		params.Since = g.hostSignature // the session answers "unchanged" if so
+	}
+	if err := u.requestWithAction("jara/git/diff", params, ""); err != nil {
 		g.requesting = false
 	}
 }
@@ -89,7 +94,15 @@ func (u *chatUI) acceptGitDiffResponse(m appMessage) {
 		return
 	}
 	first := !g.known
+	if result.Unchanged {
+		if !first && g.available && result.Signature != "" && result.Signature == g.hostSignature {
+			return // still the changes shown
+		}
+		g.hostSignature, g.again = "", true // not what is shown: ask for all of it
+		return
+	}
 	g.known, g.available, g.omitted = true, result.Git, result.Omitted
+	g.hostSignature = result.Signature
 	if !result.Git {
 		return
 	}

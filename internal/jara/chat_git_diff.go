@@ -3,12 +3,15 @@ package jara
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,6 +35,25 @@ type chatGitDiffResult struct {
 	Git     bool                  `json:"git"`
 	Changes []protocol.FileChange `json:"changes,omitempty"`
 	Omitted int                   `json:"omitted,omitempty"` // files left out to keep the reply small
+	// Signature identifies the changes and omitted count. A request whose
+	// "since" names the current signature gets Unchanged and no changes, so
+	// a pane refreshing every few seconds does not resend the same diff.
+	// Hosts from before these fields ignore "since" and send everything.
+	Signature string `json:"signature,omitempty"`
+	Unchanged bool   `json:"unchanged,omitempty"`
+}
+
+type chatGitDiffParams struct {
+	Since string `json:"since,omitempty"`
+}
+
+func chatGitDiffSignature(result chatGitDiffResult) string {
+	data, _ := json.Marshal(struct {
+		Changes []protocol.FileChange `json:"changes"`
+		Omitted int                   `json:"omitted"`
+	}{result.Changes, result.Omitted})
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // chatGitDiffFlags fix the output format whatever the user's configuration:
@@ -77,13 +99,8 @@ func collectChatGitDiff(cwd string) (chatGitDiffResult, error) {
 		}
 		change := protocol.FileChange{Path: path, Kind: json.RawMessage(`"add"`)}
 		if info, statErr := os.Lstat(filepath.Join(root, path)); statErr == nil && info.Mode().IsRegular() && info.Size() <= chatGitUntrackedMaxSize {
-			// --no-index exits 1 when the files differ, which they always do.
-			out, diffErr := chatGit(ctx, root, append(chatGitDiffFlags, "--no-index", "--", os.DevNull, path)...)
-			var exit *exec.ExitError
-			if diffErr == nil || errors.As(diffErr, &exit) && exit.ExitCode() == 1 {
-				if parsed := parseChatGitDiff(string(out)); len(parsed) == 1 {
-					change.Diff = parsed[0].Diff
-				}
+			if data, readErr := os.ReadFile(filepath.Join(root, path)); readErr == nil {
+				change.Diff = chatUntrackedDiff(data)
 			}
 		}
 		changes = append(changes, change)
@@ -114,6 +131,36 @@ func limitChatGitDiff(root string, changes []protocol.FileChange) chatGitDiffRes
 		result.Changes = append(result.Changes, change)
 	}
 	return result
+}
+
+// chatUntrackedDiff writes the diff Git shows for a new file with content
+// data, as parseChatGitDiff keeps it: one hunk adding every line, or a note
+// for binary content. Building it here spares a git process per file.
+func chatUntrackedDiff(data []byte) string {
+	// Git takes content with a NUL byte in its first 8000 bytes as binary.
+	if bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
+		return "Binary file changed\n"
+	}
+	if len(data) == 0 {
+		return ""
+	}
+	text := string(data)
+	complete := strings.HasSuffix(text, "\n")
+	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+	var b strings.Builder
+	b.Grow(len(text) + len(lines) + 32)
+	b.WriteString("@@ -0,0 +1")
+	if len(lines) != 1 {
+		b.WriteString("," + strconv.Itoa(len(lines)))
+	}
+	b.WriteString(" @@\n")
+	for _, line := range lines {
+		b.WriteString("+" + line + "\n")
+	}
+	if !complete {
+		b.WriteString("\\ No newline at end of file\n")
+	}
+	return b.String()
 }
 
 // parseChatGitDiff splits `git diff` output into one change per file.
@@ -170,9 +217,9 @@ func chatGitHeaderPath(header string) string {
 
 // handleChatGitDiffRequest answers jara/git/diff without holding up the
 // client's other messages.
-func handleChatGitDiffRequest(id json.RawMessage, cwd string, client *chatDaemonClient) {
+func handleChatGitDiffRequest(id, params json.RawMessage, cwd string, client *chatDaemonClient) {
 	go func() {
-		result, err := collectChatGitDiff(cwd)
+		result, err := answerChatGitDiff(params, cwd)
 		response := map[string]any{"id": id, "result": result}
 		if err != nil {
 			response = map[string]any{"id": id, "error": map[string]any{"code": -32000, "message": "git diff failed: " + strings.TrimSpace(chatGitErrorText(err))}}
@@ -181,6 +228,22 @@ func handleChatGitDiffRequest(id json.RawMessage, cwd string, client *chatDaemon
 			_ = client.write(line)
 		}
 	}()
+}
+
+// answerChatGitDiff collects the workspace's changes, or says they are
+// unchanged since the signature the request names.
+func answerChatGitDiff(params json.RawMessage, cwd string) (chatGitDiffResult, error) {
+	var request chatGitDiffParams
+	_ = json.Unmarshal(params, &request) // no parameters asks for everything
+	result, err := collectChatGitDiff(cwd)
+	if err != nil || !result.Git {
+		return result, err
+	}
+	result.Signature = chatGitDiffSignature(result)
+	if request.Since != "" && request.Since == result.Signature {
+		return chatGitDiffResult{Git: true, Signature: result.Signature, Unchanged: true}, nil
+	}
+	return result, nil
 }
 
 func chatGitErrorText(err error) string {

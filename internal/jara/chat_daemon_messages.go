@@ -74,7 +74,7 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 					stateMu.Lock()
 					cwd := state.CWD
 					stateMu.Unlock()
-					handleChatGitDiffRequest(message.ID, cwd, client)
+					handleChatGitDiffRequest(message.ID, message.Params, cwd, client)
 				}
 				continue
 			}
