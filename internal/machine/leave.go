@@ -75,6 +75,15 @@ func leave(ctx context.Context, dir string, o leaveOptions, in io.Reader, out io
 			present = append(present, folder)
 		}
 	}
+	if !joined && len(present) == 0 {
+		if UninstallService != nil { // left over from an earlier join, if anything
+			if err = UninstallService(); err != nil {
+				p.Warn("The service did not stop: %v", err)
+			}
+		}
+		p.Success("Nothing to delete: this machine has not joined a control plane and keeps no Jara data")
+		return nil
+	}
 	if !o.yes {
 		if joined {
 			p.Info("This leaves the control plane at %s, where this machine is %s, and deletes:", c.Addresses[0], c.Name)
