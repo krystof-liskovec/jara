@@ -8,6 +8,9 @@ import (
 // handleKey applies one key or paste event; done means the interface exits.
 func (t *chatTerminal) handleKey(event chatTerminalKeyEvent) (done bool, err error) {
 	u := t.u
+	if t.selectMouse(&event) {
+		return false, nil
+	}
 	if event.leave {
 		// Ctrl+D on an empty input box detaches: the window closes and the
 		// session keeps running, idle or not, to come back to later. With

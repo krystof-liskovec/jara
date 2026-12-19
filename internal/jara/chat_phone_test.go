@@ -93,7 +93,7 @@ func TestTapsOpenPickersAndAnswerApprovals(t *testing.T) {
 	}
 	term.picker.close()
 	term.u.approvals = []appMessage{{ID: json.RawMessage(`"a1"`)}}
-	typeChatKeys(t, term, "\x1b[<0;3;6M")
+	typeChatKeys(t, term, "\x1b[<0;3;6M\x1b[<0;3;6m")
 	if len(term.u.approvals) != 0 || !strings.Contains(wire.String(), `"decision":"accept"`) {
 		t.Fatalf("tapping Allow approves: %s", wire.String())
 	}

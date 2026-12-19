@@ -38,6 +38,7 @@ func (t *chatTerminal) drawAt(now time.Time) error {
 	}
 	frame := t.frame(max(1, width), max(1, height), now)
 	t.targets = frame
+	t.paintSelection(&frame, now)
 	_, err = io.WriteString(t.output, t.screen.update(frame, max(1, width), max(1, height)))
 	return err
 }

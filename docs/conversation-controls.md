@@ -107,6 +107,13 @@ Prompts typed while a window reconnects wait in that window until it is back.
   answer approvals, `\` before Enter adds a newline, and `/notify URL` sends
   push notifications. A phone reaches the launcher by SSH to the control plane
   with a phone key (`jara cp keys add`).
+- Dragging with the mouse selects text, shown in reverse video, and releasing
+  copies it to the clipboard ("Copied N characters" shows briefly). It goes
+  through OSC 52, so it reaches the clipboard of the machine the terminal runs
+  on, over SSH too; most terminals allow it, and inside tmux it needs
+  `set -g set-clipboard on`. On a desktop Jara also copies with `wl-copy` or
+  `xclip` when they are installed. A click released where it was pressed is a
+  tap. Shift+drag (Option on macOS) still uses the terminal's own selection.
 - `/diff` shows or hides the changes pane. In plain output, which has no
   pane, it lists the uncommitted changes (or, outside Git, the conversation's
   file changes, oldest first).

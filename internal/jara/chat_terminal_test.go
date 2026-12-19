@@ -15,6 +15,9 @@ import (
 func newTestChatTerminal(t *testing.T) (*chatTerminal, *bytes.Buffer) {
 	t.Helper()
 	t.Setenv("TMUX", "")
+	commands := chatClipboardCommands
+	chatClipboardCommands = nil // never the desktop's own clipboard
+	t.Cleanup(func() { chatClipboardCommands = commands })
 	output, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err != nil {
 		t.Fatal(err)

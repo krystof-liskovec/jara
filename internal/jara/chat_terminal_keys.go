@@ -28,9 +28,12 @@ type chatTerminalKeyEvent struct {
 	withKey       bool    // an Escape that came with the next key, perhaps as Alt
 	leave         bool    // Ctrl+D: leave on an empty input box, else delete
 	tap           *[2]int // column and row of a left click or tap, from zero
-	find          bool    // Ctrl+F searches the transcript
-	help          bool    // F1 shows the help panel
-	limitReached  bool
+	// A left button's press, drag and release, for selecting text; a
+	// release that did not move becomes a tap.
+	press, drag, release *[2]int
+	find                 bool // Ctrl+F searches the transcript
+	help                 bool // F1 shows the help panel
+	limitReached         bool
 }
 
 type chatTerminalKeyParser struct {
@@ -334,7 +337,8 @@ func chatTerminalMouseEvent(sequence string) *chatTerminalKeyEvent {
 		return nil
 	}
 	event := &chatTerminalKeyEvent{}
-	if sequence[len(sequence)-1] != 'M' {
+	end := sequence[len(sequence)-1]
+	if end != 'M' && end != 'm' {
 		return event
 	}
 	parts := strings.Split(sequence[3:len(sequence)-1], ";")
@@ -342,12 +346,24 @@ func chatTerminalMouseEvent(sequence string) *chatTerminalKeyEvent {
 		return event
 	}
 	button, err := strconv.Atoi(parts[0])
-	if err == nil && button&(64|32|3) == 0 { // a left press, not wheel, motion, or another button
+	if err == nil && button&(64|3) == 0 { // the left button, not the wheel or another
 		column, columnErr := strconv.Atoi(parts[1])
 		row, rowErr := strconv.Atoi(parts[2])
-		if columnErr == nil && rowErr == nil && column > 0 && row > 0 {
-			event.tap = &[2]int{column - 1, row - 1}
+		if columnErr != nil || rowErr != nil || column <= 0 || row <= 0 {
+			return event
 		}
+		at := &[2]int{column - 1, row - 1}
+		switch {
+		case end == 'm':
+			event.release = at
+		case button&32 != 0:
+			event.drag = at
+		default:
+			event.press = at
+		}
+		return event
+	}
+	if end == 'm' {
 		return event
 	}
 	if err != nil || button&64 == 0 {

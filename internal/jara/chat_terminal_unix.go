@@ -60,6 +60,10 @@ type chatTerminal struct {
 	search chatSearch     // the transcript search
 	follow chatFollow     // new output below a window scrolled back
 	chrome chatChromeCache
+
+	selection *chatSelection // text selected with the mouse
+	copied    string         // what the last copy said, shown for chatCopiedShown
+	copiedAt  time.Time
 }
 
 func newChatTerminal(u *chatUI, output *os.File) *chatTerminal {
@@ -83,12 +87,12 @@ func chatTerminalLoop(u *chatUI, input, output *os.File) (returnErr error) {
 		return fmt.Errorf("enable interactive terminal: %w", err)
 	}
 	defer func() {
-		_, _ = output.Write([]byte("\x1b[?1006l\x1b[?1000l\x1b[>4;0m\x1b[<u\x1b[?2026l\x1b[?2004l\x1b[0 q\x1b[?25h\x1b[?1049l"))
+		_, _ = output.Write([]byte("\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[>4;0m\x1b[<u\x1b[?2026l\x1b[?2004l\x1b[0 q\x1b[?25h\x1b[?1049l"))
 		if restoreErr := term.Restore(int(input.Fd()), state); returnErr == nil && restoreErr != nil {
 			returnErr = fmt.Errorf("restore terminal: %w", restoreErr)
 		}
 	}()
-	if _, err := output.Write([]byte("\x1b[?1049h\x1b[?25l\x1b[2 q\x1b[?2004h\x1b[?1000h\x1b[?1006h\x1b[>1u\x1b[>4;2m")); err != nil {
+	if _, err := output.Write([]byte("\x1b[?1049h\x1b[?25l\x1b[2 q\x1b[?2004h\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[>1u\x1b[>4;2m")); err != nil {
 		return err
 	}
 	t := newChatTerminal(u, output)

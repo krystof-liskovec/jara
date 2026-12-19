@@ -73,15 +73,15 @@ func TestDiffPaneButtonsAndCommand(t *testing.T) {
 	term.u.diff.screenWidth, term.u.diff.screenHeight = 160, 40
 	term.editor.SetText("why")
 	term.targets = chatFrame{Targets: []chatTapTarget{{row: 0, from: 80, to: 87, action: "diff-ask"}, {row: 0, from: 90, to: 91, action: "diff-close"}}}
-	typeChatKeys(t, term, fmt.Sprintf("\x1b[<0;%d;1M", 82))
+	typeChatKeys(t, term, fmt.Sprintf("\x1b[<0;%d;1M\x1b[<0;%d;1m", 82, 82))
 	if got := term.editor.Text(); got != "About your changes to main.go: why" {
 		t.Fatalf("ask filled %q", got)
 	}
-	typeChatKeys(t, term, fmt.Sprintf("\x1b[<0;%d;1M", 82))
+	typeChatKeys(t, term, fmt.Sprintf("\x1b[<0;%d;1M\x1b[<0;%d;1m", 82, 82))
 	if got := term.editor.Text(); strings.Count(got, "About your changes") != 1 {
 		t.Fatalf("asking twice repeated the question: %q", got)
 	}
-	typeChatKeys(t, term, "\x1b[<0;91;1M")
+	typeChatKeys(t, term, "\x1b[<0;91;1M\x1b[<0;91;1m")
 	if term.u.diff.mode != chatDiffPaneForcedOff {
 		t.Fatal("✕ did not close the pane")
 	}
@@ -166,7 +166,7 @@ func TestChangesCoverSmallScreensOnlyWhenAsked(t *testing.T) {
 	term.u.runChatDiffCommand()
 	term.frame(60, 20, time.Now())
 	term.targets = term.frame(60, 20, time.Now())
-	typeChatKeys(t, term, "\x1b[<0;59;1M")
+	typeChatKeys(t, term, "\x1b[<0;59;1M\x1b[<0;59;1m")
 	if term.u.diff.fullScreen() {
 		t.Fatal("✕ did not close the full-screen changes")
 	}
