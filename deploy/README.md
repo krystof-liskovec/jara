@@ -20,7 +20,7 @@ they have.
 ```sh
 cp deploy/compose/control-plane.env.example deploy/compose/.env   # set the values
 docker compose -f deploy/compose/control-plane.yaml up -d --build
-docker compose -f deploy/compose/control-plane.yaml exec -u cp control-plane jara cp invite --client --name laptop
+docker exec -u cp jara-cp jara cp invite --client --name laptop
 ```
 
 | Variable | Meaning |
@@ -28,7 +28,7 @@ docker compose -f deploy/compose/control-plane.yaml exec -u cp control-plane jar
 | `JARA_RELEASE` | the version's name (default: the Git commit) |
 | `JARA_CP_ADDRESS` | the `host:port` machines reach the control plane's SSH at; several comma-separated (LAN, VPN), tried in turn. Joined machines pick up a change while one old address still works |
 | `JARA_CP_PORT` | the host port for its SSH (default 2222) |
-| `JARA_CP_AUTHORIZED_KEYS` | optional: a file with your SSH public key, to log in as `cp` and run `jara cp …` over SSH; without it, run them with `docker compose … exec -u cp control-plane` |
+| `JARA_CP_AUTHORIZED_KEYS` | optional: a file with your SSH public key, to log in as `cp` and run `jara cp …` over SSH; without it, run them with `docker exec -u cp jara-cp jara cp …` |
 | `JARA_AUTO_UPDATE` | `off` stops the hourly look for new Codex and Claude Code versions |
 | `JARA_NPM_REGISTRY` | another npm registry for the agent packages |
 | `JARA_CP_BIND` | listen only on this address (default: every one), e.g. a LAN or VPN address |
@@ -82,8 +82,10 @@ docker compose -f deploy/compose/worker.yaml up -d --build
 The worker joins with the code on its first start; its identity stays in the
 state volume, the agents' home in another, and Go's and npm's caches in a
 third, so they survive image rebuilds. `JARA_WORKER_MEMORY`, `JARA_WORKER_CPUS`
-and `JARA_WORKER_PIDS` limit what the agents run (default: no limit). A second worker on the same host needs a project name of its
-own: `docker compose -p jara-worker-2 -f deploy/compose/worker.yaml …`.
+and `JARA_WORKER_PIDS` limit what the agents run (default: no limit). The container is named `jara-worker-NAME` after `JARA_WORKER_NAME`
+(`jara-worker` without it). A second worker on the same host needs a project
+name and a `JARA_WORKER_NAME` of its own:
+`docker compose -p jara-worker-2 -f deploy/compose/worker.yaml …`.
 
 ### systemd
 

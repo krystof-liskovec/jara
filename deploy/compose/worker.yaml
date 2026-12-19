@@ -6,7 +6,8 @@
 #
 # The control plane updates the worker's Jara and its agent CLIs itself.
 # Rebuild the image only when `jara cp machines` says it is outdated. Several
-# workers on one host need a project name each: docker compose -p jara-worker-2 …
+# workers on one host need a project name and a JARA_WORKER_NAME each:
+#   docker compose -p jara-worker-2 …
 name: jara-worker
 services:
   worker:
@@ -17,6 +18,8 @@ services:
         # Empty: the Git commit names the version (deploy/version.sh).
         JARA_RELEASE: ${JARA_RELEASE:-}
     image: jara-worker:${JARA_RELEASE:-latest}
+    # jara-worker-NAME, or jara-worker without JARA_WORKER_NAME.
+    container_name: jara-worker${JARA_WORKER_NAME:+-${JARA_WORKER_NAME}}
     restart: unless-stopped
     # Docker keeps at most JARA_LOG_FILES files of JARA_LOG_SIZE each.
     logging:
