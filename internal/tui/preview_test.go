@@ -34,17 +34,17 @@ func previewLauncher() Launcher {
 		{Icon: "●", Title: "desktop", Badge: "runs it now", Detail: "Starts there; you follow it from here", Tone: ToneLocal},
 		{Icon: "◐", Title: "jellyfish", Badge: "this host", Detail: "desktop hands the workspace over first, after any running turn", Tone: ToneRemote}}}
 	return Launcher{Host: "jellyfish", Projects: []Project{
-		{Item: Item{Icon: "●", Title: "jara", Badge: "desktop", Tone: ToneLocal, Detail: "main · krystof.liskovec@gitea"}, Status: "● runs on desktop · working", StatusTone: ToneBusy,
+		{Item: Item{Icon: "●", Title: "jara", Badge: "desktop", Tone: ToneLocal, Detail: "main · krystof.liskovec@gitea"}, Status: "● runs on desktop · working", StatusTone: ToneBusy, Brief: "● desktop · working · 2m",
 			Rows: []Item{{Icon: "+", Title: "New conversation", Detail: "Default provider · on desktop or jellyfish", Tone: ToneAccent, Ask: &places},
 				conv("Fix sync lockout", "Codex · 2m ago", "working", ToneBusy),
 				conv("Idle file watcher", "Codex · 1h ago", "", ToneNone),
 				conv("Menu redesign", "Claude · yesterday", "", ToneNone)}},
-		{Item: Item{Icon: "◐", Title: "anytoggl", Badge: "host", Tone: ToneRemote}, Status: "◐ runs on this host · idle", StatusTone: ToneRemote},
+		{Item: Item{Icon: "◐", Title: "anytoggl", Badge: "host", Tone: ToneRemote}, Status: "◐ runs on this host · idle", StatusTone: ToneRemote, Brief: "◐ this host · idle · 1h"},
 		{Item: Item{Icon: "○", Title: "website", Tone: ToneMuted}},
-		{Item: Item{Icon: "⇄", Title: "desktop", Badge: "online", Tone: ToneLocal}, Section: "DEVICES", Status: "● online · 1 more folder is a project above", StatusTone: ToneLocal,
+		{Item: Item{Icon: "⇄", Title: "desktop", Badge: "online", Tone: ToneLocal}, Section: "DEVICES", Status: "● online · 1 more folder is a project above", StatusTone: ToneLocal, Brief: "● online · 1 running",
 			Rows: []Item{{Icon: "◇", Title: "scratch", Detail: "running · /home/me/scratch", Badge: "running", Tone: ToneLocal,
 				Ask: &Question{Prompt: "scratch on desktop", Options: []Item{{Title: "Join the running session"}, {Title: "New conversation"}}}}}},
-		{Item: Item{Icon: "⇄", Title: "laptop", Badge: "⏾ 2h", Tone: ToneMuted}, Section: "DEVICES", Status: "⏾ offline · last seen 2h ago",
+		{Item: Item{Icon: "⇄", Title: "laptop", Badge: "⏾ 2h", Tone: ToneMuted}, Section: "DEVICES", Status: "⏾ offline · last seen 2h ago", Brief: "⏾ offline · 2h",
 			Empty: "laptop is offline. Projects it ran continue on this host, and it takes them back when it returns."},
 	}, More: []Item{{Icon: "↻", Title: "All Codex conversations"}, {Icon: "✦", Title: "Diagnostics"}}}
 }

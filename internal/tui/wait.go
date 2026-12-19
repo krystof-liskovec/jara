@@ -69,6 +69,10 @@ func (m waitModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Tick(m.interval, func(time.Time) tea.Msg { return pollAgain{} })
 	case pollAgain:
 		return m, m.poll()
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft {
+			return m.waitTap(msg.X, msg.Y)
+		}
 	case tea.KeyPressMsg:
 		if quitKey(msg) {
 			m.err = ErrQuit
@@ -85,8 +89,20 @@ func (m waitModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 type pollAgain struct{}
 
+var waitKeys = []string{"esc", "cancel", "^c", "quit"}
+
+// box is the waiting box's width, the line it starts on and its height.
+func (m waitModel) box() (cells, top, height int) {
+	height = 6
+	if m.status != "" {
+		height++
+	}
+	return min(m.width, 72), max(0, (m.height-height)/3), height
+}
+
 func (m waitModel) View() tea.View {
-	t, cells := m.theme, min(m.width, 72)
+	t := m.theme
+	cells, top, height := m.box()
 	inner := cells - 2
 	elapsed := time.Since(m.started).Round(time.Second)
 	body := []string{"",
@@ -96,11 +112,9 @@ func (m waitModel) View() tea.View {
 		body = append(body, "    "+t.muted().Render(fit(m.status, inner-5)))
 	}
 	body = append(body, "    "+t.faint().Render(fmt.Sprintf("waiting %s", elapsed)), "")
-	height := len(body) + 2
 	title := t.accent().Bold(true).Render("jara") + t.faint().Render(" › ") + t.title().Render(fit(m.title, max(8, cells-16)))
-	box := frame(t, title, keys(t, inner-6, "esc", "cancel", "^c", "quit"), body, cells, height)
-	top := strings.Repeat("\n", max(0, (m.height-height)/3))
-	return m.view(lipgloss.PlaceHorizontal(m.width, lipgloss.Center, top+box))
+	box := frame(t, title, keys(t, inner-6, waitKeys...), body, cells, height)
+	return m.view(lipgloss.PlaceHorizontal(m.width, lipgloss.Center, strings.Repeat("\n", top)+box))
 }
 
 // Wait shows message with a spinner while check reports not done, checking

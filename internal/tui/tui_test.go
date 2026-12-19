@@ -218,7 +218,7 @@ func TestWaitShowsStatusAndEndsWhenDoneOrCancelled(t *testing.T) {
 func TestLauncherListsDevicesAndAsksRowQuestions(t *testing.T) {
 	m := newLauncher(previewLauncher(), Options{Width: 100, Height: 24})
 	view := ansi.Strip(m.View().Content)
-	if !strings.Contains(view, "DEVICES") || !strings.Contains(view, "laptop") || !strings.Contains(view, "⏾ 2h") {
+	if !strings.Contains(view, "DEVICES") || !strings.Contains(view, "laptop") || !strings.Contains(view, "⏾ offline · 2h") {
 		t.Fatalf("sidebar should list devices, offline ones too:\n%s", view)
 	}
 	// A device's folder with a question asks it; the answer is the Option.

@@ -85,6 +85,7 @@ func (s *screen) update(msg tea.Msg) bool {
 func (s screen) view(content string) tea.View {
 	v := tea.NewView(content)
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion // taps on a phone
 	return v
 }
 
@@ -205,6 +206,14 @@ func (m pickerModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.screen.update(msg) {
 		return m, nil
 	}
+	switch msg := msg.(type) {
+	case tea.MouseClickMsg:
+		if msg.Button == tea.MouseLeft {
+			return m.pickerTap(msg.X, msg.Y)
+		}
+	case tea.MouseWheelMsg:
+		m.list.move(wheelStep(msg.Button))
+	}
 	key, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return m, nil
@@ -274,10 +283,19 @@ func (m pickerModel) View() tea.View {
 	title := t.accent().Bold(true).Render("jara") + t.faint().Render(" › ") + t.title().Render(fit(m.title, max(8, cells-16)))
 	position := ""
 	if len(m.list.visible) > rows {
-		position = fmt.Sprintf("%d/%d  ", m.list.selected+1, len(m.list.visible))
+		position = m.position()
 	}
-	footer := t.faint().Render(position) + keys(t, inner-6-width(position), "↑↓", "move", "⏎", "open", "1-9", "pick", "esc", "back", "type", "search", "^c", "quit")
+	footer := t.faint().Render(position) + keys(t, inner-6-width(position), m.footerKeys()...)
 	return m.view(m.center(frame(t, title, footer, body, cells, m.height)))
+}
+
+// position is where the selection is in a list longer than the screen.
+func (m pickerModel) position() string {
+	return fmt.Sprintf("%d/%d  ", m.list.selected+1, len(m.list.visible))
+}
+
+func (m pickerModel) footerKeys() []string {
+	return []string{"↑↓", "move", "⏎", "open", "1-9", "pick", "esc", "back", "type", "search", "^c", "quit"}
 }
 
 // quitKey reports Ctrl-C or Ctrl-D, even right after Esc (read as Alt).

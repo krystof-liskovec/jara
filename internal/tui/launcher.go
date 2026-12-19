@@ -27,8 +27,11 @@ type Project struct {
 	Section    string // the sidebar heading it is listed under; PROJECTS when empty
 	Status     string // the header's status line, such as "runs on desktop · working"
 	StatusTone Tone
-	Rows       []Item // starting something new first, then conversations
-	Empty      string // shown instead of rows when there are none
+	// Brief is the state shown under the project in the sidebar, such as
+	// "● desktop · working · 2m", in StatusTone; Status when empty.
+	Brief string
+	Rows  []Item // starting something new first, then conversations
+	Empty string // shown instead of rows when there are none
 }
 
 // ChoiceKind says what a Choice selected.
@@ -109,22 +112,27 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.screen.update(msg) {
 		return m, nil
 	}
-	key, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		return m, nil
-	}
-	if quitKey(key) {
-		m.err = ErrQuit
-		return m, tea.Quit
-	}
 	var done bool
-	switch m.focus {
-	case sidebarPane:
-		done = m.sidebarKey(key)
-	case rowsPane:
-		done = m.rowsKey(key)
-	case askPane:
-		done = m.askKey(key)
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		if quitKey(msg) {
+			m.err = ErrQuit
+			return m, tea.Quit
+		}
+		done = m.key(msg)
+	case tea.MouseClickMsg:
+		if msg.Button != tea.MouseLeft {
+			return m, nil
+		}
+		key, tapped := m.click(msg.X, msg.Y)
+		if key != nil {
+			return m.Update(*key)
+		}
+		done = tapped
+	case tea.MouseWheelMsg:
+		m.wheel(msg.X, msg.Button)
+	default:
+		return m, nil
 	}
 	m.side.first = window(m.side.selected, len(m.side.visible), m.sidebarRows(), m.side.first)
 	m.rows.first = window(m.rows.selected, len(m.rows.visible), m.rowCapacity(), m.rows.first)
@@ -133,6 +141,20 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	return m, nil
+}
+
+// key handles a key in the focused pane; it reports whether the launcher is
+// done.
+func (m *launcherModel) key(key tea.KeyPressMsg) bool {
+	switch m.focus {
+	case sidebarPane:
+		return m.sidebarKey(key)
+	case rowsPane:
+		return m.rowsKey(key)
+	case askPane:
+		return m.askKey(key)
+	}
+	return false
 }
 
 func (m *launcherModel) sidebarKey(key tea.KeyPressMsg) bool {

@@ -57,11 +57,14 @@ func (m launcherModel) View() tea.View {
 	}
 	switch {
 	case m.narrow() && m.focus == sidebarPane:
-		body = append(body, m.sidebar(sideCells)...)
+		lines, _ := m.sidebar(sideCells)
+		body = append(body, lines...)
 	case m.narrow():
-		body = append(body, m.main(mainCells)...)
+		lines, _ := m.main(mainCells)
+		body = append(body, lines...)
 	default:
-		left, right := m.sidebar(sideCells), m.main(mainCells)
+		left, _ := m.sidebar(sideCells)
+		right, _ := m.main(mainCells)
 		divider := t.border().Render("│")
 		for i := 0; i < m.bodyRows(); i++ {
 			l, r := "", ""
@@ -81,25 +84,34 @@ func (m launcherModel) View() tea.View {
 	return m.view(frame(t, title, m.footer(), body, m.width, m.height))
 }
 
-func (m launcherModel) footer() string {
-	t, cells := m.theme, m.width-8
+func (m launcherModel) footer() string { return keys(m.theme, m.width-8, m.footerKeys()...) }
+
+// footerKeys are the shortcut hints of the focused pane, as key and
+// description pairs; tapping one presses its key.
+func (m launcherModel) footerKeys() []string {
 	switch m.focus {
 	case askPane:
-		return keys(t, cells, "↑↓", "choose", "⏎", "confirm", "esc", "cancel")
+		return []string{"↑↓", "choose", "⏎", "confirm", "esc", "cancel"}
 	case rowsPane:
-		return keys(t, cells, "↑↓", "move", "⏎", "open", "esc", "back", "type", "search", "^r", "refresh")
+		return []string{"↑↓", "move", "⏎", "open", "esc", "back", "type", "search", "^r", "refresh"}
 	}
-	return keys(t, cells, "↑↓", "move", "⏎", "open", "type", "search", "^r", "refresh", "esc", "quit")
+	return []string{"↑↓", "move", "⏎", "open", "type", "search", "^r", "refresh", "esc", "quit"}
 }
 
 // sidebar renders the projects and More entries, keeping the selection in
-// view.
-func (m launcherModel) sidebar(cells int) []string {
+// view, and what tapping each line does.
+func (m launcherModel) sidebar(cells int) ([]string, []hit) {
 	t := m.theme
 	focused := m.focus == sidebarPane
 	lines := []string{""}
 	if m.side.searching || m.side.filter != "" {
 		lines = append(lines, searchLine(t, m.side.filter, m.side.searching, cells), "")
+	}
+	var hits []hit
+	mark := func(h hit) {
+		for len(hits) < len(lines) {
+			hits = append(hits, h)
+		}
 	}
 	selectedLine := 0
 	section := ""
@@ -117,37 +129,83 @@ func (m launcherModel) sidebar(cells int) []string {
 			lines = append(lines, t.label().Render(" "+name))
 			section = name
 		}
+		mark(hit{})
 		if i == m.side.selected {
 			selectedLine = len(lines)
 		}
 		selected := i == m.side.selected || !focused && index == m.project
-		lines = append(lines, renderItem(t, m.side.items[index], cells, selected, focused && i == m.side.selected, false)...)
+		it, roomy := m.sideItem(index)
+		lines = append(lines, renderItem(t, it, cells, selected, focused && i == m.side.selected, roomy)...)
+		mark(hit{kind: hitSide, index: i})
 	}
+	mark(hit{})
 	if !m.hasProjects() && m.side.filter == "" {
 		lines = append([]string{lines[0], t.muted().Render(" " + fit("No projects on this host yet", cells-2)),
 			t.faint().Render(" " + fit("From a computer: jara --remote NAME", cells-2)), ""}, lines[1:]...)
+		hits = append(make([]hit, 3), hits...)
 		selectedLine += 3
 	}
 	if len(m.side.visible) == 0 && m.side.filter != "" {
 		lines = append(lines, t.muted().Render(" Nothing matches"))
 	}
+	mark(hit{})
 	if visible := m.bodyRows(); len(lines) > visible && selectedLine >= visible {
-		lines = lines[selectedLine-visible+1:]
+		lines, hits = lines[selectedLine-visible+1:], hits[selectedLine-visible+1:]
 	}
-	return lines
+	return lines, hits
+}
+
+// sideItem is sidebar entry index as drawn: a project shows its state on a
+// second line when the screen is tall enough, so a phone tells at a glance
+// whether its agent is working.
+func (m launcherModel) sideItem(index int) (Item, bool) {
+	it := m.side.items[index]
+	if index >= len(m.data.Projects) || m.rowLines() < 2 {
+		return it, false
+	}
+	p := m.data.Projects[index]
+	brief := p.Brief
+	if brief == "" {
+		brief = p.Status
+	}
+	if brief == "" {
+		brief = "not running"
+	}
+	it.Detail, it.Badge, it.detailTone = brief, "", p.StatusTone
+	if it.detailTone == ToneNone {
+		it.detailTone = ToneMuted
+	}
+	return it, true
 }
 
 // main renders the selected project: its name, where it runs, and its rows;
 // or, after choosing a new conversation, where to run it.
-func (m launcherModel) main(cells int) []string {
+func (m launcherModel) main(cells int) ([]string, []hit) {
+	lines, hits := m.mainLines(cells)
+	for len(hits) < len(lines) {
+		hits = append(hits, hit{})
+	}
+	return lines, hits
+}
+
+// mainLines renders main's lines and what tapping each one does.
+func (m launcherModel) mainLines(cells int) ([]string, []hit) {
 	t := m.theme
 	if m.project < 0 {
-		return []string{"", t.muted().Render(" Choose a project on the left")}
+		return []string{"", t.muted().Render(" Choose a project on the left")}, nil
 	}
 	p := m.data.Projects[m.project]
 	lines := []string{""}
+	var hits []hit
+	mark := func(h hit) {
+		for len(hits) < len(lines) {
+			hits = append(hits, h)
+		}
+	}
 	if m.narrow() {
+		mark(hit{})
 		lines = append(lines, t.faint().Render(" ‹ back"))
+		mark(hit{kind: hitBack})
 	}
 	lines = append(lines, " "+t.title().Render(fit(p.Title, cells-2)))
 	status := p.Status
@@ -162,10 +220,12 @@ func (m launcherModel) main(cells int) []string {
 	if m.focus == askPane && m.ask != nil {
 		lines = append(append(lines, wrap(t.text(), m.ask.Prompt, cells)...), "")
 		for i, index := range m.answers.visible {
+			mark(hit{})
 			lines = append(lines, renderItem(t, m.answers.items[index], cells, i == m.answers.selected, true, true)...)
+			mark(hit{kind: hitOption, index: i})
 			lines = append(lines, "")
 		}
-		return lines
+		return lines, hits
 	}
 	if m.rows.searching || m.rows.filter != "" {
 		lines = append(lines, searchLine(t, m.rows.filter, m.rows.searching, cells))
@@ -173,17 +233,19 @@ func (m launcherModel) main(cells int) []string {
 	if len(m.rows.visible) == 0 {
 		message := " No conversations yet"
 		if p.Empty != "" {
-			return append(lines, wrap(t.muted(), p.Empty, cells)...)
+			return append(lines, wrap(t.muted(), p.Empty, cells)...), hits
 		}
 		if m.rows.filter != "" {
 			message = " Nothing matches; Esc clears the search"
 		}
-		return append(lines, t.muted().Render(message))
+		return append(lines, t.muted().Render(message)), hits
 	}
 	focused, per := m.focus == rowsPane, m.rowLines()
 	end := min(len(m.rows.visible), m.rows.first+m.rowCapacity())
 	for i := m.rows.first; i < end; i++ {
+		mark(hit{})
 		lines = append(lines, renderItem(t, m.rows.items[m.rows.visible[i]], cells, focused && i == m.rows.selected, focused, per >= 2)...)
+		mark(hit{kind: hitRow, index: i})
 		if per == 3 {
 			lines = append(lines, "")
 		}
@@ -191,7 +253,7 @@ func (m launcherModel) main(cells int) []string {
 	if end < len(m.rows.visible) {
 		lines = append(lines, t.faint().Render(" "+strings.Repeat("·", 3)+" more below"))
 	}
-	return lines
+	return lines, hits
 }
 
 // hasProjects reports whether any sidebar entry is a project rather than a

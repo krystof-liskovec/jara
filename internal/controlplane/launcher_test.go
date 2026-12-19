@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/tui"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -144,4 +145,35 @@ func TestTheLauncherOffersAServingClientAndItsFolders(t *testing.T) {
 		return
 	}
 	t.Fatal("no machine section for pc")
+}
+
+// The sidebar tells a phone at a glance where each workspace runs and
+// whether its agent is working, without opening it.
+func TestTheLauncherSidebarShowsEachWorkspacesState(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	d := launcherData{
+		Machines: []MachineStatus{
+			{Machine: cpstore.Machine{ID: "m1", Name: "desktop", Role: cpstore.RoleClient}, Linked: true},
+			{Machine: cpstore.Machine{ID: "m2", Name: "box", Role: cpstore.RoleWorker}},
+		},
+		Workspaces: []WorkspaceStatus{
+			{Workspace: cpstore.Workspace{ID: "wa", Name: "api"}, Lease: &cpstore.Lease{State: cpstore.LeaseRunning}, Machine: "desktop", Linked: true, Session: "busy", Pending: 2},
+			{Workspace: cpstore.Workspace{ID: "wb", Name: "web"}, Lease: &cpstore.Lease{State: cpstore.LeaseRunning}, Machine: "box"},
+			{Workspace: cpstore.Workspace{ID: "wc", Name: "docs"}},
+		},
+		Conversations: map[string][]cpstore.Conversation{"wa": {
+			{ID: "c1", UpdatedAt: now.Add(-3 * time.Hour).Unix()},
+			{ID: "c2", UpdatedAt: now.Add(-2 * time.Minute).Unix()},
+		}},
+	}
+	l, _ := buildLauncher(d, now)
+	want := []string{"● desktop · working · 2 queued · 2m", "○ box away", "○ not running", "● online · client · runs 1", "○ offline · worker · runs 1"}
+	for i, brief := range want {
+		if l.Projects[i].Brief != brief {
+			t.Fatalf("project %d brief = %q, want %q", i, l.Projects[i].Brief, brief)
+		}
+	}
+	if l.Projects[0].StatusTone != tui.ToneBusy {
+		t.Fatalf("a working workspace's state is not drawn as busy: %v", l.Projects[0].StatusTone)
+	}
 }

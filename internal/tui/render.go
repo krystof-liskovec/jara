@@ -3,6 +3,7 @@ package tui
 import (
 	"image/color"
 	"strings"
+	"unicode"
 
 	"charm.land/lipgloss/v2"
 	"github.com/rivo/uniseg"
@@ -19,8 +20,9 @@ type Item struct {
 	Tone   Tone // colors the icon and badge
 	// Ask makes choosing the row ask a question first, such as where to
 	// run it; Choice.Option says which answer was chosen.
-	Ask  *Question
-	hint string // a key that opens the row, shown faintly beside it
+	Ask        *Question
+	hint       string // a key that opens the row, shown faintly beside it
+	detailTone Tone   // colors the detail as a state line, such as a project's in the sidebar
 }
 
 // Question is asked in the launcher's right pane before a row opens. Esc
@@ -122,10 +124,31 @@ func renderItemLines(t Theme, it Item, cells int, selected, focused, roomy bool)
 	if roomy {
 		second := &line{bg: bg}
 		second.add(barStyle, bar)
-		second.add(t.muted(), "    "+fit(it.Detail, max(1, cells-5)))
+		detail := fit(it.Detail, max(1, cells-5))
+		if it.detailTone == ToneNone {
+			second.add(t.muted(), "    "+detail)
+		} else {
+			stateLine(t, second, detail, it.detailTone)
+		}
 		lines = append(lines, second.finish(cells))
 	}
 	return lines
+}
+
+// stateLine adds detail as a state: its leading mark, such as ● or ○, in
+// tone, and the words muted, or in tone too when they ask for attention
+// (working, away).
+func stateLine(t Theme, l *line, detail string, tone Tone) {
+	l.add(t.faint(), "    ")
+	words := t.muted()
+	if tone == ToneBusy || tone == ToneWarn {
+		words = t.fg(t.tone(tone))
+	}
+	if mark, rest, ok := strings.Cut(detail, " "); ok && width(mark) == 1 && !strings.ContainsFunc(mark, unicode.IsLetter) {
+		l.add(t.fg(t.tone(tone)), mark+" ")
+		detail = rest
+	}
+	l.add(words, detail)
 }
 
 // frame draws a rounded box of cells×rows with title set into its top border

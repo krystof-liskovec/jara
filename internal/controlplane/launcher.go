@@ -108,6 +108,47 @@ func age(unix int64, now time.Time) string {
 	return fmt.Sprintf("%d d ago", int(d.Hours()/24))
 }
 
+// shortAge is age for the sidebar's narrow state line: "now", "2m", "3h",
+// "4d".
+func shortAge(unix int64, now time.Time) string {
+	d := now.Sub(time.Unix(unix, 0))
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
+}
+
+// brief is ws's state for the sidebar, short enough for a phone: where it
+// runs, whether a turn is running, queued work, and its last activity.
+func brief(ws WorkspaceStatus, conversations []cpstore.Conversation, now time.Time) string {
+	machine, on := running(ws)
+	parts := []string{"○ not running"}
+	switch {
+	case on && ws.Linked && ws.Session == "busy":
+		parts = []string{"● " + machine, "working"}
+	case on && ws.Linked:
+		parts = []string{"● " + machine, "idle"}
+	case on:
+		parts = []string{"○ " + machine + " away"}
+	}
+	if ws.Pending > 0 {
+		parts = append(parts, fmt.Sprintf("%d queued", ws.Pending))
+	}
+	var last int64
+	for _, c := range conversations {
+		last = max(last, c.UpdatedAt)
+	}
+	if last > 0 {
+		parts = append(parts, shortAge(last, now))
+	}
+	return strings.Join(parts, " · ")
+}
+
 // buildLauncher lays the data out; actions[project][row] holds one action
 // per answer of the row's question, or one for a row without a question.
 func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherAction) {
@@ -139,6 +180,7 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 		default:
 			p.Status = "not running"
 		}
+		p.Brief = brief(ws, d.Conversations[ws.ID], now)
 		places := d.places(ws, "")
 		open = func(conversation string, isNew bool) []LauncherAction {
 			kind := "open"
@@ -233,6 +275,20 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 			state, tone = "online", tui.ToneLocal
 		}
 		status := m.Role + " · " + state
+		runs := 0
+		for _, ws := range d.Workspaces {
+			if machine, on := running(ws); on && machine == m.Name {
+				runs++
+			}
+		}
+		mark := "○ "
+		if m.Linked {
+			mark = "● "
+		}
+		short := mark + state + " · " + m.Role
+		if runs > 0 {
+			short += fmt.Sprintf(" · runs %d", runs)
+		}
 		if m.JaraVersion != "" {
 			status += " · Jara " + m.JaraVersion
 		}
@@ -240,7 +296,7 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 			status += " · serves as a worker"
 		}
 		p := tui.Project{Item: tui.Item{Icon: "▣", Title: m.Name, Detail: m.Role, Badge: state, Tone: tone}, Section: "MACHINES",
-			Status: status, StatusTone: tone, Empty: "Nothing runs here"}
+			Status: status, StatusTone: tone, Brief: short, Empty: "Nothing runs here"}
 		var rows [][]LauncherAction
 		if offered := d.newFolders(m.Name); len(offered) > 0 {
 			q := &tui.Question{Prompt: "A new workspace from which folder on " + m.Name + "?"}
