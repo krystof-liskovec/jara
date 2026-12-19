@@ -85,6 +85,13 @@ func (s *Server) workspaceStatus(ctx context.Context, w cpstore.Workspace) (Work
 // hello and heartbeat.
 func (s *Server) machineRequest(ctx context.Context, l *link, method string, params json.RawMessage, note bool) (any, error) {
 	switch {
+	case method == wire.MethodMachineLeave && !note:
+		if err := s.store.Revoke(ctx, l.machine.ID, "machine"); err != nil {
+			return nil, err
+		}
+		s.log.Printf("%s: left the control plane", l.machine.Name)
+		go s.drop(l.machine.ID, "the machine left")
+		return struct{}{}, nil
 	case method == wire.MethodSessionState && note:
 		var st wire.SessionState
 		if json.Unmarshal(params, &st) != nil {

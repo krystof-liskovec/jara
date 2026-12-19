@@ -13,8 +13,9 @@ import (
 
 // Hooks the jara package fills in for the client's link service.
 var (
-	InstallService func() error // install and start the user service that keeps the link
-	ServiceStatus  func()       // print whether that service runs
+	InstallService   func() error // install and start the user service that keeps the link
+	UninstallService func() error // stop and remove it, handing its sessions to workers
+	ServiceStatus    func()       // print whether that service runs
 )
 
 // Command runs one of a joined machine's own commands (`jara add`, `jara
@@ -40,6 +41,8 @@ func Command(args []string) (handled bool, err error) {
 		return true, accessCommand(dir, args[0], args[1:])
 	case "workspaces":
 		return true, workspacesCommand(dir)
+	case "leave":
+		return true, leaveCommand(dir, args[1:])
 	case "_health": // a container health check: the link is up
 		return true, healthCommand(dir)
 	}

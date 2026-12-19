@@ -148,6 +148,19 @@ func uninstallDaemon() error {
 	return nil
 }
 
+// UninstallDaemon stops and removes the client's link service when it is
+// installed, as jara leave does.
+func UninstallDaemon() error {
+	file, err := daemonServiceFile()
+	if err != nil {
+		return err
+	}
+	if _, err = os.Stat(file); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return uninstallDaemon()
+}
+
 // InstallDaemon installs and starts the client's link service, as jara
 // join does.
 func InstallDaemon() error { return installDaemon(true) }

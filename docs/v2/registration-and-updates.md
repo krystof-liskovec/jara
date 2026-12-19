@@ -115,6 +115,7 @@ jara cp machines                   # name, role, state, versions, sessions, last
 jara cp machines drain build-1     # workers: move sessions away, stop placing new ones
 jara cp machines undrain build-1
 jara cp machines revoke laptop     # stop and forget; busy sessions fail over to workers
+                                   # (on the machine itself: jara leave, which also deletes its data)
 jara cp machines label build-1 +gpu -arm64
 ```
 

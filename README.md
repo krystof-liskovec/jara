@@ -71,6 +71,11 @@ jara join jara2.…           # the code jara cp invite printed; also installs t
                             # user service that keeps the link (jara status shows it)
 ```
 
+`jara leave` undoes it: it asks first, moves this client's sessions to workers,
+has the control plane revoke the client, and deletes Jara's data here
+(`~/.local/share/jara`). It refuses while offline work is not uploaded or the
+control plane cannot be reached, unless given `--force`.
+
 Then, in any project folder:
 
 ```sh

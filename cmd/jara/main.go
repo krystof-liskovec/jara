@@ -20,6 +20,7 @@ func main() {
 	machine.ClientHost = jara.ClientHost{}
 	machine.ReloadDaemon = jara.ReloadDaemon
 	machine.InstallService = jara.InstallDaemon
+	machine.UninstallService = jara.UninstallDaemon
 	machine.ServiceStatus = jara.DaemonStatus
 	machine.WatchSleep = machine.WatchLogindSleep
 	machine.AgentsInUse = jara.AgentLaunchersInUse
@@ -111,6 +112,7 @@ Any machine:
   jara join CODE [--name N] [--replace]   join a control plane with an invite code; a
                                           client also installs the service keeping its link
   jara status                             what this machine joined, and its link
+  jara leave [--yes] [--force]            leave the control plane and delete Jara's data here
   jara version
 
 Setting up (deploy/README.md: Docker Compose or systemd on each host):
