@@ -129,6 +129,7 @@ var chatExtraCommands = map[string]func(u *chatUI, args string) error{
 	"/alerts":  func(u *chatUI, args string) error { u.runChatAlertsCommand(args); return nil },
 	"/image":   func(u *chatUI, args string) error { u.runChatImageCommand(args); return nil },
 	"/export":  func(u *chatUI, args string) error { u.runChatExportCommand(args); return nil },
+	"/share":   func(u *chatUI, args string) error { u.runChatShareCommand(args); return nil },
 	"/diff":    func(u *chatUI, _ string) error { u.runChatDiffCommand(); return nil },
 	"/notify":  func(u *chatUI, args string) error { return u.runChatNotifyCommand(args) },
 	"/vim":     (*chatUI).runChatVimCommand,

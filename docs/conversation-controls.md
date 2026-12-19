@@ -121,6 +121,14 @@ Prompts typed while a window reconnects wait in that window until it is back.
   file changes, oldest first).
   `/export [PATH]` saves the conversation as
   Markdown, by default as `jara-conversation-DATE-TIME.md` in the workspace.
+- `/share [PATH]` saves the conversation as a single HTML page, by default as
+  `jara-conversation-DATE-TIME.html` in the workspace, and prints its path.
+  The page needs nothing else: styles are inline, it follows the reader's
+  light or dark theme, prompts and replies show with their times, Markdown is
+  rendered, code is highlighted, and tool calls fold behind a click. It has no
+  scripts and forbids them, and everything the agent or a tool wrote is
+  escaped. Open it in a browser or send the file; Jara does not serve web
+  pages, so there is no link to share.
 - Ctrl+G opens the input box's text in `$VISUAL` or `$EDITOR` (`vi` or `nano`
   when neither is set). The window gives the terminal to the editor and takes
   it back when the editor exits; the edited text replaces the input, unsent.
