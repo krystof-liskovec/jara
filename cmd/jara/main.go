@@ -13,6 +13,7 @@ import (
 	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/jara"
 	"krystof.liskovec/jara/internal/machine"
+	"krystof.liskovec/jara/internal/termout"
 )
 
 func main() {
@@ -37,7 +38,7 @@ func main() {
 		if errors.Is(err, jara.ErrUIQuit) {
 			os.Exit(130)
 		}
-		fmt.Fprintln(os.Stderr, "jara:", err)
+		termout.Stderr().Failed(err)
 		os.Exit(1)
 	}
 }
@@ -82,7 +83,11 @@ func run(args []string) error {
 		return err
 	}
 	if len(args) == 0 || machine.FolderCommands[args[0]] {
-		return errors.New("this machine has not joined a control plane: run jara join CODE with a code from jara cp invite --client (deploy/README.md sets up a control plane)")
+		return termout.Fail("This machine has not joined a control plane yet",
+			"Get an invite code on the control plane's host:  `jara cp invite --client`",
+			"Then join with it here:                          `jara join CODE`",
+			"",
+			"No control plane yet? deploy/README.md sets one up with Docker Compose.")
 	}
 	return fmt.Errorf("unknown command %q; see jara help", args[0])
 }
