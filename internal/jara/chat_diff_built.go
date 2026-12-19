@@ -11,6 +11,21 @@ type chatDiffBuilt struct {
 	git            bool
 	omitted, fresh int
 	lines          []chatDiffLine
+	generation     int // counts layouts, so painted rows know theirs
+}
+
+// chatDiffPaint keeps the pane's painted rows while it is still, since the
+// conversation beside it redraws far more often than the pane changes.
+type chatDiffPaint struct {
+	key  chatDiffPaintKey
+	rows []string
+}
+
+type chatDiffPaintKey struct {
+	generation, start, width, height int // the layout painted, and where
+	palette                          menuPalette
+	color                            bool
+	title                            string
 }
 
 // chatDiffLines returns the pane's title row followed by its body rows. The
@@ -24,7 +39,7 @@ func chatDiffLines(d *chatDiffState, _ int) []chatDiffLine {
 	}
 	lines := buildChatDiffLines(d)
 	*built = chatDiffBuilt{changes: append([]protocol.FileChange(nil), changes...), git: d.git.available,
-		omitted: d.git.omitted, fresh: d.fresh, lines: lines}
+		omitted: d.git.omitted, fresh: d.fresh, lines: lines, generation: built.generation + 1}
 	return lines
 }
 
