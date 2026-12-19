@@ -12,6 +12,7 @@ package checkpoint
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 )
 
@@ -37,6 +38,10 @@ var identity = []string{
 type Repo struct {
 	Root   string
 	GitDir string
+	// Private names the folder in the Git directory that keeps the private
+	// index; empty is "jara". Processes that record the same checkout at
+	// the same time each keep their own.
+	Private string
 }
 
 // git runs a Git command in r and returns its trimmed output.
@@ -47,6 +52,12 @@ func (r Repo) git(env []string, args ...string) (string, error) {
 
 // Git runs a Git command in r, for callers that move checkpoints.
 func (r Repo) Git(args ...string) (string, error) { return r.git(nil, args...) }
+
+// GitInput runs a Git command in r with extra environment and input,
+// returning its exact output.
+func (r Repo) GitInput(env []string, input io.Reader, args ...string) ([]byte, error) {
+	return r.gitRaw(env, input, args...)
+}
 
 // Git runs a Git command in the checkout at root.
 func Git(root string, args ...string) (string, error) { return Repo{Root: root}.Git(args...) }

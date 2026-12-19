@@ -107,6 +107,16 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 				}
 				continue
 			}
+			if chatWorkflowRequest(message.Method) {
+				if len(message.ID) > 0 {
+					stateMu.Lock()
+					env := chatWorkflowEnv{paths: paths, cwd: state.CWD, workspace: state.WorkspaceID, busy: state.ActiveTurn}
+					stateMu.Unlock()
+					env.busy = env.busy || schedules.running() || crunch.running()
+					go handleChatWorkflowRequest(message, client, env) // tests and pushes take a while
+				}
+				continue
+			}
 			if message.Method == chatUsageMethod {
 				if len(message.ID) > 0 {
 					go answerChatUsage(client, message.ID) // a live read takes seconds
@@ -252,6 +262,7 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 				_ = client.write(response)
 				continue
 			}
+			noteChatTurnStart(paths, state, stateMu, turnThread) // for /undo, before the agent changes anything
 			stateWriteMu.Lock()
 			stateMu.Lock()
 			state.startConversationTurn(turnThread)

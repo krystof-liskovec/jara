@@ -144,6 +144,7 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 				stateMu.Unlock()
 				chatPush.observe(message, workspace, conversation)
 				compactor.observe(message, conversation)
+				observeChatUndoTurn(paths, message, &state, &stateMu)
 				schedules.handleAppMessage(message)
 				isCrunchBusy := func() bool {
 					stateMu.Lock()

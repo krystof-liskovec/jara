@@ -96,7 +96,49 @@ Prompts typed while a window reconnects wait in that window until it is back.
   transcript reloads, and the prompt returns to the input box to edit and send.
   A conversation that only ran on Codex is reverted natively with Codex's
   `thread/revert`; any other conversation continues in a fresh session briefed
-  on the remaining turns. Files in the working tree are not rolled back.
+  on the remaining turns. Files in the working tree are not rolled back;
+  `/undo` does that.
+- `/undo` restores the workspace's files to how they were before the last
+  turn, and `/undo N` to before prompt N, numbered as in `/rewind`. Jara's
+  session records the working tree (tracked files, and untracked files that
+  are not ignored) as each turn starts, under `refs/jara/undo/`. Undoing
+  writes back the files the turn changed or deleted and deletes the files it
+  added; ignored files, `.git`, submodules, the index and the branch are left
+  alone, so commits made since stay. It reports what changed ("Restored 3
+  files to before turn 4 · /redo puts them back"). The conversation is
+  unchanged unless `--conversation` is added, which also rewinds it as
+  `/rewind N` does. `/redo` puts the files back as they were before the last
+  `/undo`, until the next turn starts; if files changed since the undo it
+  refuses, and `/redo force` overwrites them. Neither runs during a turn.
+  They work in Git checkouts, on workers and on clients.
+- `/commit [MESSAGE]` stages every change that is not ignored and commits it
+  with the checkout's own Git identity. Without MESSAGE the agent writes the
+  message from the diff in a side request, as `/btw` asks, so it stays out of
+  the conversation; the message is shown and committed. A clean tree is
+  refused.
+- `/pr [TITLE]` pushes the current branch to origin and opens a pull request
+  against the default branch. The origin decides how: GitHub uses `gh pr
+  create` and GitLab `glab mr create` (each installed and signed in where the
+  session runs; without them Jara gives the page that opens one by hand);
+  any other host is taken for Gitea or Forgejo and gets an API request, with
+  a token from `GITEA_TOKEN` (or `FORGEJO_TOKEN`), `tea`'s login for the
+  host, or the password of Git's HTTPS credential for it. Without TITLE the
+  agent writes the title and description from the branch's commits in a side
+  request; with TITLE the description lists the commits. On the default
+  branch `/pr` refuses: start the work in a new worktree from the launcher
+  ("New conversation in a new worktree"), or move it to a branch with
+  `!git switch -c jara/NAME`. Jara does not make branches by itself.
+- `/test [COMMAND]` runs the tests in the workspace, for up to 15 minutes:
+  COMMAND, else the command `/test set COMMAND` remembered for the workspace
+  (`/test set` alone forgets it), else one found from the project: `go.mod`
+  (`go test ./...`), a `package.json` test script (`npm test`, or pnpm or
+  yarn by their lock files), `Cargo.toml` (`cargo test`), pytest
+  configuration (`pytest`), or a Makefile `test` target (`make test`). A pass
+  is reported; on a failure the last 200 lines (at most 16 KB) of the output
+  go to the agent as a prompt asking it to fix the cause.
+- `/init` asks the agent, as an ordinary turn, to study the project and write
+  a concise `AGENTS.md`: build and test commands, layout, and conventions. An
+  existing `AGENTS.md` is improved rather than replaced.
 - `@` lists the workspace's files; `@folder/` lists that folder (dotfiles after `.`), other text adds fuzzy
   search. Enter or Tab inserts `@path`; a folder inserts `@folder/` and lists it.
 - Images join a prompt as `[Image #N]` placeholders: paste or drop an image

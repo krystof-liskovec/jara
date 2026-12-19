@@ -39,17 +39,23 @@ type seed struct {
 	Ignored []string `json:"ignored,omitempty"`
 }
 
-// repoLocks keeps one checkpoint at a time per Git directory in this process.
+// repoLocks keeps one checkpoint at a time per private index in this process.
 var repoLocks sync.Map
 
-func lockGitDir(gitDir string) func() {
-	mu, _ := repoLocks.LoadOrStore(gitDir, &sync.Mutex{})
+func lockGitDir(dir string) func() {
+	mu, _ := repoLocks.LoadOrStore(dir, &sync.Mutex{})
 	mu.(*sync.Mutex).Lock()
 	return mu.(*sync.Mutex).Unlock
 }
 
-// privateDir is where the private index lives.
-func privateDir(gitDir string) string { return filepath.Join(gitDir, "jara") }
+// privateDir is where r's private index lives: <git dir>/jara, or
+// <git dir>/<r.Private> for a process that keeps an index of its own.
+func (r Repo) privateDir(gitDir string) string {
+	if r.Private != "" {
+		return filepath.Join(gitDir, r.Private)
+	}
+	return filepath.Join(gitDir, "jara")
+}
 
 // tree writes the working tree and the index as tree objects. The index's
 // tree is empty when it equals HEAD's, or has unmerged entries.
@@ -58,12 +64,12 @@ func (r Repo) tree() (worktree, index string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	defer lockGitDir(gitDir)()
+	defer lockGitDir(r.privateDir(gitDir))()
 	sweepScratch(gitDir)
 	worktree, index, err = r.stage(gitDir)
 	if err != nil {
 		// Perhaps Git pruned an object the private index names: start over.
-		if removeErr := os.RemoveAll(privateDir(gitDir)); removeErr == nil {
+		if removeErr := os.RemoveAll(r.privateDir(gitDir)); removeErr == nil {
 			worktree, index, err = r.stage(gitDir)
 		}
 	}
@@ -72,7 +78,7 @@ func (r Repo) tree() (worktree, index string, err error) {
 
 // stage brings the private index up to the working tree and writes it.
 func (r Repo) stage(gitDir string) (worktree, index string, err error) {
-	dir := privateDir(gitDir)
+	dir := r.privateDir(gitDir)
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return "", "", err
 	}
@@ -137,7 +143,7 @@ func (r Repo) reseed(gitDir, indexFile, key string, env []string) (seed, error) 
 	if err != nil {
 		return s, err
 	}
-	return s, os.WriteFile(filepath.Join(privateDir(gitDir), "seed"), encoded, 0600)
+	return s, os.WriteFile(filepath.Join(r.privateDir(gitDir), "seed"), encoded, 0600)
 }
 
 func readSeed(dir string) seed {
