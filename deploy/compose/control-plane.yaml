@@ -37,8 +37,9 @@ services:
     volumes:
       - state:/var/lib/jara-cp
       - ssh:/var/lib/jara-ssh
-      # The owner's public SSH keys, which log in as the cp user.
-      - ${JARA_CP_AUTHORIZED_KEYS:?set JARA_CP_AUTHORIZED_KEYS to a file with your SSH public key}:/run/secrets/authorized_keys:ro
+      # The owner's public SSH keys, which log in as the cp user. Unset: no
+      # one does; run jara cp … through docker compose exec instead.
+      - ${JARA_CP_AUTHORIZED_KEYS:-/dev/null}:/run/secrets/authorized_keys:ro
     healthcheck: # the daemon answers on its socket
       test: ["CMD", "jara", "cp", "_health"]
       interval: 30s

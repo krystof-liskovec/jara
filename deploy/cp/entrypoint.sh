@@ -10,10 +10,13 @@ done
 chmod 0600 /var/lib/jara-ssh/ssh_host_*_key
 chmod 0644 /var/lib/jara-ssh/ssh_host_*_key.pub
 
-# The owner's public keys, when mounted, log in normally.
-if [ -f /run/secrets/authorized_keys ]; then
+# The owner's public keys, when mounted, log in normally; without them (an
+# empty mount, /dev/null) only machines log in, by the keys they registered.
+if [ -s /run/secrets/authorized_keys ]; then
   install -d -o cp -g cp -m 0700 /home/cp/.ssh
   install -o cp -g cp -m 0600 /run/secrets/authorized_keys /home/cp/.ssh/authorized_keys
+else
+  rm -f /home/cp/.ssh/authorized_keys
 fi
 
 runuser -u cp -- env JARA_CP_HOME="$JARA_CP_HOME" JARA_HOST_KEY_FILES="$JARA_HOST_KEY_FILES" \

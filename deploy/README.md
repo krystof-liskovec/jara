@@ -28,7 +28,7 @@ docker compose -f deploy/compose/control-plane.yaml exec -u cp control-plane jar
 | `JARA_RELEASE` | the version's name (default: the Git commit) |
 | `JARA_CP_ADDRESS` | the `host:port` machines reach the control plane's SSH at |
 | `JARA_CP_PORT` | the host port for its SSH (default 2222) |
-| `JARA_CP_AUTHORIZED_KEYS` | a file with your SSH public key: you log in as `cp` |
+| `JARA_CP_AUTHORIZED_KEYS` | optional: a file with your SSH public key, to log in as `cp` and run `jara cp …` over SSH; without it, run them with `docker compose … exec -u cp control-plane` |
 | `JARA_AUTO_UPDATE` | `off` stops the hourly look for new Codex and Claude Code versions |
 | `JARA_NPM_REGISTRY` | another npm registry for the agent packages |
 | `JARA_CP_BIND` | listen only on this address (default: every one), e.g. a LAN or VPN address |
