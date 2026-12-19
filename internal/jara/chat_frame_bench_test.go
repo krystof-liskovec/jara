@@ -69,13 +69,18 @@ func benchChatFrames(b *testing.B, diff bool) {
 func BenchmarkChatFrameBusy(b *testing.B)            { benchChatFrames(b, false) }
 func BenchmarkChatFrameBusyWithChanges(b *testing.B) { benchChatFrames(b, true) }
 
-// BenchmarkChatFrameStreaming adds a word to the reply before each frame.
+// BenchmarkChatFrameStreaming adds a word to the reply before each frame,
+// in paragraphs of 20 words.
 func BenchmarkChatFrameStreaming(b *testing.B) {
 	t := benchChatTerminal(b, benchDevNull(b), false)
 	now := time.Now()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		t.transcript.WriteChatRole("assistant", "word ")
+		word := "word "
+		if i%20 == 19 {
+			word = "end.\n"
+		}
+		t.transcript.WriteChatRole("assistant", word)
 		now = now.Add(16 * time.Millisecond)
 		t.screen.update(t.frame(200, 50, now), 200, 50)
 	}

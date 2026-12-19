@@ -122,8 +122,9 @@ func (o *chatTerminalOutput) WriteChatToolOutput(key, text string) {
 }
 
 func (o *chatTerminalOutput) FinishChatTool(key, status string) {
-	if call := o.toolByKey(key); call != nil {
-		call.status = strings.TrimSpace(chatText(status))
+	if entry := o.toolEntry(key); entry != nil {
+		entry.tool.status = strings.TrimSpace(chatText(status))
+		entry.viewWidth = 0
 		o.viewDirty = true
 	}
 }
@@ -132,6 +133,11 @@ func (o *chatTerminalOutput) FinishChatTool(key, status string) {
 func (o *chatTerminalOutput) toggleTool(key string) bool {
 	if o.toolEntry(key) == nil {
 		return false
+	}
+	for _, entry := range o.entries {
+		if entry.tool != nil && entry.tool.key == key {
+			entry.viewWidth = 0 // shown open or closed
+		}
 	}
 	if o.expanded == nil {
 		o.expanded = map[string]bool{}
@@ -158,17 +164,10 @@ func (o *chatTerminalOutput) toolEntry(key string) *chatTerminalEntry {
 	return nil
 }
 
-func (o *chatTerminalOutput) toolByKey(key string) *chatToolCall {
-	if entry := o.toolEntry(key); entry != nil {
-		return entry.tool
-	}
-	return nil
-}
-
 // toolLines renders a tool call: its row, then its output when opened.
 func (o *chatTerminalOutput) toolLines(entry *chatTerminalEntry, width int) []chatViewLine {
 	call := entry.tool
-	lineCount := strings.Count(entry.text.String(), "\n")
+	lineCount := entry.breaks
 	if entry.hasLine && entry.pending.Len() > 0 {
 		lineCount++
 	}
