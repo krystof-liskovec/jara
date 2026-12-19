@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"krystof.liskovec/jara/internal/access"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -103,7 +104,7 @@ func dialAccess(dir string, header any) (net.Conn, error) {
 func accessCommand(dir, action string, args []string) error {
 	if action == "shell" {
 		if len(args) != 1 {
-			return fmt.Errorf("use jara shell MACHINE")
+			return termout.Usage("jara shell MACHINE")
 		}
 		conn, err := dialAccess(dir, access.Header(args[0]))
 		if err != nil {
@@ -113,7 +114,7 @@ func accessCommand(dir, action string, args []string) error {
 		return access.Terminal(conn)
 	}
 	if len(args) < 2 || len(args) > 3 {
-		return fmt.Errorf("use jara forward MACHINE PORT [LOCAL_PORT]")
+		return termout.Usage("jara forward MACHINE PORT [LOCAL_PORT]")
 	}
 	port, err := strconv.Atoi(args[1])
 	local := port
@@ -129,9 +130,11 @@ func accessCommand(dir, action string, args []string) error {
 		return err
 	}
 	conn.Close()
-	fmt.Printf("Forwarding 127.0.0.1:%d to port %d on %s; stop with Ctrl-C.\n", local, port, args[0])
+	out := termout.Stdout()
+	out.Success("Forwarding 127.0.0.1:%d to port %d on %s", local, port, args[0])
+	out.Hint("Stop with Ctrl-C.")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return access.Listen(ctx, local, func() (net.Conn, error) { return dialAccess(dir, header) },
-		func(format string, a ...any) { fmt.Printf(format+"\n", a...) })
+		func(format string, a ...any) { out.Info(format, a...) })
 }

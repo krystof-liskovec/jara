@@ -12,6 +12,7 @@ import (
 
 	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/sshkey"
+	"krystof.liskovec/jara/internal/termout"
 )
 
 // Config is what a machine knows about its control plane.
@@ -37,7 +38,8 @@ func keyPath(dir string) string        { return filepath.Join(dir, "machine_ed25
 func knownHostsPath(dir string) string { return filepath.Join(dir, "known_hosts") }
 
 // ErrNotJoined means this machine has not joined a control plane.
-var ErrNotJoined = errors.New("this machine has not joined a control plane: jara join CODE")
+var ErrNotJoined error = termout.Fail("This machine has not joined a control plane",
+	"Join one with `jara join CODE`, a code from `jara cp invite` on the control plane's host")
 
 // Load reads the configuration.
 func Load(dir string) (Config, error) {
@@ -50,7 +52,8 @@ func Load(dir string) (Config, error) {
 		return c, err
 	}
 	if err = json.Unmarshal(data, &c); err != nil || c.MachineID == "" || len(c.Addresses) == 0 {
-		return c, fmt.Errorf("damaged machine configuration %s", configPath(dir))
+		return c, termout.Fail("The machine configuration "+configPath(dir)+" is damaged",
+			"Join again with `jara join CODE --replace`, or start over with `jara leave`")
 	}
 	return c, nil
 }

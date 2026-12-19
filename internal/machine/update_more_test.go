@@ -116,7 +116,7 @@ func TestAClientRunsTheControlPlanesAgentsAndOffersItsOwnNewerOne(t *testing.T) 
 	if err := offerNewerAgents(client.dir, strings.NewReader("y\n"), &out, now); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "Your Codex is 0.190.0; Jara runs 0.180.0 everywhere") || strings.Contains(out.String(), "Your Claude Code") {
+	if !strings.Contains(out.String(), "Your own Codex is 0.190.0, newer than the 0.180.0") || strings.Contains(out.String(), "Your Claude Code") {
 		t.Fatalf("offer: %q", out.String())
 	}
 	if v := agentOffer(client.dir).Versions["codex"]; v != "0.190.0" {

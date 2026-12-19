@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/tui"
 	"krystof.liskovec/jara/internal/wire"
 )
@@ -154,8 +155,9 @@ func offerNewerAgents(dir string, in io.Reader, out io.Writer, now time.Time) er
 	}
 	reader := bufio.NewReader(in)
 	for _, agent := range slices.Sorted(mapKeys(newer)) {
-		fmt.Fprintf(out, "Your %s is %s; Jara runs %s everywhere. Update the control plane, its workers and this client to %s? [Y/n] ",
-			agentLabel(agent), newer[agent], offer.Versions[agent], newer[agent])
+		p := termout.New(out)
+		p.Info("Your own %s is %s, newer than the %s Jara runs everywhere.", agentLabel(agent), newer[agent], offer.Versions[agent])
+		p.Ask("Update the control plane, its workers and this client to %s? [Y/n]", newer[agent])
 		answer, err := reader.ReadString('\n')
 		if err != nil && answer == "" {
 			fmt.Fprintln(out)
@@ -174,9 +176,7 @@ func offerNewerAgents(dir string, in io.Reader, out io.Writer, now time.Time) er
 	if err != nil {
 		return err
 	}
-	if result.Message != "" {
-		fmt.Fprintln(out, result.Message)
-	}
+	tellAgentChanges(out, result.Message)
 	saveAgentOffer(dir, wire.AgentsAvailableParams{Versions: result.Versions, Artifacts: result.Artifacts})
 	return nil
 }
@@ -210,11 +210,20 @@ func UpdateAgents(dir string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if result.Message != "" {
-		fmt.Fprintln(out, result.Message)
-	}
+	tellAgentChanges(out, result.Message)
 	saveAgentOffer(dir, wire.AgentsAvailableParams{Versions: result.Versions, Artifacts: result.Artifacts})
 	return syncClientAgents(dir, out)
+}
+
+// tellAgentChanges prints the control plane's note of each agent it moved
+// to another version, one a line.
+func tellAgentChanges(out io.Writer, message string) {
+	p := termout.New(out)
+	for _, line := range strings.Split(message, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			p.Success("%s", line)
+		}
+	}
 }
 
 // The control plane tells its clients before it stops to upgrade itself;

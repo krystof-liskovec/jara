@@ -18,6 +18,7 @@ import (
 
 	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/journal"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -34,10 +35,10 @@ func leaveCommand(dir string, args []string) error {
 	yes := flags.Bool("yes", false, "do not ask first")
 	force := flags.Bool("force", false, "leave even with offline work not uploaded, or when the control plane cannot be reached")
 	if err := flags.Parse(args); err != nil || flags.NArg() > 0 {
-		return fmt.Errorf("use jara leave [--yes] [--force]")
+		return termout.Usage("jara leave [--yes] [--force]")
 	}
 	if !*yes && !term.IsTerminal(int(os.Stdin.Fd())) {
-		return fmt.Errorf("jara leave deletes this machine's Jara data for good; confirm with --yes")
+		return termout.Fail("`jara leave` deletes this machine's Jara data for good", "Confirm with `jara leave --yes`")
 	}
 	return leave(context.Background(), dir, leaveOptions{yes: *yes, force: *force, folders: leaveFolders(dir)}, os.Stdin, os.Stdout)
 }
@@ -63,8 +64,11 @@ func leave(ctx context.Context, dir string, o leaveOptions, in io.Reader, out io
 	joined := err == nil
 	pending, _ := journal.NewReader(journal.Root()).Pending(1000)
 	if len(pending) > 0 && !o.force {
-		return fmt.Errorf("conversations here have offline work the control plane does not have yet: run jara until it links and uploads it, or leave anyway with --force")
+		return termout.Fail("Conversations here have offline work the control plane does not have yet",
+			"Run `jara` until it links and uploads it,",
+			"or leave anyway, losing that work, with `jara leave --force`")
 	}
+	p := termout.New(out)
 	var present []string
 	for _, folder := range o.folders {
 		if _, err := os.Stat(folder); err == nil {
@@ -73,40 +77,44 @@ func leave(ctx context.Context, dir string, o leaveOptions, in io.Reader, out io
 	}
 	if !o.yes {
 		if joined {
-			fmt.Fprintf(out, "Leave the control plane at %s as %s, and delete:\n", c.Addresses[0], c.Name)
+			p.Info("This leaves the control plane at %s, where this machine is %s, and deletes:", c.Addresses[0], c.Name)
 		} else {
-			fmt.Fprintln(out, "This machine has not joined a control plane. Delete:")
+			p.Info("This machine has not joined a control plane. This deletes:")
 		}
 		for _, folder := range present {
-			fmt.Fprintln(out, "  "+folder)
+			p.Info("  %s", folder)
 		}
-		fmt.Fprint(out, "Its sessions move to workers first. This cannot be undone. [y/N] ")
+		p.Hint("Its sessions move to workers first. This cannot be undone.")
+		p.Ask("Leave and delete these? [y/N]")
 		answer, _ := bufio.NewReader(in).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
-			fmt.Fprintln(out, "Stayed.")
+			p.Info("Stayed.")
 			return nil
 		}
 	}
 	if UninstallService != nil && (!joined || c.Role == "client") {
 		if err = UninstallService(); err != nil {
-			fmt.Fprintf(out, "The service did not stop: %v\n", err)
+			p.Warn("The service did not stop: %v", err)
 		}
 	}
 	if joined {
 		if err = revokeSelf(ctx, dir, c); err != nil {
 			if !o.force {
-				return fmt.Errorf("the control plane did not remove this machine (%v); try again once it can be reached, or leave anyway with --force and run jara cp machines revoke %s there", err, c.Name)
+				return termout.Wrap(err, "The control plane did not remove this machine",
+					"Try again once it can be reached,",
+					"or leave anyway with `jara leave --force` and run `jara cp machines revoke "+c.Name+"` on its host")
 			}
-			fmt.Fprintf(out, "The control plane did not remove this machine (%v): run jara cp machines revoke %s there.\n", err, c.Name)
+			p.Warn("The control plane did not remove this machine: %v", err)
+			p.Hint("Run `jara cp machines revoke " + c.Name + "` on its host.")
 		} else {
-			fmt.Fprintf(out, "Left the control plane; it no longer lets %s in.\n", c.Name)
+			p.Success("Left the control plane; it no longer lets %s in", c.Name)
 		}
 	}
 	for _, folder := range present {
 		if err = removeFolder(folder); err != nil {
 			return fmt.Errorf("delete %s: %w", folder, err)
 		}
-		fmt.Fprintln(out, "Deleted "+folder)
+		p.Success("Deleted %s", folder)
 	}
 	return nil
 }

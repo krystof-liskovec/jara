@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"krystof.liskovec/jara/internal/fsutil"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -42,29 +43,36 @@ func serveCommand(dir string, args []string) error {
 	if c, err := Load(dir); err != nil {
 		return err
 	} else if c.Role != "client" {
-		return fmt.Errorf("this machine joined as a %s, which serves already", c.Role)
+		return termout.Fail("This machine joined as a " + c.Role + ", which serves already")
 	}
+	out := termout.Stdout()
 	if len(args) == 0 {
 		if Serves(dir) {
-			fmt.Println("This client serves as a worker: any workspace can run here when picked, new ones can start in its Git checkouts, and the owner reaches its shell and ports. jara serve off stops it.")
+			out.Success("This client serves as a worker")
+			out.Hint("Any workspace can run here when picked, new ones can start in its Git checkouts,",
+				"and the owner reaches its shell and ports. `jara serve off` stops it.")
 		} else {
-			fmt.Println("This client does not serve as a worker. jara serve on lets the control plane run picked workspaces here, start new ones in its Git checkouts, and give the owner its shell and ports.")
+			out.Info("This client does not serve as a worker.")
+			out.Hint("With `jara serve on` the control plane can run picked workspaces here, start new ones",
+				"in its Git checkouts, and give the owner its shell and ports.")
 		}
 		return nil
 	}
 	if len(args) != 1 || args[0] != "on" && args[0] != "off" {
-		return fmt.Errorf("use jara serve [on|off]")
+		return termout.Usage("jara serve [on|off]")
 	}
 	if err := setServes(dir, args[0] == "on"); err != nil {
 		return err
 	}
 	var ignored struct{}
 	if err := uiCall(dir, localRequest{Action: wire.UIServe}, &ignored); err != nil {
-		fmt.Fprintf(os.Stderr, "Saved; the control plane learns of it at the next link (%v).\n", err)
+		termout.Stderr().Warn("Saved; the control plane learns of it at the next link (%v)", err)
 	} else if args[0] == "on" {
-		fmt.Println("This client now serves as a worker. Automatic placement and failover still leave it alone.")
+		out.Success("This client now serves as a worker")
+		out.Hint("Automatic placement and failover still leave it alone.")
 	} else {
-		fmt.Println("This client no longer serves as a worker; what runs here keeps running.")
+		out.Success("This client no longer serves as a worker")
+		out.Hint("What runs here keeps running.")
 	}
 	return nil
 }

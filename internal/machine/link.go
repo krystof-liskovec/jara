@@ -16,12 +16,14 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/buildinfo"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
 // ErrRevoked means the control plane revoked this machine; it forgot the
 // control plane and must join again.
-var ErrRevoked = errors.New("the control plane revoked this machine; join again with a new code")
+var ErrRevoked error = termout.Fail("The control plane revoked this machine",
+	"Join again with a new code from `jara cp invite`: `jara join CODE`")
 
 // Backoff between link attempts; tests shorten it.
 var (

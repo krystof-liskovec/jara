@@ -17,6 +17,7 @@ import (
 
 	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/sshkey"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -34,13 +35,14 @@ type JoinAnswer struct {
 func Join(ctx context.Context, dir, code, name string, replace bool) (Config, error) {
 	invite, err := wire.DecodeInvite(code)
 	if err != nil {
-		return Config{}, err
+		return Config{}, termout.Fail(err.Error(), newCode)
 	}
 	if invite.Expired(time.Now()) {
-		return Config{}, fmt.Errorf("the invite code expired; ask for a new one (jara cp invite)")
+		return Config{}, termout.Fail("The invite code expired", newCode)
 	}
 	if existing, err := Load(dir); err == nil && !replace {
-		return Config{}, fmt.Errorf("this machine already joined a control plane as %s (%s); pass --replace to join another", existing.Name, existing.Role)
+		return Config{}, termout.Fail(fmt.Sprintf("This machine already joined a control plane as %s, a %s", existing.Name, existing.Role),
+			"Join another one instead with `jara join CODE --replace`")
 	} else if err != nil && !errors.Is(err, ErrNotJoined) && !replace {
 		return Config{}, err
 	}
@@ -77,7 +79,11 @@ func Join(ctx context.Context, dir, code, name string, replace bool) (Config, er
 		}
 	}
 	if err != nil {
-		return Config{}, fmt.Errorf("join: %s", strings.Join(failures, "; "))
+		hints := failures
+		if answer.Error != "" || strings.Contains(strings.Join(failures, " "), "refused the code") {
+			hints = append(hints, "", newCode)
+		}
+		return Config{}, termout.Fail("Could not join the control plane", hints...)
 	}
 	c := Config{MachineID: answer.MachineID, Name: answer.Name, Role: answer.Role,
 		Addresses: invite.Addresses, User: invite.User, HostKeys: invite.HostKeys}
@@ -89,6 +95,9 @@ func Join(ctx context.Context, dir, code, name string, replace bool) (Config, er
 	}
 	return c, nil
 }
+
+// newCode is where a new invite code comes from.
+const newCode = "Get a new code on the control plane's host: `jara cp invite --client` (or `--worker`)"
 
 func redeem(ctx context.Context, address, user, key, known string, request []byte) (JoinAnswer, error) {
 	var answer JoinAnswer

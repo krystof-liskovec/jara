@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -42,7 +43,7 @@ func JoinCommand(args []string) error {
 	if code == "" && f.NArg() == 1 {
 		code = f.Arg(0)
 	} else if code == "" || f.NArg() != 0 {
-		return fmt.Errorf("use jara join CODE [--name N] [--replace] [--no-service]")
+		return termout.Usage("jara join CODE [--name N] [--replace] [--no-service]")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -50,19 +51,23 @@ func JoinCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Joined the control plane as %s, a %s.\n", c.Name, c.Role)
+	out := termout.Stdout()
+	out.Success("Joined the control plane as %s, a %s", c.Name, c.Role)
 	if err = checkLink(ctx, c); err != nil {
-		return fmt.Errorf("joined, but the link does not come up: %w", err)
+		return termout.Wrap(err, "Joined, but the link to the control plane does not come up",
+			"Check that this machine reaches "+strings.Join(c.Addresses, " or ")+", then try `jara status`")
 	}
-	fmt.Println("The link works.")
+	out.Success("The link works")
 	switch {
 	case c.Role == "worker":
-		fmt.Println("Keep it running with jara worker run (the container's entrypoint, or deploy/systemd/jara-worker.service).")
+		out.Hint("Keep it running with `jara worker run`: the container's entrypoint, or deploy/systemd/jara-worker.service.")
 	case *noService || InstallService == nil:
-		fmt.Println("Keep the link with jara daemon run, or install its service with jara daemon install.")
+		out.Hint("Keep the link with `jara daemon run`, or install its service with `jara daemon install`.")
 	default:
 		if err = InstallService(); err != nil {
-			fmt.Fprintf(os.Stderr, "The service that keeps the link did not install (%v); run jara daemon install later.\n", err)
+			errOut := termout.Stderr()
+			errOut.Warn("The service that keeps the link did not install: %v", err)
+			errOut.Hint("Install it later with `jara daemon install`.")
 		}
 	}
 	return nil
@@ -108,7 +113,7 @@ func (w *signalWriter) Write(p []byte) (int, error) {
 // WorkerCommand runs `jara worker …`.
 func WorkerCommand(args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
-		fmt.Print(workerUsage)
+		termout.Stdout().Help(workerUsage)
 		return nil
 	}
 	switch args[0] {
@@ -118,7 +123,7 @@ func WorkerCommand(args []string) error {
 			return err
 		}
 		if c.Role != "worker" {
-			return fmt.Errorf("this machine joined as a %s; its Jara daemon keeps the link", c.Role)
+			return termout.Fail("This machine joined as a "+c.Role+", not a worker", "Its Jara daemon keeps the link: `jara daemon status`")
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -128,7 +133,7 @@ func WorkerCommand(args []string) error {
 		}
 		return Supervise(ctx, Dir(), logger)
 	}
-	return fmt.Errorf("unknown command jara worker %s; see jara worker help", args[0])
+	return termout.Fail(fmt.Sprintf("Unknown command `jara worker %s`", args[0]), "See `jara worker help`")
 }
 
 func addCommand(dir string, args []string) error {
@@ -143,7 +148,7 @@ func addCommand(dir string, args []string) error {
 		return err
 	}
 	if f.NArg() > 0 {
-		return fmt.Errorf("use jara add [PATH] [--name N] [--labels a,b]")
+		return termout.Usage("jara add [PATH] [--name N] [--labels a,b]")
 	}
 	o := AddOptions{Path: path, Name: *name}
 	for _, label := range strings.Split(*labels, ",") {
@@ -155,11 +160,13 @@ func addCommand(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	out := termout.Stdout()
 	if added.Offline {
-		fmt.Printf("Added %s from %s while offline: it runs here (jara open %s) and reaches the control plane at the next link.\n",
-			added.Name, added.Path, added.Name)
+		out.Success("Added %s from %s while offline", added.Name, added.Path)
+		out.Hint("It runs here and reaches the control plane at the next link. Open it with `jara open " + added.Name + "`")
 		return nil
 	}
-	fmt.Printf("Added %s from %s. Open it with: jara open %s\n", added.Name, added.Path, added.Name)
+	out.Success("Added %s from %s", added.Name, added.Path)
+	out.Hint("Open it with `jara open " + added.Name + "`")
 	return nil
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"krystof.liskovec/jara/internal/controlplane"
+	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -56,12 +57,21 @@ func statusCommand(dir string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Machine %s (%s), id %s\nControl plane: %s@%s\nKey: %s (present: %v)\n",
-		c.Name, c.Role, c.MachineID, c.User, strings.Join(c.Addresses, ", "), keyPath(dir), fileExists(keyPath(dir)))
+	out := termout.Stdout()
+	key := keyPath(dir)
+	if !fileExists(key) {
+		key += out.Paint(termout.Red, " (missing)")
+	}
+	out.Heading(c.Name)
+	out.Info("  Role           %s", c.Role)
+	out.Info("  Machine id     %s", c.MachineID)
+	out.Info("  Control plane  %s@%s", c.User, strings.Join(c.Addresses, ", "))
+	out.Info("  Key            %s", key)
 	if c.Role == "client" {
 		if Serves(dir) {
-			fmt.Println("It serves as a worker (jara serve off stops it).")
+			out.Info("  Serves         as a worker too (`jara serve off` stops it)")
 		}
+		fmt.Println()
 		if ServiceStatus != nil {
 			ServiceStatus()
 		}
@@ -74,16 +84,21 @@ func workspacesCommand(dir string) error {
 	if err != nil {
 		return err
 	}
+	out := termout.Stdout()
 	if len(list) == 0 {
-		fmt.Println("No workspaces yet.")
+		out.Info("No workspaces yet.")
+		out.Hint("Make one of a project's folder with `jara add`")
+		return nil
 	}
+	table := out.Table("WORKSPACE", "MACHINE", "SESSION")
 	for _, w := range list {
 		where := "-"
 		if w.Machine != "" {
 			where = w.Machine
 		}
-		fmt.Printf("%-24s %-16s %s\n", w.Name, where, w.Session)
+		table.Row(w.Name, where, w.Session)
 	}
+	table.Flush()
 	return nil
 }
 
@@ -99,7 +114,7 @@ func openNamed(dir string, args []string) error {
 		return err
 	}
 	if f.NArg() > 0 {
-		return fmt.Errorf("use jara open [WORKSPACE|-] [--on MACHINE|here]")
+		return termout.Usage("jara open [WORKSPACE|-] [--on MACHINE|here]")
 	}
 	if workspace == "-" {
 		list, err := Workspaces(dir)
@@ -135,6 +150,6 @@ func healthCommand(dir string) error {
 	if _, err = askControlPlane[wire.UpdateStatus](dir, localRequest{Action: wire.MethodUpdateStatus}); err != nil {
 		return err
 	}
-	fmt.Printf("%s is linked to the control plane\n", c.Name)
+	termout.Stdout().Success("%s is linked to the control plane", c.Name)
 	return nil
 }
