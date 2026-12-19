@@ -69,6 +69,7 @@ func (s *Server) releaseAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 		}
 		s.log.Printf("release %s published for linux/%s", r.Target, arch)
 		s.announce(ctx, artifact)
+		s.pruneReleases(ctx)
 		return nil
 	case "release-retry":
 		p, err := s.updatePlan(ctx)
@@ -196,4 +197,27 @@ func (s *Server) serveRelease(ctx context.Context, l *link, in *wire.Incoming) {
 		}
 	}
 	in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "release %s has no artifact %s", h.Version, h.Name))
+}
+
+// keepReleases is how many of the newest releases the control plane keeps:
+// the one machines update to, and the one before it.
+const keepReleases = 2
+
+// pruneReleases removes the releases older than the newest keepReleases,
+// except the one this control plane runs.
+func (s *Server) pruneReleases(ctx context.Context) {
+	releases, err := s.store.Releases(ctx) // newest first
+	if err != nil {
+		return
+	}
+	for i, r := range releases {
+		if i < keepReleases || r.Version == buildinfo.Version() {
+			continue
+		}
+		if err = s.store.DeleteRelease(ctx, r.Version); err != nil {
+			s.log.Printf("remove release %s: %v", r.Version, err)
+			continue
+		}
+		s.log.Printf("removed the old release %s", r.Version)
+	}
 }

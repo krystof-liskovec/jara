@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 )
@@ -156,4 +157,21 @@ func (s *Store) RetryUpdates(ctx context.Context, version string) (int64, error)
 		return Audit(tx, s.unix(), "owner", "release.retry", version, nil)
 	})
 	return n, err
+}
+
+// DeleteRelease forgets release version and removes its artifacts.
+func (s *Store) DeleteRelease(ctx context.Context, version string) error {
+	if !VersionRE.MatchString(version) {
+		return fmt.Errorf("invalid version %q", version)
+	}
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM releases WHERE version = ?`, version); err != nil {
+			return err
+		}
+		return Audit(tx, s.unix(), "control-plane", "release.delete", version, nil)
+	})
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(s.ReleaseDir(version))
 }

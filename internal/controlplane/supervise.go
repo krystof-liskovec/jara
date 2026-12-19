@@ -27,6 +27,9 @@ import (
 //	versions/pending          the version jara cp upgrade asked for
 //	backups/<time>-<version>/ the store as it was before an upgrade
 //
+// Of the installed releases it keeps those current, previous and pending
+// name, and of the backups the newest keepBackups.
+//
 // To upgrade, the server records versions/pending and exits with
 // exitUpgrade. The supervisor backs up the store, starts the new version and
 // waits for it to answer with that version; a version that stops or does not
@@ -110,6 +113,9 @@ func Supervise(ctx context.Context, home string, logger *log.Logger) error {
 	backup := "" // the store before the version on trial
 	backoff := time.Second
 	for {
+		if backup == "" { // not on trial: nothing in use is old
+			pruneHome(home, logger)
+		}
 		version := readVersion(home, "current")
 		binary := self
 		if version != "" {

@@ -166,6 +166,12 @@ Defaults:
   the latest 50, every `final` checkpoint, and every checkpoint a
   conversation's last event points to, so any kept conversation still has
   matching files. Git garbage collection runs weekly.
+- **Releases**: publishing one removes those older than the two newest
+  (except the one the CP runs), with their files.
+- **The supervisor's files**: installed versions that `current`, `previous`
+  and `pending` do not name, and all but the five newest store backups
+  (and the one a rollback would use), go when the supervisor starts the
+  server outside an upgrade's trial.
 - **Audit rows** older than a year are removed.
 - **Unreferenced blobs** are swept after a day of grace.
 - On workers, copies are caches: a worker may delete a workspace's
