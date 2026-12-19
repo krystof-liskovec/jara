@@ -34,9 +34,10 @@ type claudeSession struct {
 	credentials string // the sign-in the running process started with
 	account     string // the pool account the running process started with
 
-	compacting    bool  // the running turn is Claude Code's /compact
-	contextTokens int64 // tokens in context after the latest model call
-	contextWindow int64 // model context window Claude Code reported
+	compacting    bool        // the running turn is Claude Code's /compact
+	contextTokens int64       // tokens in context after the latest model call
+	contextWindow int64       // model context window Claude Code reported
+	contextUsage  claudeUsage // the latest model call's tokens, for /context
 
 	resolvedModel string            // concrete model Claude Code reported at startup
 	mcpServers    []claudeMCPStatus // the MCP servers it reported at startup

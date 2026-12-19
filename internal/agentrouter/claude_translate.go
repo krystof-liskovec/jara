@@ -108,6 +108,7 @@ func (s *claudeSession) handleLine(raw []byte) {
 		}
 		if usage := line.Message.Usage; usage != nil && s.turnID != "" {
 			s.contextTokens = usage.Input + usage.CacheRead + usage.CacheCreation + usage.Output
+			s.contextUsage = *usage
 			s.reportContext()
 		}
 		var blocks []claudeContentBlock
@@ -261,6 +262,9 @@ func (s *claudeSession) toolStarted(id, name string, input map[string]any) *clau
 		if s.turnID != "" {
 			s.r.notify("item/completed", map[string]any{"threadId": s.thread.ID, "turnId": s.turnID, "item": activity})
 		}
+	case name == "TodoWrite": // shown as the task list, not as a tool call
+		s.reportPlan(input)
+		tool.item = map[string]any{"id": id, "type": "todoList", "status": "inProgress"}
 	case name == "Bash":
 		tool.item = map[string]any{"id": id, "type": "commandExecution", "command": stringField(input, "command"), "status": "inProgress"}
 	case claudeFileTool(name):
@@ -469,7 +473,7 @@ func (s *claudeSession) reportContext() {
 			window = 1000000
 		}
 	}
-	last := map[string]any{"totalTokens": s.contextTokens}
+	last := claudeContextBreakdown(s.contextTokens, s.contextUsage)
 	s.r.notify("thread/tokenUsage/updated", map[string]any{"threadId": s.thread.ID, "turnId": s.turnID,
 		"tokenUsage": map[string]any{"last": last, "total": last, "modelContextWindow": window}})
 }

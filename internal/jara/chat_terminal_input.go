@@ -63,6 +63,10 @@ func (t *chatTerminal) handleKey(event chatTerminalKeyEvent) (done bool, err err
 		u.toggleAutoMode()
 		t.dirty = true
 		return false, nil
+	case event.tasks:
+		u.toggleTaskPlan()
+		t.dirty = true
+		return false, nil
 	case event.interrupt:
 		return t.interrupt()
 	case event.tap != nil:

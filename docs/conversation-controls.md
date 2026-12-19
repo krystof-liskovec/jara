@@ -83,6 +83,24 @@ Prompts typed while a window reconnects wait in that window until it is back.
   not added to the conversation. Codex answers in an ephemeral, read-only fork
   of the thread; Claude Code answers in a forked, unsaved session without tools.
   A completed Plan item is shown in chat.
+- `/review [codex|claude] [FOCUS]` asks the agent not running the
+  conversation (or the one named) for a second opinion on the workspace's
+  uncommitted changes, tracked and untracked; with none, on the commits the
+  branch has that its upstream does not. Uncommitted changes are the default
+  because that is where an agent's work usually is. Like `/btw` it runs beside
+  the conversation and stays out of its context: Codex reviews in an
+  ephemeral read-only thread, Claude Code in an unsaved session that may only
+  read files (Read, Grep, Glob). The prompt asks for correctness bugs first,
+  then risks, as short `path:line` findings; diffs over 96 KiB are cut at a
+  file boundary and the rest named for the reviewer to read itself. The
+  findings show as a "Review by …" block; `/review send` hands them to the
+  conversation's agent to check and fix. A reviewer that is not installed on
+  the machine is named, and the review times out after 10 minutes.
+- The agent's task list (Codex's plan updates; Claude Code's TodoWrite list,
+  which the router reports the same way) is pinned above the input while a
+  turn runs and for 20 seconds after: every step with ✓, ◐ or ☐ on a large
+  screen, one row (`◐ 2/5 · Run the tests`) on a phone. Tapping it, Ctrl+T or
+  `/tasks` opens or closes it.
 - The controls bar shows how much of the model's context window is left once
   the agent reports usage (`◔ Context 72% left`; `/status` shows the token
   counts). `/compact` compacts the context now: Codex runs its compaction, and
@@ -91,6 +109,29 @@ Prompts typed while a window reconnects wait in that window until it is back.
   idles (Codex 25m, Claude Code 55m), before the prompt cache expires, even
   while detached; `/compact idle DURATION` sets the current agent's delay and
   `/compact idle off` disables it. `/clear` starts a new conversation.
+- `/context` shows what fills the context window as far as the agent reports
+  it: the tokens used of the window, and for the latest model call the prompt
+  (with the share reused from the prompt cache) and the answer (with its
+  reasoning tokens for Codex; Claude Code does not report those apart). Codex
+  also reports the conversation's totals. Neither agent reports how the prompt
+  splits into system prompt, tools, files and messages, and `/context` says
+  so. From 70% used it suggests `/compact`.
+- `/compare PROMPT` (or `/race`) runs one prompt with Codex and with Claude
+  Code side by side. The control plane makes two worktrees of this workspace
+  from its latest checkpoint (`NAME-2`, `NAME-3`, as the launcher's "New
+  conversation in a new worktree" does), starts them where it places
+  worktrees, and opens a conversation in each with the prompt on that agent's
+  default model. They appear in the launcher (`/menu`) like any workspace.
+  `/compare status` shows whether each is still working and what it changed
+  since it was made. `/compare pick A|B` asks first, then
+  `/compare pick A yes` brings the chosen worktree's changes, committed or
+  not, into this workspace as uncommitted changes (`git apply`, three-way
+  when needed), and stops and deletes the other worktree. The chosen one
+  stays until you delete it. Its branch is not merged: the worktrees share
+  history only through the control plane's mirror, not this checkout, and
+  agents mostly leave their work uncommitted, so a patch carries it where a
+  merge would not. `/compare forget` drops a run. It needs a window opened
+  through the control plane (the launcher, or `jara` on a client).
 - `/rewind` opens a list of this conversation's prompts (`/rewind N` picks one
   directly). The agent forgets the chosen prompt and everything after it, the
   transcript reloads, and the prompt returns to the input box to edit and send.

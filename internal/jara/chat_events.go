@@ -79,6 +79,8 @@ func (u *chatUI) event(m appMessage) error {
 		return u.acceptChatGoalClear(m.Params)
 	case "thread/tokenUsage/updated":
 		u.acceptChatTokenUsage(m.Params)
+	case "turn/plan/updated":
+		u.acceptChatTaskPlan(m.Params)
 	case "thread/compacted":
 		if p.ThreadID == "" || p.ThreadID == u.thread {
 			u.printRole("progress", "Conversation context compacted.\n")
@@ -191,6 +193,7 @@ func (u *chatUI) event(m appMessage) error {
 		}
 	case "turn/completed":
 		startedAt, finishedAt := u.turnStartedAt, time.Now()
+		u.taskPlan.turnEnded(finishedAt)
 		u.refreshGitDiff()
 		u.alertTurnEnded(p.Turn.Status)
 		u.finishAllReasoningSummaries()

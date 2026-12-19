@@ -32,6 +32,7 @@ type chatViewModel struct {
 	QueuedPrompts     []chatViewLine
 	Agents            []chatViewLine // the subagent strip
 	AgentTargets      []string       // agent shown by each strip line, for taps
+	Plan              []chatViewLine // the pinned task list
 	ComposerTitle     string         // titles the input border, such as the subagent written to
 	QueueEditing      bool
 	QueueEditNumber   int
@@ -120,6 +121,8 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 	// Keep at least three transcript rows for the strip to sit above.
 	agentRows := min(agentLimit, max(0, spare-queueRows-3))
 	queueRows += agentRows // the strip shares the queue's place in the layout
+	planRows := min(len(model.Plan), max(0, spare-queueRows-3))
+	queueRows += planRows
 	completionRows := min(min(chatMenuRows, len(model.Suggestions)), max(0, spare-queueRows))
 	activityRows := 0
 	if model.Activity != "" && spare > queueRows+completionRows {
@@ -175,7 +178,7 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 		frame.Lines[row] = paintChatActivity(chatViewLine{text: " " + fitChatView(line.text, width-2), kind: line.kind}, model, width, palette, color)
 		row++
 	}
-	for _, line := range chatQueueWindow(model.QueuedPrompts, queueRows-agentRows) {
+	for _, line := range chatQueueWindow(model.QueuedPrompts, queueRows-agentRows-planRows) {
 		frame.Lines[row] = paintChatViewLine(" "+fitChatView(line.text, width-2), line.kind, "", false, width, palette, color)
 		row++
 	}
@@ -184,6 +187,11 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 		if target := line.role; target != "" {
 			frame.Targets = append(frame.Targets, chatTapTarget{row: row, from: 0, to: width, action: "agent:" + target})
 		}
+		row++
+	}
+	for _, line := range model.Plan[:planRows] {
+		frame.Lines[row] = paintChatViewLine(" "+fitChatView(line.text, width-2), line.kind, "", false, width, palette, color)
+		frame.Targets = append(frame.Targets, chatTapTarget{row: row, from: 0, to: width, action: "tasks"})
 		row++
 	}
 	row = paintChatSuggestions(&frame, row, model.Suggestions, completionRows, width, palette, color)

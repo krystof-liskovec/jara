@@ -27,6 +27,7 @@ func (u *chatUI) acceptChatTokenUsage(params json.RawMessage) {
 	if json.Unmarshal(params, &update) != nil || update.ThreadID != "" && update.ThreadID != u.thread {
 		return
 	}
+	u.acceptChatTokenBreakdown(params)
 	u.contextUsage.used = update.TokenUsage.Last.TotalTokens
 	if window := update.TokenUsage.ModelContextWindow; window != nil && *window > 0 {
 		u.contextUsage.window = *window
@@ -180,7 +181,8 @@ func (u *chatUI) acceptChatExtraResponse(m appMessage, p chatPending) bool {
 	case chatProjectLocationMethod:
 		u.acceptChatProjectLocation(m)
 	default:
-		return u.acceptChatWorkflowResponse(m, p)
+		return u.acceptChatWorkflowResponse(m, p) ||
+			u.acceptChatToolReply(m, p)
 	}
 	return true
 }
@@ -203,7 +205,8 @@ func (u *chatUI) expireChatExtraRequest(id string, pending chatPending) bool {
 	case "thread/compact/start":
 		u.failChatCompact("no response")
 	default:
-		return u.expireChatWorkflowRequest(id, pending)
+		return u.expireChatWorkflowRequest(id, pending) ||
+			u.expireChatToolRequest(id, pending)
 	}
 	delete(u.pending, id)
 	return true

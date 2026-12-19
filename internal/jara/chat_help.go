@@ -42,6 +42,8 @@ var chatHelpSections = []struct {
 		{"/answer", "N X", "Answer question N with option X or text"},
 		{"/queue", "[run or clear or edit N]", "Inspect or manage queued prompts"},
 		{"/btw", "QUESTION", "Ask a side question; works during a turn and is not saved"},
+		{"/review", "[codex or claude] [FOCUS]", "A second opinion on the changes from the other agent; /review send hands it to this one"},
+		{"/tasks", "", "Open or close the agent's pinned task list (Ctrl+T)"},
 	}},
 	{"Working modes", []chatHelpEntry{
 		{"/plan", "[PROMPT or off or status]", "Use Plan mode for this and later turns"},
@@ -51,6 +53,7 @@ var chatHelpSections = []struct {
 		{"/crunch", "PROMPT", "Work until done, waiting out usage limits; /crunch status or stop manages it"},
 		{"/goalcrunch", "OBJECTIVE", "Like /crunch, until the goal is marked complete"},
 		{"/schedule", "in 30m PROMPT", "Run a prompt later, also when you are away; /schedule list or cancel ID manages them"},
+		{"/compare", "PROMPT", "Run a prompt with Codex and Claude Code in two new worktrees; /compare status, /compare pick A|B"},
 	}},
 	{"Workspace", []chatHelpEntry{
 		{"/diff", "", "Show or hide the changes pane, or list the changes"},
@@ -69,6 +72,7 @@ var chatHelpSections = []struct {
 	}},
 	{"Session", []chatHelpEntry{
 		{"/status", "", "Show where it runs, the connection and its latency, and the turn state"},
+		{"/context", "", "Show what fills the context window, as far as the agent reports it"},
 		{"/alerts", "[on or off]", "Bell and desktop alerts for long turns and pending requests"},
 		{"/notify", "[URL or off or test]", "Push notifications to a phone (ntfy.sh topic or webhook)"},
 		{"/mcp", "", "Show the MCP servers this conversation loaded (the control plane defines them)"},
@@ -90,6 +94,7 @@ var chatHelpKeys = [][2]string{
 	{"F1", "shows this help"},
 	{"F2 · F3", "open the model and reasoning menus; `Shift+↑/↓` raises or lowers reasoning"},
 	{"Shift+Tab", "toggles auto mode"},
+	{"Ctrl+T", "opens or closes the task list pinned above the input"},
 	{"F4", "shows or hides the changes pane"},
 	{"Ctrl+F", "searches the conversation: `Enter` or `n` goes to older matches, `Shift+Enter` or `N` to newer ones"},
 	{"PgUp · PgDn", "scroll the conversation; `End` on the input's end, or `Ctrl+End`, follows new output again"},

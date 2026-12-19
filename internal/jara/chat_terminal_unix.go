@@ -266,6 +266,9 @@ func (t *chatTerminal) tick(now time.Time) error {
 		return err
 	}
 	u.refreshGitDiffWhileShown(now)
+	if u.taskPlan.settle(now) {
+		t.dirty = true
+	}
 	if u.refreshChatProjectLocation(now) {
 		t.dirty = true
 	}

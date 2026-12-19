@@ -70,6 +70,7 @@ func OpenFolderCommand(args []string) error {
 		return err
 	}
 	reconnect := func() (net.Conn, error) { return Window(dir, added.Workspace, false) }
+	shareBackend(dir)
 	return RunWindow(conn, reconnect, "", action == "new")
 }
 

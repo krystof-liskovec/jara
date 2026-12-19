@@ -81,6 +81,15 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 				}
 				continue
 			}
+			if chatCompareRequest(message.Method) {
+				if len(message.ID) > 0 {
+					stateMu.Lock()
+					cwd := state.CWD
+					stateMu.Unlock()
+					answerChatCompare(client, message.ID, message.Method, message.Params, cwd)
+				}
+				continue
+			}
 			if message.Method == chatProjectLocationMethod {
 				if len(message.ID) > 0 {
 					stateMu.Lock()
