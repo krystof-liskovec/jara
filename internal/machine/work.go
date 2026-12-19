@@ -74,8 +74,9 @@ func writeWork(workspace string, files wire.WorkFiles) error {
 }
 
 // syncWork sends workspace's waiting work to the control plane when it
-// changed since it was last sent.
-func (c *checkpointer) syncWork(ctx context.Context, workspace string, epoch int64) {
+// changed since it was last sent: files, when read already (read), or what
+// is on disk.
+func (c *checkpointer) syncWork(ctx context.Context, workspace string, epoch int64, files wire.WorkFiles, read bool) {
 	if c == nil {
 		return
 	}
@@ -83,7 +84,9 @@ func (c *checkpointer) syncWork(ctx context.Context, workspace string, epoch int
 	if control == nil {
 		return
 	}
-	files, _ := readWork(workspace)
+	if !read {
+		files, _ = readWork(workspace)
+	}
 	key, _ := json.Marshal(files)
 	c.mu.Lock()
 	same := c.workSent[workspace] == string(key)

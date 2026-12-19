@@ -260,7 +260,8 @@ action from the owner:
    reason and stops the rollout until `jara cp release retry`.
 
 `jara worker run` is the supervisor: it runs the installed version, or itself
-when none is installed (`versions/current`, `previous`, `confirmed`), restarts
+when none is installed (`versions/current`, `previous`, `confirmed`; other
+installed versions are removed whenever it starts the worker), restarts
 it with backoff when it stops, and ends when the machine is no longer joined
 (revoked). This works the same on bare metal (a system unit runs
 `jara worker run`) and in a container (the entrypoint execs it under `tini`),

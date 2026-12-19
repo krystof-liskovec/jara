@@ -1,0 +1,105 @@
+package controlplane
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"krystof.liskovec/jara/internal/wire"
+)
+
+const nativeBackend = "0000abcd-0000-4000-8000-000000000001"
+
+// upload is a native upload stream, its bodies compressed or not.
+func upload(t *testing.T, batch wire.NativeBatch, bodies [][]byte) *bytes.Buffer {
+	t.Helper()
+	var stream bytes.Buffer
+	if err := wire.WriteJSONLine(&stream, batch); err != nil {
+		t.Fatal(err)
+	}
+	w := wire.NativeBodies(&stream, batch.Zstd)
+	for _, body := range bodies {
+		_, _ = w.Write(body)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return &stream
+}
+
+// get reads what sendNative wrote for h.
+func get(t *testing.T, s *Server, h wire.NativeHeader) (wire.NativeBatch, [][]byte, int) {
+	t.Helper()
+	var out bytes.Buffer
+	if err := s.sendNative(context.Background(), &out, h); err != nil {
+		t.Fatal(err)
+	}
+	size := out.Len()
+	line, err := wire.ReadLine(&out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var batch wire.NativeBatch
+	if err = json.Unmarshal(line, &batch); err != nil {
+		t.Fatal(err)
+	}
+	bodies, err := wire.ReadNativeBodies(&out, batch.Zstd, batch.Sizes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return batch, bodies, size
+}
+
+func TestNativeFilesTravelCompressedAndOnlyWhatIsMissing(t *testing.T) {
+	s, one, _, w := checkpointServer(t)
+	ctx := context.Background()
+	record := []byte(`{"id":"th1","cwd":"/jara-workspace","segments":[]}`)
+	start := []byte(strings.Repeat(`{"line":"the same line again"}`+"\n", 200))
+	more := []byte(`{"turn":2}` + "\n")
+	piece := wire.NativePiece{Conversation: "th1", Agent: "codex", BackendID: nativeBackend, RelPath: "sessions/rollout-" + nativeBackend + ".jsonl"}
+
+	// An older machine's upload, uncompressed; then a compressed one.
+	first := piece
+	first.Size = int64(len(start))
+	batch := wire.NativeBatch{Records: []wire.NativeRecord{{Conversation: "th1", Size: int64(len(record))}}, Files: []wire.NativePiece{first}}
+	h := wire.NativeHeader{Workspace: w.ID, Epoch: 1}
+	if answer, err := s.receiveNative(ctx, one, upload(t, batch, [][]byte{record, start}), h); err != nil || answer.Files[0].Length != int64(len(start)) {
+		t.Fatalf("plain upload: %+v %v", answer, err)
+	}
+	next := piece
+	next.Offset, next.Size, next.Tail = int64(len(start)), int64(len(more)), start[len(start)-64:]
+	batch = wire.NativeBatch{Files: []wire.NativePiece{next}, Zstd: true}
+	if answer, err := s.receiveNative(ctx, one, upload(t, batch, [][]byte{more}), h); err != nil || answer.Files[0].Length != int64(len(start)+len(more)) {
+		t.Fatalf("compressed upload: %+v %v", answer, err)
+	}
+	whole := append(append([]byte(nil), start...), more...)
+
+	// An older machine gets everything whole and plain.
+	batch, bodies, plainSize := get(t, s, wire.NativeHeader{Workspace: w.ID, Epoch: 1, Get: true})
+	if batch.Zstd || batch.Records[0].Kept || batch.Files[0].Offset != 0 || !bytes.Equal(bodies[0], record) || !bytes.Equal(bodies[1], whole) {
+		t.Fatalf("an older machine's get: %+v", batch)
+	}
+	// Compressed, it is smaller.
+	batch, bodies, zstdSize := get(t, s, wire.NativeHeader{Workspace: w.ID, Epoch: 1, Get: true, Zstd: true})
+	if !batch.Zstd || !bytes.Equal(bodies[1], whole) || zstdSize >= plainSize {
+		t.Fatalf("compressed get: %d bytes, plain %d", zstdSize, plainSize)
+	}
+	// A machine that has the record and the start gets the rest.
+	hash := func(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
+	have := &wire.NativeHave{Records: map[string]string{"th1": hash(record)},
+		Files: []wire.NativeHeld{{Conversation: "th1", Agent: "codex", BackendID: nativeBackend, Length: int64(len(start)), SHA256: hash(start)}}}
+	batch, bodies, _ = get(t, s, wire.NativeHeader{Workspace: w.ID, Epoch: 1, Get: true, Zstd: true, Have: have})
+	if !batch.Records[0].Kept || len(bodies[0]) != 0 || batch.Files[0].Offset != int64(len(start)) || !bytes.Equal(bodies[1], more) {
+		t.Fatalf("a get with what the machine has: %+v %q", batch, bodies)
+	}
+	// What does not match is sent whole.
+	have.Records["th1"], have.Files[0].SHA256 = hash([]byte("other")), hash([]byte("other"))
+	batch, bodies, _ = get(t, s, wire.NativeHeader{Workspace: w.ID, Epoch: 1, Get: true, Have: have})
+	if batch.Records[0].Kept || batch.Files[0].Offset != 0 || !bytes.Equal(bodies[1], whole) {
+		t.Fatalf("a get with what differs: %+v", batch)
+	}
+}

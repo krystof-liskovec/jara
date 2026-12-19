@@ -73,6 +73,8 @@ type Welcome struct {
 	// Limited: this machine's Jara is too old for the control plane. It
 	// may upload its offline work and fetch the release, nothing else.
 	Limited bool `json:"limited,omitempty"`
+	// Features name what this CP reads beyond link version 1 (Feature…).
+	Features []string `json:"features,omitempty"`
 }
 
 // SessionState is one session in a heartbeat.

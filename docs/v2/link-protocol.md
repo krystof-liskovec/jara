@@ -120,9 +120,14 @@ The CP answers `welcome`, or an error:
   "server_time":1797400000, "heartbeat_seconds":5, "offline_after_seconds":30,
   "release":{"version":"2.0.1","min_link_version":1,
              "artifact":{"version":"2.0.1","name":"jara-linux-amd64","sha256":"…","size":31154030}},
-  "leases":[{"workspace":"ws-12","epoch":41}]
+  "leases":[{"workspace":"ws-12","epoch":41}],
+  "features":["native-zstd"]
 }}
 ```
+
+`features` names what the CP reads beyond link version 1; `native-zstd`:
+native uploads with compressed bodies (see Checkpoints). An older CP sends
+none, and the machine uploads uncompressed.
 
 - The CP picks the highest version in both ranges. It supports its own version
   N and N−1 in full. An older machine links in **limited mode** at its own
@@ -219,6 +224,11 @@ client runs only what is opened on it by name.
   `<conversation>.acked`. `session.start` carries `conversations`, each
   conversation's last stored seq, so a conversation continued on another
   machine keeps counting. Only workspaces a v2 session runs are journaled.
+  The link checks the journal every 250 ms, but reads a file only when it
+  or its acknowledgement changed, and then only from the first event not
+  yet acknowledged. A journal of a workspace the machine no longer holds,
+  all acknowledged and unchanged for 7 days, is emptied: the file stays,
+  empty, with its time, and `<conversation>.base` keeps the count.
 - Implemented kinds so far: `user.message` (from the prompt sent to the
   agent), `turn.started`, `item.completed` (not the agent's echo of the
   user message) and `turn.completed`.
@@ -232,9 +242,14 @@ client runs only what is opened on it by name.
    the placeholder `/jara-workspace`, at the offset of the CP's copy, plus
    that copy's last 64 bytes. The CP stores a piece only when the offset
    equals its copy's length and the bytes match; otherwise it answers
-   `repair` for that file, and the machine sends the file whole.
-2. It builds the checkpoint commit locally (a temporary index, never the
-   checkout's own; the parent is HEAD, so unpublished commits come along,
+   `repair` for that file, and the machine sends the file whole. When the
+   welcome named `native-zstd`, the batch line says `"zstd":true` and the
+   bodies follow as one zstd stream.
+2. It builds the checkpoint commit locally (an index of Jara's own in the
+   Git directory, `jara/index`, never the checkout's; it is kept between
+   checkpoints so only changed files are hashed again, and starts over from
+   a copy of the checkout's index whenever that changes; the parent is
+   HEAD, so unpublished commits come along,
    and when the index differs from HEAD a second parent records it),
    and pushes it to `refs/jara/<workspace>/checkpoints/<epoch>-<ms>` over a
    `git-receive` stream. Git runs `jara _git-stream` as an `ext::`
@@ -254,7 +269,9 @@ client runs only what is opened on it by name.
 The CP checks that the machine holds the lease at the epoch, and that the
 ref names the commit in the mirror; the answer is `{seq}`. Kinds: `turn`
 (the journal grew while idle), `periodic` (every 20 s during a turn),
-`files` (edits between turns, checked every 20 s), `final` (before the lease
+`files` (edits between turns, checked every 20 s, and while a check finds
+nothing changed twice as long each time, up to 5 minutes, until a turn or
+a change), `final` (before the lease
 ends), `aside` (stale work kept on the CP, never continued from), and
 `offline` (phase 5).
 
@@ -268,7 +285,14 @@ second parent, that commit's tree becomes the index, so what was staged is
 staged again and the rest stays unstaged. Last,
 it fetches the native files (`native` stream with `get`) and installs them
 at its own path; a conversation whose current agent session did not arrive
-continues from a briefing on its transcript.
+continues from a briefing on its transcript. The `get` header may carry
+`have` (`{records: {conversation: sha256}, files: [{conversation, agent,
+backend_id, length, sha256}]}`: the canonical records, and the starts of
+files, the machine has from earlier) and `zstd`. A CP that knows them
+sends a record the machine has as `"kept":true` without a body, of a file
+whose start matches only the rest at `offset`, and the bodies compressed
+(`"zstd":true` on the batch line); the machine joins them to what it has,
+so it ends with the same files. An older CP sends everything whole.
 
 ### Waiting work
 

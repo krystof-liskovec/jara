@@ -65,6 +65,7 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 		go WatchSleep(ctx.Done(), func(bool) { sess.beforeSleep() })
 	}
 	go serveLocal(ctx, dir, current, sess, logger)
+	go sess.housekeep(ctx)
 	delay := backoffFirst
 	for attempt := 0; ; attempt++ {
 		address := c.Addresses[attempt%len(c.Addresses)]
@@ -204,7 +205,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	sess.forgetReported()
 	go sess.serveStreams(ctx, session)
 	go ship(ctx, control, logger, sess.isPending)
-	sess.cp.linked(control)
+	sess.cp.linked(control, welcome)
 	sess.control.Store(control)
 	current.Store(session)
 	defer current.CompareAndSwap(session, nil)
@@ -236,7 +237,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 			return true, fmt.Errorf("the link closed")
 		case <-stateTicker.C:
 			all, changed := sess.states()
-			sess.cp.tick(ctx, all)
+			sess.cp.tick(ctx, all, sess.workRead())
 			for _, st := range changed {
 				if st.State == wire.StateEnded {
 					sess.cp.final(ctx, st.Workspace, st.Epoch) // before the lease ends

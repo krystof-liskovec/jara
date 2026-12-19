@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,7 +17,6 @@ import (
 	"krystof.liskovec/jara/internal/checkpoint"
 	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/journal"
-	"krystof.liskovec/jara/internal/nativestate"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -33,9 +32,11 @@ type checkpointer struct {
 	logger  *log.Logger
 	link    *atomic.Pointer[wire.Session]
 	control atomic.Pointer[wire.Conn]
-	mu      sync.Mutex
-	spaces  map[string]*space
-	visible bool // set work aside on a branch the user sees (a client)
+	// compress: the control plane reads compressed native uploads.
+	compress atomic.Bool
+	mu       sync.Mutex
+	spaces   map[string]*space
+	visible  bool // set work aside on a branch the user sees (a client)
 	// workSent is each workspace's waiting work as last sent; workSyncing
 	// keeps one round of sending at a time.
 	workSent    map[string]string
@@ -52,6 +53,9 @@ type space struct {
 	lastAt time.Time
 	busy   bool
 	mark   int64 // the journal's size at the last turn checkpoint
+	// idle is how long an idle session waits between checkpoints of its
+	// files while they stay the same; zero is checkpointInterval.
+	idle time.Duration
 }
 
 func spacesPath(dir string) string { return filepath.Join(dir, "spaces.json") }
@@ -101,17 +105,21 @@ func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo c
 		}
 		snapshot := checkpoint.Snapshot{Commit: from.Commit, Tree: from.Tree, Head: from.Head, Branch: from.Branch}
 		snapshot.Index = repo.IndexOf(snapshot)
-		stale, err := repo.Stale(snapshot)
+		now, err := repo.Look() // once, for both checks
+		if err != nil {
+			return err
+		}
+		stale, err := repo.StaleNow(snapshot, now)
 		if err != nil {
 			return err
 		}
 		if stale {
-			if err = c.setAside(ctx, p.Workspace, p.Epoch, repo, from.Seq); err != nil {
+			if err = c.setAside(ctx, p.Workspace, p.Epoch, repo, from.Seq, now); err != nil {
 				return err
 			}
 		}
 		// A folder already there (a client's, unchanged) is left as it is.
-		if same, _ := repo.Matches(snapshot); !same {
+		if !repo.MatchesNow(snapshot, now) {
 			if err = repo.Restore(snapshot); err != nil {
 				return fmt.Errorf("restore checkpoint %d: %w", from.Seq, err)
 			}
@@ -131,8 +139,8 @@ func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo c
 // setAside keeps work the checkpoint does not contain: under a local ref,
 // and in the mirror as an aside checkpoint. On a client, whose folders are
 // the user's own, the local ref is a branch, jara/aside-…, that they see.
-func (c *checkpointer) setAside(ctx context.Context, workspace string, epoch int64, repo checkpoint.Repo, seq int64) error {
-	s, err := repo.Take(fmt.Sprintf("Jara: work set aside before continuing from checkpoint %d", seq))
+func (c *checkpointer) setAside(ctx context.Context, workspace string, epoch int64, repo checkpoint.Repo, seq int64, now checkpoint.Snapshot) error {
+	s, err := repo.Commit(now, fmt.Sprintf("Jara: work set aside before continuing from checkpoint %d", seq))
 	if err != nil {
 		return fmt.Errorf("set aside the work here: %w", err)
 	}
@@ -186,12 +194,18 @@ func (c *checkpointer) take(ctx context.Context, workspace string, epoch int64, 
 	if err := c.sendNative(workspace, epoch, sp.Root); err != nil {
 		return fmt.Errorf("send the conversations: %w", err)
 	}
-	if last.Commit != "" {
-		if changed, err := sp.repo().Changed(last); err != nil || !changed {
-			return err
-		}
+	now, err := sp.repo().Look()
+	if err != nil {
+		return err
 	}
-	s, err := sp.repo().Take(fmt.Sprintf("Jara checkpoint (%s)", kind))
+	changed := last.Commit == "" || !now.Same(last)
+	c.mu.Lock()
+	sp.idle = nextIdle(sp.idle, kind, changed)
+	c.mu.Unlock()
+	if !changed {
+		return nil
+	}
+	s, err := sp.repo().Commit(now, fmt.Sprintf("Jara checkpoint (%s)", kind))
 	if err != nil {
 		return err
 	}
@@ -209,15 +223,36 @@ func (c *checkpointer) take(ctx context.Context, workspace string, epoch int64, 
 	return nil
 }
 
-// linked gives the checkpointer the link's control channel.
-func (c *checkpointer) linked(control *wire.Conn) {
+// maxIdleInterval bounds how long an idle session's unchanged files go
+// unchecked.
+var maxIdleInterval = 5 * time.Minute
+
+// nextIdle is the wait before an idle session's next files checkpoint: it
+// doubles from checkpointInterval while a files checkpoint finds nothing
+// changed, up to maxIdleInterval, and starts over once something did.
+func nextIdle(idle time.Duration, kind string, changed bool) time.Duration {
+	switch {
+	case changed:
+		return 0
+	case kind != "files":
+		return idle
+	default:
+		return min(max(idle, checkpointInterval)*2, max(maxIdleInterval, checkpointInterval))
+	}
+}
+
+// linked gives the checkpointer the link's control channel, and what the
+// control plane welcomed it with.
+func (c *checkpointer) linked(control *wire.Conn, welcome wire.Welcome) {
 	if c != nil {
+		c.compress.Store(slices.Contains(welcome.Features, wire.FeatureNativeZstd))
 		c.control.Store(control)
 	}
 }
 
-// tick starts the checkpoints the sessions' states call for.
-func (c *checkpointer) tick(ctx context.Context, states []wire.SessionState) {
+// tick starts the checkpoints the sessions' states call for, and sends
+// the waiting work (as states read it: work) that changed.
+func (c *checkpointer) tick(ctx context.Context, states []wire.SessionState, work map[string]wire.WorkFiles) {
 	if c == nil {
 		return
 	}
@@ -226,7 +261,8 @@ func (c *checkpointer) tick(ctx context.Context, states []wire.SessionState) {
 			defer c.workSyncing.Unlock()
 			for _, st := range states {
 				if c.space(st.Workspace, st.Epoch) != nil {
-					c.syncWork(ctx, st.Workspace, st.Epoch)
+					files, ok := work[st.Workspace]
+					c.syncWork(ctx, st.Workspace, st.Epoch, files, ok)
 				}
 			}
 		}()
@@ -243,12 +279,18 @@ func (c *checkpointer) tick(ctx context.Context, states []wire.SessionState) {
 			size = journal.Size(journal.Root(), st.Workspace)
 		}
 		c.mu.Lock()
+		interval := checkpointInterval
+		if busy {
+			sp.idle = 0
+		} else if sp.idle > 0 {
+			interval = sp.idle
+		}
 		switch {
 		case !busy && (sp.busy || size != sp.mark):
-			kind, sp.mark = "turn", size // a turn ended, seen or not
+			kind, sp.mark, sp.idle = "turn", size, 0 // a turn ended, seen or not
 		case busy && !sp.busy:
 			kind = "periodic" // a turn started: record it, in case this machine goes away
-		case time.Since(sp.lastAt) < checkpointInterval:
+		case time.Since(sp.lastAt) < interval:
 		case busy:
 			kind = "periodic"
 		default:
@@ -276,111 +318,7 @@ func (c *checkpointer) final(ctx context.Context, workspace string, epoch int64)
 	if err := c.take(ctx, workspace, epoch, "final", true); err != nil {
 		c.logger.Printf("workspace %s: final checkpoint: %v", workspace, err)
 	}
-	c.syncWork(ctx, workspace, epoch)
-}
-
-// openNative opens a native stream for the lease.
-func (c *checkpointer) openNative(workspace string, epoch int64, get bool) (io.ReadWriteCloser, error) {
-	link := c.link.Load()
-	if link == nil {
-		return nil, errors.New("not linked")
-	}
-	return link.Open(wire.NativeHeader{Type: wire.StreamNative, Workspace: workspace, Epoch: epoch, Get: get})
-}
-
-// sendNative uploads what the control plane lacks of the workspace's
-// conversations, sending a file whole again when it asks for a repair.
-func (c *checkpointer) sendNative(workspace string, epoch int64, root string) error {
-	path := c.nativePath(workspace)
-	state := nativestate.Load(path)
-	for attempt := 0; attempt < 2; attempt++ {
-		upload, err := nativestate.Collect(state, root, journal.Conversations(journal.Root(), workspace))
-		if err != nil || upload.Empty() {
-			return err
-		}
-		stream, err := c.openNative(workspace, epoch, false)
-		if err != nil {
-			return err
-		}
-		answer, err := exchangeNative(stream, upload)
-		stream.Close()
-		if err != nil {
-			return err
-		}
-		repair := upload.Stored(state, answer)
-		if err = state.Save(path); err != nil || !repair {
-			return err
-		}
-	}
-	return nil
-}
-
-func exchangeNative(stream io.ReadWriter, upload *nativestate.Upload) (wire.NativeAnswer, error) {
-	var answer wire.NativeAnswer
-	if err := wire.WriteJSONLine(stream, upload.Batch); err != nil {
-		return answer, err
-	}
-	for _, body := range upload.Bodies {
-		if _, err := stream.Write(body); err != nil {
-			return answer, err
-		}
-	}
-	line, err := wire.ReadLine(stream)
-	if err != nil {
-		return answer, err
-	}
-	if err = json.Unmarshal(line, &answer); err != nil {
-		return answer, err
-	}
-	if answer.Error != "" {
-		return answer, errors.New(answer.Error)
-	}
-	return answer, nil
-}
-
-// fetchNative installs the workspace's conversations from the control plane.
-func (c *checkpointer) fetchNative(workspace string, epoch int64, root string) error {
-	stream, err := c.openNative(workspace, epoch, true)
-	if err != nil {
-		return err
-	}
-	defer stream.Close()
-	line, err := wire.ReadLine(stream)
-	if err != nil {
-		return err
-	}
-	var batch wire.NativeBatch
-	if err = json.Unmarshal(line, &batch); err != nil {
-		return err
-	}
-	var bodies [][]byte
-	for _, size := range nativeSizes(batch) {
-		if size < 0 || size > wire.MaxNativeBody {
-			return fmt.Errorf("a native body of %d bytes is too large", size)
-		}
-		body := make([]byte, size)
-		if _, err = io.ReadFull(stream, body); err != nil {
-			return err
-		}
-		bodies = append(bodies, body)
-	}
-	path := c.nativePath(workspace)
-	state := nativestate.Load(path)
-	if err = nativestate.Install(state, root, batch, bodies); err != nil {
-		return err
-	}
-	return state.Save(path)
-}
-
-func nativeSizes(batch wire.NativeBatch) []int64 {
-	var sizes []int64
-	for _, r := range batch.Records {
-		sizes = append(sizes, r.Size)
-	}
-	for _, f := range batch.Files {
-		sizes = append(sizes, f.Size)
-	}
-	return sizes
+	c.syncWork(ctx, workspace, epoch, wire.WorkFiles{}, false)
 }
 
 // adopt records workspace at epoch in repo for a session started offline:

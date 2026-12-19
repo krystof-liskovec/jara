@@ -20,10 +20,11 @@ const shipBatch = 500
 // session wrote while the link was down goes first, as one queue.
 func ship(ctx context.Context, control *wire.Conn, logger *log.Logger, waiting func(workspace string) bool) {
 	root := journal.Root()
+	reader := journal.NewReader(root) // reads only what changed since
 	ticker := time.NewTicker(shipInterval)
 	defer ticker.Stop()
 	for {
-		for shipOnce(ctx, control, root, logger, waiting) {
+		for shipOnce(ctx, control, root, reader, logger, waiting) {
 		}
 		select {
 		case <-ctx.Done():
@@ -37,8 +38,8 @@ func ship(ctx context.Context, control *wire.Conn, logger *log.Logger, waiting f
 
 // shipOnce sends one round of batches and reports whether more may wait.
 // A workspace waiting (added offline, not yet told) is left for later.
-func shipOnce(ctx context.Context, control *wire.Conn, root string, logger *log.Logger, waiting func(string) bool) bool {
-	batches, err := journal.Pending(root, shipBatch)
+func shipOnce(ctx context.Context, control *wire.Conn, root string, reader *journal.Reader, logger *log.Logger, waiting func(string) bool) bool {
+	batches, err := reader.Pending(shipBatch)
 	if err != nil {
 		logger.Printf("read the journal: %v", err)
 	}

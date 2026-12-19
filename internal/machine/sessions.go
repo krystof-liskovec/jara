@@ -67,8 +67,13 @@ type sessions struct {
 	// started marks held leases whose session was started: one still
 	// preparing (cloning) has no session yet, which is not an ended one.
 	started map[string]bool
-	last    map[string]string
-	cp      *checkpointer // nil when checking a link
+	// ended is when each workspace's lease here ended (Unix seconds), for
+	// evicting a worker's unused copies; 0 once they are.
+	ended map[string]int64
+	last  map[string]string
+	// work is each running session's waiting work as states last read it.
+	work map[string]wire.WorkFiles
+	cp   *checkpointer // nil when checking a link
 	// sleeping asks the link to drain before the machine sleeps; it closes
 	// the channel sent once done.
 	sleeping chan chan struct{}
@@ -79,13 +84,15 @@ type leaseFile struct {
 	Held    map[string]bool           `json:"held"`
 	Offline map[string]bool           `json:"offline,omitempty"`
 	Pending map[string]wire.AddParams `json:"pending,omitempty"`
+	Ended   map[string]int64          `json:"ended,omitempty"`
 }
 
 func leasesPath(dir string) string { return filepath.Join(dir, "leases.json") }
 
 func newSessions(dir string, host Host, logger *log.Logger) *sessions {
 	s := &sessions{dir: dir, host: host, logger: logger, epochs: map[string]int64{}, held: map[string]bool{}, offline: map[string]bool{},
-		pending: map[string]wire.AddParams{}, started: map[string]bool{}, last: map[string]string{}, sleeping: make(chan chan struct{})}
+		pending: map[string]wire.AddParams{}, started: map[string]bool{}, ended: map[string]int64{}, last: map[string]string{}, work: map[string]wire.WorkFiles{},
+		sleeping: make(chan chan struct{})}
 	var saved leaseFile
 	if data, err := os.ReadFile(leasesPath(dir)); err == nil && json.Unmarshal(data, &saved) == nil {
 		for w, e := range saved.Epochs {
@@ -102,13 +109,21 @@ func newSessions(dir string, host Host, logger *log.Logger) *sessions {
 			// reporting it ended releases the lease.
 			s.held[w], s.started[w] = h, h
 		}
+		for w, at := range saved.Ended {
+			s.ended[w] = at
+		}
+	}
+	for w := range s.epochs {
+		if _, ok := s.ended[w]; !ok && !s.held[w] {
+			s.ended[w] = time.Now().Unix() // ended before this was recorded
+		}
 	}
 	return s
 }
 
 // save writes the leases; the caller holds mu.
 func (s *sessions) save() error {
-	return fsutil.WriteJSON(leasesPath(s.dir), leaseFile{Epochs: s.epochs, Held: s.held, Offline: s.offline, Pending: s.pending})
+	return fsutil.WriteJSON(leasesPath(s.dir), leaseFile{Epochs: s.epochs, Held: s.held, Offline: s.offline, Pending: s.pending, Ended: s.ended})
 }
 
 func staleEpoch(workspace string, have, got int64) error {
@@ -124,6 +139,7 @@ func (s *sessions) admit(workspace string, epoch int64) error {
 	}
 	s.epochs[workspace], s.held[workspace] = epoch, true
 	delete(s.started, workspace)
+	delete(s.ended, workspace)
 	return s.save()
 }
 
@@ -144,6 +160,9 @@ func (s *sessions) current(workspace string, epoch int64) error {
 func (s *sessions) drop(workspace string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.held[workspace] {
+		s.ended[workspace] = time.Now().Unix()
+	}
 	delete(s.held, workspace)
 	delete(s.started, workspace)
 	delete(s.last, workspace)
@@ -312,6 +331,12 @@ func (s *sessions) reconcile(ctx context.Context, leases []wire.Lease, resumed m
 
 // states reports the held sessions, and which changed since the last call.
 func (s *sessions) states() (all, changed []wire.SessionState) {
+	work := map[string]wire.WorkFiles{}
+	defer func() {
+		s.mu.Lock()
+		s.work = work
+		s.mu.Unlock()
+	}()
 	for workspace, epoch := range s.startedNow() {
 		state := wire.StateEnded
 		if s.host != nil {
@@ -319,7 +344,7 @@ func (s *sessions) states() (all, changed []wire.SessionState) {
 		}
 		st := wire.SessionState{Workspace: workspace, Epoch: epoch, State: state, Busy: state == wire.StateBusy}
 		if state != wire.StateEnded {
-			_, st.Pending = readWork(workspace)
+			work[workspace], st.Pending = readWork(workspace)
 		}
 		all = append(all, st)
 		s.mu.Lock()
@@ -330,6 +355,13 @@ func (s *sessions) states() (all, changed []wire.SessionState) {
 		s.mu.Unlock()
 	}
 	return all, changed
+}
+
+// workRead is the waiting work the last states call read, by workspace.
+func (s *sessions) workRead() map[string]wire.WorkFiles {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.work
 }
 
 // serveStreams accepts the control plane's session streams.

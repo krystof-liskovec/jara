@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
@@ -75,10 +76,63 @@ func agentVersions() map[string]string {
 	out := map[string]string{}
 	for agent := range agentEnv {
 		if path, ok := agentBinary(agent); ok {
-			out[agent] = agentVersion(path)
+			out[agent] = cachedAgentVersion(path)
 		}
 	}
 	return out
+}
+
+// installedAgents lists the agents with a CLI sessions can run.
+func installedAgents() []string {
+	var out []string
+	for agent := range agentEnv {
+		if _, ok := agentBinary(agent); ok {
+			out = append(out, agent)
+		}
+	}
+	return out
+}
+
+// versionCache keeps what each agent CLI said its version is, by its
+// resolved path, while that file stays the same, for versionTTL (a shim
+// may run another version without changing): asking runs it, and a link
+// that comes back again and again would ask each time.
+var versionCache = struct {
+	sync.Mutex
+	byPath map[string]cachedVersion
+}{byPath: map[string]cachedVersion{}}
+
+type cachedVersion struct {
+	size    int64
+	mod     time.Time
+	at      time.Time
+	version string
+}
+
+const versionTTL = 10 * time.Minute
+
+func cachedAgentVersion(path string) string {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return agentVersion(path)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return agentVersion(path)
+	}
+	versionCache.Lock()
+	cached, ok := versionCache.byPath[resolved]
+	versionCache.Unlock()
+	if ok && cached.size == info.Size() && cached.mod.Equal(info.ModTime()) && time.Since(cached.at) < versionTTL {
+		return cached.version
+	}
+	version := agentVersion(path)
+	if version != "unknown" {
+		versionCache.Lock()
+		versionCache.byPath[resolved] = cachedVersion{size: info.Size(), mod: info.ModTime(), at: time.Now(), version: version}
+		versionCache.Unlock()
+	}
+	return version
 }
 
 // agentVersion asks an agent CLI for its version: the first word with two

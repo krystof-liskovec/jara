@@ -61,6 +61,7 @@ func (s *sessions) startOffline(ctx context.Context, f Added) error {
 	s.cp.adopt(f.Workspace, epoch, checkpoint.Repo{Root: f.Path, GitDir: f.GitDir})
 	s.mu.Lock()
 	s.held[f.Workspace], s.offline[f.Workspace] = true, true
+	delete(s.ended, f.Workspace)
 	err := s.save()
 	s.mu.Unlock()
 	if err != nil {

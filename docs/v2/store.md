@@ -183,10 +183,17 @@ Defaults:
   server outside an upgrade's trial.
 - **Audit rows** older than a year are removed.
 - **Unreferenced blobs** are swept after a day of grace.
-- On workers, copies are caches: a worker may delete a workspace's
-  checkout and native files once its lease is gone for 7 days; the CP
-  restores them on the next placement. A client's own files are the user's
-  and are never deleted by Jara.
+- On workers, copies are caches: a worker deletes a workspace's checkout,
+  native files, journal and records once its lease is gone for 7 days and
+  the CP acknowledged its journal (events set aside for a repair stay); the
+  CP restores them on the next placement. A client's own files are the
+  user's and are never deleted by Jara.
+- **Machine journals**: on every machine, a journal of a workspace it no
+  longer holds is emptied once the CP acknowledged it all and it did not
+  change for 7 days.
+- **A worker's installed versions**: those `versions/current`, `previous`
+  and `confirmed` do not name go whenever the supervisor starts the
+  worker.
 
 Sources:
 [Claude Code `.claude` directory and cleanup](https://code.claude.com/docs/en/claude-directory),

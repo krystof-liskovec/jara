@@ -2,6 +2,8 @@ package controlplane
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -77,7 +79,7 @@ func (s *Server) serveNative(ctx context.Context, l *link, in *wire.Incoming) {
 	}
 	defer in.Close()
 	if h.Get {
-		if err = s.sendNative(ctx, in, h.Workspace); err != nil {
+		if err = s.sendNative(ctx, in, h); err != nil {
 			s.log.Printf("%s: send the native files of %s: %v", l.machine.Name, h.Workspace, err)
 		}
 		return
@@ -100,16 +102,13 @@ func (s *Server) receiveNative(ctx context.Context, l *link, in io.Reader, h wir
 	if err = json.Unmarshal(line, &batch); err != nil {
 		return answer, fmt.Errorf("invalid native batch")
 	}
-	body := func(size int64) ([]byte, error) {
-		if size < 0 || size > wire.MaxNativeBody {
-			return nil, fmt.Errorf("a native body of %d bytes is too large", size)
-		}
-		data := make([]byte, size)
-		_, err := io.ReadFull(in, data)
-		return data, err
+	bodies, done, err := wire.NativeBodyReader(in, batch.Zstd)
+	if err != nil {
+		return answer, err
 	}
+	defer done()
 	for _, r := range batch.Records {
-		data, err := body(r.Size)
+		data, err := wire.ReadNativeBody(bodies, r.Size)
 		if err != nil {
 			return answer, err
 		}
@@ -118,7 +117,7 @@ func (s *Server) receiveNative(ctx context.Context, l *link, in io.Reader, h wir
 		}
 	}
 	for _, piece := range batch.Files {
-		data, err := body(piece.Size)
+		data, err := wire.ReadNativeBody(bodies, piece.Size)
 		if err != nil {
 			return answer, err
 		}
@@ -137,8 +136,10 @@ func (s *Server) receiveNative(ctx context.Context, l *link, in io.Reader, h wir
 	return answer, nil
 }
 
-// sendNative writes the workspace's records and native files.
-func (s *Server) sendNative(ctx context.Context, w io.Writer, workspace string) error {
+// sendNative writes the workspace's records and native files: of what the
+// machine said it has (h.Have), only what it lacks.
+func (s *Server) sendNative(ctx context.Context, w io.Writer, h wire.NativeHeader) error {
+	workspace := h.Workspace
 	files, err := s.store.NativeFiles(ctx, workspace)
 	if err != nil {
 		return err
@@ -154,11 +155,24 @@ func (s *Server) sendNative(ctx context.Context, w io.Writer, workspace string) 
 	for _, f := range files {
 		ids[f.Conversation] = true
 	}
-	var batch wire.NativeBatch
+	var have wire.NativeHave
+	if h.Have != nil {
+		have = *h.Have
+	}
+	held := map[string]wire.NativeHeld{}
+	for _, f := range have.Files {
+		held[f.Conversation+"/"+f.Agent+"/"+f.BackendID] = f
+	}
+	batch := wire.NativeBatch{Zstd: h.Zstd}
 	var bodies [][]byte
 	for id := range ids {
 		record, err := os.ReadFile(s.store.RecordPath(id))
 		if err != nil {
+			continue
+		}
+		if hash, ok := have.Records[id]; ok && hash == sha256Hex(record) {
+			batch.Records = append(batch.Records, wire.NativeRecord{Conversation: id, Kept: true})
+			bodies = append(bodies, nil)
 			continue
 		}
 		batch.Records = append(batch.Records, wire.NativeRecord{Conversation: id, Size: int64(len(record))})
@@ -170,17 +184,28 @@ func (s *Server) sendNative(ctx context.Context, w io.Writer, workspace string) 
 			return err
 		}
 		data = data[:min(int64(len(data)), f.Length)]
+		var offset int64
+		if start, ok := held[f.Conversation+"/"+f.Agent+"/"+f.BackendID]; ok && start.Length > 0 &&
+			start.Length <= int64(len(data)) && sha256Hex(data[:start.Length]) == start.SHA256 {
+			offset, data = start.Length, data[start.Length:]
+		}
 		batch.Files = append(batch.Files, wire.NativePiece{Conversation: f.Conversation, Agent: f.Agent,
-			BackendID: f.BackendID, RelPath: f.RelPath, Size: int64(len(data))})
+			BackendID: f.BackendID, RelPath: f.RelPath, Offset: offset, Size: int64(len(data))})
 		bodies = append(bodies, data)
 	}
 	if err = wire.WriteJSONLine(w, batch); err != nil {
 		return err
 	}
+	out := wire.NativeBodies(w, batch.Zstd)
 	for _, b := range bodies {
-		if _, err = w.Write(b); err != nil {
+		if _, err = out.Write(b); err != nil {
 			return err
 		}
 	}
-	return nil
+	return out.Close()
+}
+
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }

@@ -13,7 +13,6 @@
 package journal
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -79,6 +78,10 @@ type Writer struct {
 	dir  string
 	mu   sync.Mutex
 	next map[string]int64 // conversation → its next seq
+	// epoch is the epoch file's value as last read, while it stays the
+	// same file (epochAt).
+	epoch   int64
+	epochAt os.FileInfo
 }
 
 // Open returns the workspace's writer, or nil when the workspace is not
@@ -111,7 +114,7 @@ func (w *Writer) Append(conversation, kind string, data any) error {
 		}
 		seq = max(last, readInt(filepath.Join(w.dir, conversation+".base"))) + 1
 	}
-	line, _ := json.Marshal(wire.Event{Seq: seq, At: time.Now().Unix(), Epoch: readInt(filepath.Join(w.dir, "epoch")), Kind: kind, Data: raw})
+	line, _ := json.Marshal(wire.Event{Seq: seq, At: time.Now().Unix(), Epoch: w.currentEpoch(), Kind: kind, Data: raw})
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return err
@@ -128,6 +131,21 @@ func (w *Writer) Append(conversation, kind string, data any) error {
 	}
 	w.next[conversation] = seq + 1
 	return nil
+}
+
+// currentEpoch is the epoch the session runs at, read again only when the
+// epoch file changed; the caller holds w.mu.
+func (w *Writer) currentEpoch() int64 {
+	path := filepath.Join(w.dir, "epoch")
+	info, err := os.Stat(path)
+	if err == nil && w.epochAt != nil && unchanged(w.epochAt, info) {
+		return w.epoch
+	}
+	w.epoch, w.epochAt = readInt(path), info
+	if err != nil {
+		w.epochAt = nil
+	}
+	return w.epoch
 }
 
 // lastSeq reads the last complete event of a journal file, cutting a torn
@@ -165,70 +183,9 @@ type Batch struct {
 }
 
 // Pending lists, per conversation, the next batch to send: up to max
-// events after the acknowledged seq.
-func Pending(root string, max int) ([]Batch, error) {
-	workspaces, err := os.ReadDir(root)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var out []Batch
-	for _, ws := range workspaces {
-		if !ws.IsDir() || !validName(ws.Name()) {
-			continue
-		}
-		dir := filepath.Join(root, ws.Name())
-		files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
-		for _, file := range files {
-			conversation := strings.TrimSuffix(filepath.Base(file), ".jsonl")
-			if !validName(conversation) {
-				continue
-			}
-			acked := max64(readInt(filepath.Join(dir, conversation+".acked")), readInt(filepath.Join(dir, conversation+".base")))
-			b, err := readBatch(file, acked, max)
-			if err != nil {
-				return out, err
-			}
-			if len(b.Events) > 0 {
-				b.Workspace, b.Conversation = ws.Name(), conversation
-				out = append(out, b)
-			}
-		}
-	}
-	return out, nil
-}
-
-func max64(a, b int64) int64 {
-	if a > b {
-		return a
-	}
-	return b
-}
-
-func readBatch(file string, acked int64, max int) (Batch, error) {
-	f, err := os.Open(file)
-	if err != nil {
-		return Batch{}, err
-	}
-	defer f.Close()
-	var b Batch
-	lines := bufio.NewScanner(f)
-	lines.Buffer(make([]byte, 64<<10), 64<<20)
-	for lines.Scan() {
-		var e wire.Event
-		if json.Unmarshal(lines.Bytes(), &e) != nil || e.Seq <= acked {
-			continue
-		}
-		if len(b.Events) > 0 && (e.Epoch != b.Epoch || len(b.Events) == max) {
-			break
-		}
-		b.Epoch = e.Epoch
-		b.Events = append(b.Events, e)
-	}
-	return b, lines.Err()
-}
+// events after the acknowledged seq. A Reader does it again without
+// reading what it read before.
+func Pending(root string, max int) ([]Batch, error) { return NewReader(root).Pending(max) }
 
 // Ack records that the CP stored conversation's events up to seq.
 func Ack(root, workspace, conversation string, seq int64) error {

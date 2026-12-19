@@ -9,11 +9,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"krystof.liskovec/jara/internal/buildinfo"
+	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/fsutil"
 )
 
@@ -24,6 +26,8 @@ import (
 //	versions/current          the version to run ("" or missing: itself)
 //	versions/previous         the version to go back to
 //	versions/confirmed        the last version that linked to the CP
+//
+// Other installed versions are removed when the supervisor starts a worker.
 //
 // A worker that installed an update exits with exitUpdated; the supervisor
 // starts the new version. One that exits before it ever linked is rolled
@@ -56,6 +60,7 @@ func Supervise(ctx context.Context, dir string, logger *log.Logger) error {
 	adoptSelf(dir, logger)
 	backoff := time.Second
 	for {
+		pruneVersions(dir, logger) // no worker runs now
 		version := readVersion(dir, "current")
 		binary := self
 		if version != "" {
@@ -122,6 +127,24 @@ func adoptSelf(dir string, logger *log.Logger) {
 	_ = os.MkdirAll(versionsDir(dir), 0700)
 	_ = writeVersion(dir, "current", "")
 	_ = writeVersion(dir, "self", self)
+}
+
+// pruneVersions removes the installed releases that current, previous and
+// confirmed do not name; each update installs one, and these are the ones
+// the supervisor may start. It runs while no worker does.
+func pruneVersions(dir string, logger *log.Logger) {
+	keep := []string{readVersion(dir, "current"), readVersion(dir, "previous"), readVersion(dir, "confirmed")}
+	entries, _ := os.ReadDir(versionsDir(dir))
+	for _, e := range entries {
+		if !e.IsDir() || !cpstore.VersionRE.MatchString(e.Name()) || slices.Contains(keep, e.Name()) {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(versionsDir(dir), e.Name())); err != nil {
+			logger.Printf("remove the old version %s: %v", e.Name(), err)
+			continue
+		}
+		logger.Printf("removed the old version %s", e.Name())
+	}
 }
 
 func orSelf(version string) string {

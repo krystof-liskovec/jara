@@ -44,6 +44,12 @@ type Sent struct {
 type State struct {
 	Files   map[string]Sent   `json:"files"`
 	Records map[string]string `json:"records"` // conversation → sha256 of the record sent
+	// Rollouts are where Codex rollouts were found, relative to CodexHome
+	// (thread ID → path), so the sessions are walked again only for one
+	// not seen yet or no longer there.
+	Rollouts map[string]string `json:"rollouts,omitempty"`
+	walked   map[string]string // this round's walk of the sessions
+	changed  bool              // Rollouts changed since Load
 }
 
 func key(conversation, agent, backend string) string {
@@ -62,11 +68,44 @@ func Load(path string) *State {
 	if s.Records == nil {
 		s.Records = map[string]string{}
 	}
+	if s.Rollouts == nil {
+		s.Rollouts = map[string]string{}
+	}
 	return s
 }
 
 // Save writes the state to path.
-func (s *State) Save(path string) error { return fsutil.WriteJSON(path, s) }
+func (s *State) Save(path string) error {
+	s.changed = false
+	return fsutil.WriteJSON(path, s)
+}
+
+// Changed says whether s learned something worth saving since Load or
+// Save, though nothing was sent.
+func (s *State) Changed() bool { return s.changed }
+
+// rollout finds the Codex rollout of thread id: where it was last, while
+// it is there, or else in one walk of the sessions per round.
+func (s *State) rollout(id string) (string, bool) {
+	if rel, ok := s.Rollouts[id]; ok {
+		if info, err := os.Stat(filepath.Join(portable.CodexHome(), filepath.FromSlash(rel))); err == nil && info.Mode().IsRegular() {
+			return rel, true
+		}
+	}
+	if s.walked == nil {
+		s.walked = portable.IndexCodexRollouts()
+	}
+	rel, ok := s.walked[id]
+	if s.Rollouts[id] != rel {
+		if ok {
+			s.Rollouts[id] = rel
+		} else {
+			delete(s.Rollouts, id)
+		}
+		s.changed = true
+	}
+	return rel, ok
+}
 
 // file is one native file of a conversation on this machine.
 type file struct {
@@ -74,7 +113,7 @@ type file struct {
 }
 
 // files lists a conversation's native files here, existing or not.
-func files(thread *agentrouter.Thread, rollouts func() map[string]string) []file {
+func files(thread *agentrouter.Thread, rollout func(id string) (string, bool)) []file {
 	var out []file
 	seen := map[string]bool{}
 	for _, segment := range thread.Segments {
@@ -90,7 +129,7 @@ func files(thread *agentrouter.Thread, rollouts func() map[string]string) []file
 					local: portable.ClaudeSessionPath(thread.CWD, segment.BackendID)})
 			}
 		case protocol.AgentCodex:
-			if rel, ok := rollouts()[segment.BackendID]; ok {
+			if rel, ok := rollout(segment.BackendID); ok {
 				out = append(out, file{agent: segment.Agent, backend: segment.BackendID, rel: rel,
 					local: filepath.Join(portable.CodexHome(), filepath.FromSlash(rel))})
 			}
@@ -116,13 +155,7 @@ func (u *Upload) Empty() bool { return len(u.Batch.Files) == 0 && len(u.Batch.Re
 // root.
 func Collect(s *State, root string, conversations []string) (*Upload, error) {
 	u := &Upload{records: map[string]string{}}
-	var index map[string]string
-	rollouts := func() map[string]string {
-		if index == nil {
-			index = portable.IndexCodexRollouts()
-		}
-		return index
-	}
+	s.walked = nil // a new round
 	for _, conversation := range conversations {
 		thread := agentrouter.LoadThread(conversation)
 		if thread == nil || len(thread.Segments) == 0 {
@@ -139,7 +172,7 @@ func Collect(s *State, root string, conversations []string) (*Upload, error) {
 			u.Bodies = append(u.Bodies, record)
 			u.records[conversation] = hash
 		}
-		for _, f := range files(thread, rollouts) {
+		for _, f := range files(thread, s.rollout) {
 			if err = u.add(s, conversation, f, root); err != nil {
 				return nil, err
 			}
@@ -253,6 +286,9 @@ func Install(s *State, root string, batch wire.NativeBatch, bodies [][]byte) err
 			var err error
 			if dest, err = portable.CodexRolloutDestination(piece.RelPath, piece.BackendID); err != nil {
 				continue
+			}
+			if rel, err := filepath.Rel(portable.CodexHome(), dest); err == nil {
+				s.Rollouts[piece.BackendID] = filepath.ToSlash(rel)
 			}
 		default:
 			continue

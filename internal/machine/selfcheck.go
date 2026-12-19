@@ -28,10 +28,7 @@ func updateFailurePath(dir string) string  { return filepath.Join(versionsDir(di
 // expectAgents records the agents a worker has before it updates, and
 // those it is to have pinned.
 func expectAgents(dir string, pins map[string]string) error {
-	var agents []string
-	for agent := range agentVersions() {
-		agents = append(agents, agent)
-	}
+	agents := installedAgents()
 	for agent := range pins {
 		if !slices.Contains(agents, agent) {
 			agents = append(agents, agent)
