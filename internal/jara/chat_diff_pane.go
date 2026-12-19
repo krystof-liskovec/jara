@@ -39,6 +39,8 @@ type chatDiffState struct {
 	// output, where /diff lists the changes instead.
 	screenWidth, screenHeight int
 	git                       chatGitDiff // uncommitted changes, in a Git workspace
+	built                     chatDiffBuilt
+	painted                   chatDiffPaint
 }
 
 // recordFileChanges keeps the newest changes for the pane. Live changes
@@ -142,7 +144,9 @@ type chatDiffLine struct {
 	spans      []chatSyntaxSpan // highlighted code after the diff marker
 }
 
-func chatDiffLines(d *chatDiffState, width int) []chatDiffLine {
+// buildChatDiffLines lays out every row of the pane; chatDiffLines keeps the
+// result while the changes stay the same.
+func buildChatDiffLines(d *chatDiffState) []chatDiffLine {
 	changes := d.visible()
 	added, removed := 0, 0
 	for _, change := range changes {
@@ -221,8 +225,13 @@ func renderChatDiffPane(d *chatDiffState, width, height int, now time.Time, moti
 			}
 		}
 	}
+	title := overlayRight(lines[0].text, chatDiffPaneSuffix(d, width, height), width)
+	still := !motion || d.arrived.IsZero() || elapsed >= chatFlashLength
+	key := chatDiffPaintKey{generation: d.built.generation, start: start, width: width, height: height, palette: palette, color: color, title: title}
+	if still && d.painted.key == key {
+		return append([]string(nil), d.painted.rows...)
+	}
 	out := make([]string, height)
-	out[0] = paintChatDiffLine(lines[0], width, 0, palette, color)
 	for row := 1; row < height; row++ {
 		index := start + row - 1
 		line := chatDiffLine{kind: "pane-blank"}
@@ -235,8 +244,10 @@ func renderChatDiffPane(d *chatDiffState, width, height int, now time.Time, moti
 		}
 		out[row] = paintChatDiffLine(line, width, flash, palette, color)
 	}
-	title := overlayRight(lines[0].text, chatDiffPaneSuffix(d, width, height), width)
 	out[0] = paintChatDiffLine(chatDiffLine{text: title, kind: "pane-title"}, width, 0, palette, color)
+	if still {
+		d.painted.key, d.painted.rows = key, append(d.painted.rows[:0], out...)
+	}
 	return out
 }
 

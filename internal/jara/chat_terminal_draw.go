@@ -16,20 +16,26 @@ type chatScreenState struct {
 	lines         []string
 	width, height int
 	cursorShown   bool
+	cursorRow     int
+	cursorCol     int
+
+	oldCells, newCells []chatCell // reused while comparing rows
 }
 
 func (t *chatTerminal) redraw(now time.Time) error {
-	err := t.draw()
+	err := t.drawAt(now)
 	t.lastDraw, t.dirty = now, false
 	return err
 }
 
-func (t *chatTerminal) draw() error {
+func (t *chatTerminal) draw() error { return t.drawAt(time.Now()) }
+
+func (t *chatTerminal) drawAt(now time.Time) error {
 	width, height, err := term.GetSize(int(t.output.Fd()))
 	if err != nil {
 		width, height = 80, 24
 	}
-	frame := t.frame(max(1, width), max(1, height), time.Now())
+	frame := t.frame(max(1, width), max(1, height), now)
 	t.targets = frame
 	_, err = io.WriteString(t.output, t.screen.update(frame, max(1, width), max(1, height)))
 	return err
@@ -110,34 +116,42 @@ func (t *chatTerminal) suggestions() []chatCompletionChoice {
 }
 
 // update returns the escape sequences that turn the previous frame into
-// this one.
+// this one: only the cells that changed, and nothing at all when the frame
+// looks the same.
 func (s *chatScreenState) update(frame chatFrame, width, height int) string {
 	var screen strings.Builder
-	// Synchronized updates keep capable terminals from showing half a frame.
-	screen.WriteString("\x1b[?2026h")
 	fullRedraw := s.width != width || s.height != height || len(s.lines) != len(frame.Lines)
 	if fullRedraw {
 		screen.WriteString("\x1b[2J")
 	}
 	for index, line := range frame.Lines {
-		if !fullRedraw && s.lines[index] == line {
-			continue
+		switch {
+		case fullRedraw:
+			fmt.Fprintf(&screen, "\x1b[%d;1H", index+1)
+			screen.WriteString(line)
+		case s.lines[index] != line:
+			screen.WriteString(s.chatRowChange(index, s.lines[index], line))
 		}
-		fmt.Fprintf(&screen, "\x1b[%d;1H", index+1)
-		screen.WriteString(line)
 	}
+	wroteRows := screen.Len() > 0
 	if frame.CursorRow >= 0 {
-		fmt.Fprintf(&screen, "\x1b[%d;%dH", frame.CursorRow+1, frame.CursorCol+1)
+		if wroteRows || !s.cursorShown || s.cursorRow != frame.CursorRow || s.cursorCol != frame.CursorCol {
+			fmt.Fprintf(&screen, "\x1b[%d;%dH", frame.CursorRow+1, frame.CursorCol+1)
+		}
 		if !s.cursorShown {
 			screen.WriteString("\x1b[?25h")
 			s.cursorShown = true
 		}
-	} else {
+	} else if s.cursorShown || fullRedraw {
 		screen.WriteString("\x1b[?25l")
 		s.cursorShown = false
 	}
-	screen.WriteString("\x1b[?2026l")
+	s.cursorRow, s.cursorCol = frame.CursorRow, frame.CursorCol
 	s.lines = append(s.lines[:0], frame.Lines...)
 	s.width, s.height = width, height
-	return screen.String()
+	if screen.Len() == 0 {
+		return ""
+	}
+	// Synchronized updates keep capable terminals from showing half a frame.
+	return "\x1b[?2026h" + screen.String() + "\x1b[?2026l"
 }

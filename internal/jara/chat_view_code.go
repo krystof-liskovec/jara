@@ -73,7 +73,7 @@ func chatCodeLines(raw string, width int, role, code string) []chatViewLine {
 func paintChatTranscriptLine(lead string, line chatViewLine, width int, palette menuPalette, color bool) string {
 	text := lead + line.text
 	if len(line.spans) == 0 || !color || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" || line.codeStart > len(line.text) {
-		return paintChatViewLine(fitChatView(text, width), line.kind, line.role, false, width, palette, color)
+		return paintChatFittedLine(fitChatView(text, width), line.kind, line.role, false, width, palette, color)
 	}
 	if !strings.HasPrefix(line.kind, "code") {
 		return paintChatInline(lead+line.text[:line.codeStart], line, width, palette)

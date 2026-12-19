@@ -21,6 +21,10 @@ type chatTerminalOutput struct {
 	agent     string
 	viewDirty bool
 	viewLines []chatViewLine
+	// viewStarts holds where each entry's rows begin in viewLines, for the
+	// entries laid out last time; nil when everything needs laying out.
+	viewStarts  []int
+	viewTrimmed bool // whether viewLines starts with the trimmed notice
 
 	expanded map[string]bool // tool calls opened with a click; kept across ClearChat
 	toolSeq  int             // names tool calls that came without an ID
@@ -37,6 +41,13 @@ type chatTerminalEntry struct {
 	hasLine bool
 	inCode  string        // open code fence info, "" outside code
 	tool    *chatToolCall // set when the entry is one tool call
+	breaks  int           // newlines in text, which a tool call's row counts
+
+	// The entry's rows as last laid out, kept while it does not change.
+	header    []chatViewLine
+	headerDay int // the day the header's timestamp was written on
+	view      []chatViewLine
+	viewWidth int // 0 when the rows need laying out again
 }
 
 func (o *chatTerminalOutput) Write(data []byte) (int, error) {
@@ -93,8 +104,10 @@ func (o *chatTerminalOutput) appendTo(entry *chatTerminalEntry, text string) {
 	}
 	entry.text.WriteString(text)
 	entry.bytes += len(text)
+	entry.breaks += strings.Count(text, "\n")
 	o.bytes += len(text)
 	entry.appendVisual(text, max(1, o.width))
+	entry.viewWidth = 0
 	o.enforceLimit()
 	o.viewDirty = true
 }
@@ -132,7 +145,7 @@ func (e *chatTerminalEntry) appendVisual(text string, width int) {
 
 func (e *chatTerminalEntry) reflow(width int) {
 	text := e.text.String()
-	e.lines = nil
+	e.lines, e.viewWidth = nil, 0
 	e.pending.Reset()
 	e.hasLine = false
 	e.inCode = ""
@@ -166,6 +179,7 @@ func (o *chatTerminalOutput) enforceLimit() {
 		return
 	}
 	for o.bytes > chatTranscriptLimit {
+		o.viewStarts = nil // the entries move up
 		if len(o.entries) > 1 {
 			o.bytes -= o.entries[0].bytes
 			o.entries[0] = nil
@@ -187,28 +201,55 @@ func (o *chatTerminalOutput) enforceLimit() {
 		entry.bytes -= trim
 		entry.text.Reset()
 		entry.text.WriteString(text)
+		entry.breaks = strings.Count(text, "\n")
 		entry.reflow(max(1, o.width))
 		o.trimmed = true
 		break
 	}
 }
 
+// transcriptLines lays out the transcript. Entries that did not change
+// since the last call keep their rows, so streaming a reply only lays out
+// the reply.
 func (o *chatTerminalOutput) transcriptLines(width int) []chatViewLine {
 	o.setWidth(width)
 	if !o.viewDirty {
 		return o.viewLines
 	}
-	lines := make([]chatViewLine, 0, 2+len(o.entries)*2)
-	previousRole := ""
-	if o.trimmed {
-		lines = append(lines,
-			chatViewLine{text: "• Jara", kind: "role-system"},
-			chatViewLine{text: "  Earlier output was trimmed to keep this session responsive.", kind: "body"},
-		)
-		previousRole = "system"
+	// Keep the rows of the entries before the first one that changed.
+	from := 0
+	if o.viewTrimmed == o.trimmed && len(o.viewStarts) <= len(o.entries) {
+		from = len(o.viewStarts)
+		for index, entry := range o.entries[:from] {
+			if entry.viewWidth != width {
+				from = index
+				break
+			}
+		}
 	}
-	previousAgent := ""
-	for _, entry := range o.entries {
+	var lines []chatViewLine
+	previousRole, previousAgent := "", ""
+	if from > 0 {
+		keep := len(o.viewLines)
+		if from < len(o.viewStarts) {
+			keep = o.viewStarts[from]
+		}
+		lines = o.viewLines[:keep]
+		previousRole, previousAgent = o.entries[from-1].role, o.entries[from-1].agent
+	} else {
+		lines = make([]chatViewLine, 0, 2+len(o.entries)*2)
+		if o.trimmed {
+			lines = append(lines,
+				chatViewLine{text: "• Jara", kind: "role-system"},
+				chatViewLine{text: "  Earlier output was trimmed to keep this session responsive.", kind: "body"},
+			)
+			previousRole = "system"
+		}
+	}
+	starts := o.viewStarts[:min(from, len(o.viewStarts))]
+	day := chatTranscriptDay(time.Now())
+	for _, entry := range o.entries[from:] {
+		starts = append(starts, len(lines))
 		// Entries of one message share its header: tool calls in a row, or
 		// a message around a folded row. Other entries of a role always
 		// start a new message, since text of the same role joins the last.
@@ -217,17 +258,41 @@ func (o *chatTerminalOutput) transcriptLines(width int) []chatViewLine {
 			lines = append(lines, chatViewLine{kind: "message-gap"})
 		}
 		if !continued {
-			header := expandChatTranscript([]chatViewMessage{{Role: entry.role, At: entry.at, Agent: entry.agent}}, width)
-			lines = append(lines, header...)
+			lines = append(lines, entry.headerLines(day, width)...)
 		}
 		previousRole, previousAgent = entry.role, entry.agent
-		if entry.tool != nil {
-			lines = append(lines, o.toolLines(entry, width)...)
-			continue
-		}
-		lines = append(lines, entry.bodyLines(width)...)
+		lines = append(lines, o.entryLines(entry, width)...)
 	}
-	o.viewLines = lines
+	o.viewLines, o.viewStarts, o.viewTrimmed = lines, starts, o.trimmed
 	o.viewDirty = false
 	return o.viewLines
+}
+
+// chatTranscriptDay identifies a day, on which headers show only the time
+// of today's messages.
+func chatTranscriptDay(now time.Time) int {
+	return now.Year()*1000 + now.YearDay()
+}
+
+// headerLines returns the entry's message header, written again when the
+// day changes.
+func (e *chatTerminalEntry) headerLines(day, width int) []chatViewLine {
+	if e.header == nil || e.headerDay != day {
+		e.header = expandChatTranscript([]chatViewMessage{{Role: e.role, At: e.at, Agent: e.agent}}, width)
+		e.headerDay = day
+	}
+	return e.header
+}
+
+// entryLines returns the entry's rows below its header.
+func (o *chatTerminalOutput) entryLines(entry *chatTerminalEntry, width int) []chatViewLine {
+	if entry.viewWidth != width {
+		if entry.tool != nil {
+			entry.view = o.toolLines(entry, width)
+		} else {
+			entry.view = entry.bodyLines(width)
+		}
+		entry.viewWidth = width
+	}
+	return entry.view
 }

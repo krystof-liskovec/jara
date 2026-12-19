@@ -12,9 +12,7 @@ import (
 
 func renderCompactChatView(model chatViewModel, width, height int, palette menuPalette, color bool) chatFrame {
 	frame := chatFrame{Lines: make([]string, height), CursorRow: -1}
-	for row := range frame.Lines {
-		frame.Lines[row] = paintChatViewLine(strings.Repeat(" ", width), "canvas", "", false, width, palette, color)
-	}
+	fillChatCanvas(frame.Lines, width, palette, color)
 	if height == 0 {
 		return frame
 	}
@@ -59,6 +57,7 @@ func renderCompactChatView(model chatViewModel, width, height int, palette menuP
 			line = visibleHistory[index]
 		}
 		frame.Lines[row] = paintChatTranscriptLine("", line, width, palette, color)
+		frame.Twinkle = frame.Twinkle || line.kind == "welcome-mark"
 		row++
 	}
 	row += separatorRows

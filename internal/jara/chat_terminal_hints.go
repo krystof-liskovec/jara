@@ -29,17 +29,29 @@ func handleChatPaneKey(d *chatDiffState, event chatTerminalKeyEvent, output *os.
 	d.scroll = max(0, d.scroll-event.paneScroll) // the offset counts up from the newest change
 }
 
+// chatRemoteFrameStep paces the busy animation over SSH, where every frame
+// crosses the network: about 8 frames a second, in step with the spinner.
+const chatRemoteFrameStep = 120 * time.Millisecond
+
+// chatRemoteTerminal reports whether the terminal is reached over SSH.
+func chatRemoteTerminal() bool {
+	return os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != ""
+}
+
 // chatAnimationFrame returns the current animation frame, or -1 when nothing
-// on screen is animating, so idle sessions do not redraw.
-func chatAnimationFrame(u *chatUI, motion bool, now time.Time) int {
+// on screen is animating, so idle sessions do not redraw. twinkle says the
+// welcome mark is on screen; remote slows the busy animation.
+func chatAnimationFrame(u *chatUI, motion, twinkle, remote bool, now time.Time) int {
 	switch {
-	case u.busy && motion:
+	case u.busy && motion && !remote:
 		return int(now.UnixMilli() / chatShimmerStep.Milliseconds())
+	case u.busy && motion:
+		return int(now.UnixMilli() / chatRemoteFrameStep.Milliseconds())
 	case u.busy:
 		return int(now.UnixMilli() / 120)
 	case motion && u.diff.animating(now):
 		return int(now.UnixMilli() / 16)
-	case motion:
+	case motion && twinkle:
 		return int(now.UnixMilli() / chatTwinklePace.Milliseconds())
 	}
 	return -1
