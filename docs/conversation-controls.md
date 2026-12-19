@@ -118,6 +118,14 @@ Prompts typed while a window reconnects wait in that window until it is back.
   branch `/pr` refuses: start the work in a new worktree from the launcher
   ("New conversation in a new worktree"), or move it to a branch with
   `!git switch -c jara/NAME`. Jara does not make branches by itself.
+- `/test [COMMAND]` runs the tests in the workspace, for up to 15 minutes:
+  COMMAND, else the command `/test set COMMAND` remembered for the workspace
+  (`/test set` alone forgets it), else one found from the project: `go.mod`
+  (`go test ./...`), a `package.json` test script (`npm test`, or pnpm or
+  yarn by their lock files), `Cargo.toml` (`cargo test`), pytest
+  configuration (`pytest`), or a Makefile `test` target (`make test`). A pass
+  is reported; on a failure the last 200 lines (at most 16 KB) of the output
+  go to the agent as a prompt asking it to fix the cause.
 - `@` lists the workspace's files; `@folder/` lists that folder (dotfiles after `.`), other text adds fuzzy
   search. Enter or Tab inserts `@path`; a folder inserts `@folder/` and lists it.
 - Images join a prompt as `[Image #N]` placeholders: paste or drop an image

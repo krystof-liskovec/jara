@@ -63,6 +63,7 @@ var chatHelpSections = []struct {
 		{"/redo", "", "Put back the files the last /undo restored"},
 		{"/commit", "[MESSAGE]", "Commit all changes; without MESSAGE the agent writes the message"},
 		{"/pr", "[TITLE]", "Push this branch and open a pull request on GitHub, GitLab, Gitea or Forgejo"},
+		{"/test", "[COMMAND or set COMMAND]", "Run the tests; when they fail, the agent is asked to fix them"},
 	}},
 	{"Session", []chatHelpEntry{
 		{"/status", "", "Show where it runs, the connection and its latency, and the turn state"},
