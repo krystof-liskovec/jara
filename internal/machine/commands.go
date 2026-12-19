@@ -41,6 +41,8 @@ func Command(args []string) (handled bool, err error) {
 		return true, accessCommand(dir, args[0], args[1:])
 	case "workspaces":
 		return true, workspacesCommand(dir)
+	case "auth":
+		return true, authCommand(dir, args[1:])
 	case "leave":
 		return true, leaveCommand(dir, args[1:])
 	case "_health": // a container health check: the link is up

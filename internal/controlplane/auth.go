@@ -23,7 +23,8 @@ const authUsage = `jara cp auth: the provider logins the control plane holds
 
   jara cp auth status     which logins the control plane has
   jara cp auth codex      sign the token keeper in to ChatGPT (device code)
-  jara cp auth claude     store a token from claude setup-token (read from stdin)
+  jara cp auth claude     sign a Claude subscription in (a link to open, a code to paste),
+                          or store a token from claude setup-token piped in
   jara cp auth git HOST [--username U]   store an HTTPS token for a Git host (read from stdin)
   jara cp auth remove NAME               forget a login (codex, claude, git:HOST)
 `
@@ -118,11 +119,16 @@ func authCodex(home string) error {
 
 // authClaude stores a setup-token token, typed (hidden) or piped in.
 func authClaude(home string) error {
-	token, err := readSecret("Run claude setup-token (anywhere), then paste the token here: ")
+	token, err := signInClaude(home)
 	if err != nil {
-		return fmt.Errorf("pipe the token from claude setup-token into jara cp auth claude")
+		fmt.Fprintf(os.Stderr, "The sign-in did not finish (%v).\n", err)
 	}
-	if token == "" || strings.ContainsAny(token, " \t\r\n") {
+	if token == "" {
+		if token, err = readSecret("Run claude setup-token (anywhere), then paste the token here: "); err != nil {
+			return fmt.Errorf("pipe the token from claude setup-token into jara cp auth claude")
+		}
+	}
+	if !validSetupToken(token) {
 		return fmt.Errorf("that does not look like a token from claude setup-token")
 	}
 	if _, err := Admin(home, AdminRequest{Command: "credential-set", Target: "claude", Role: "setup-token", Value: token}); err != nil {

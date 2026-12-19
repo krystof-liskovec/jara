@@ -54,7 +54,8 @@ You log in as its `cp` user with your SSH key; everything else is done there:
 ssh -p 2222 cp@cp.lan
 jara cp invite --client --name laptop   # a code for this workstation
 jara cp auth codex          # sign the control plane in (device code)
-jara cp auth claude         # store a claude setup-token
+jara cp auth claude         # sign Claude in: open the link, paste the code back
+                            # (or on a client: jara auth claude, with its browser)
 jara cp auth git github.com # a token for HTTPS Git hosts
 jara cp config set git-name "Your Name"
 jara cp config set git-email you@example.com

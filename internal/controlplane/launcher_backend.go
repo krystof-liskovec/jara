@@ -191,7 +191,7 @@ func (a LauncherAction) Do(b LauncherBackend) (string, error) {
 // plane's host does, and no more.
 func (s *Server) serveClientAdmin(ctx context.Context, l *link, in *wire.Incoming, raw json.RawMessage) {
 	var r AdminRequest
-	if err := json.Unmarshal(raw, &r); err != nil || !LauncherCommands[r.Command] {
+	if err := json.Unmarshal(raw, &r); err != nil || !(LauncherCommands[r.Command] || clientSetsClaudeToken(r)) {
 		in.Refuse(wire.Errorf(wire.ReasonNotPermitted, "a client's launcher cannot run %q", r.Command))
 		return
 	}
@@ -203,6 +203,8 @@ func (s *Server) serveClientAdmin(ctx context.Context, l *link, in *wire.Incomin
 	answer := AdminAnswer{}
 	if err := s.admin(ctx, r, &answer); err != nil {
 		answer.Error = err.Error()
+	} else if clientSetsClaudeToken(r) {
+		s.log.Printf("%s: set the Claude Code token (jara auth claude)", l.machine.Name)
 	} else if r.Command == "stop" || r.Command == "workspace-delete" || r.Command == "folder-add" || r.Command == "workspace-branch" {
 		s.log.Printf("%s: %s %s", l.machine.Name, r.Command, r.Target)
 	}

@@ -118,6 +118,8 @@ Any machine:
                                           client also installs the service keeping its link
   jara status                             what this machine joined, and its link
   jara leave [--yes] [--force]            leave the control plane and delete Jara's data here
+  jara auth claude                        sign Claude in with this machine's browser; the
+                                          control plane keeps the token for every session
   jara version
 
 Setting up (deploy/README.md: Docker Compose or systemd on each host):

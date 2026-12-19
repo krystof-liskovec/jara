@@ -35,6 +35,12 @@ v1 already accepts a `setup-token` token (`jara auth claude`).
 session's credential lease delivers it, and the machine starts `claude` with
 it on a file descriptor. Nothing refreshes it; the owner renews it
 (`jara cp auth claude`) before it expires, and the CP warns ahead of that.
+Jara drives the sign-in itself: it runs `claude setup-token` in a hidden
+terminal (on the CP, its PATH's Claude Code or the package it keeps for its
+platform), shows the sign-in link, passes on the code the page gives and
+stores the token it prints. On a client, `jara auth claude` does the same
+with the client's Claude Code and browser and sends the token over the link;
+that is the one credential a client may set.
 
 ### Codex
 
