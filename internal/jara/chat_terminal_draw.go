@@ -83,13 +83,14 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 	}
 	search := t.searchView(transcript, transcriptWidth, searchRows)
 	agentLines, agentTargets := chatAgentStrip(u, now)
+	planLines := u.taskPlan.viewLines(height < chatShortScreenRows)
 	composerTitle := ""
 	vimMode := editor.vim
 	if agent := u.viewedAgent(); agent != nil {
 		composerTitle = chatAgentComposerLabel(agent)
 	}
 	frame := renderChatView(chatViewModel{
-		TranscriptLines: transcript, Agents: agentLines, AgentTargets: agentTargets, ComposerTitle: composerTitle,
+		TranscriptLines: transcript, Agents: agentLines, AgentTargets: agentTargets, Plan: planLines, ComposerTitle: composerTitle,
 		Composer: composerText, CursorByte: composerCursor, VimMode: vimMode, ProjectLocation: u.chatProjectLocation(),
 		CursorLine: cursorLine, CursorColumn: cursorColumn, Suggestions: suggestions,
 		ScrollOffset: t.scrollOffset, Activity: activity, ActivityElapsed: elapsed,

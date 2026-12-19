@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"krystof.liskovec/jara/internal/agentrouter"
 )
@@ -81,6 +82,107 @@ func TestChatReviewSendHandsTheFindingsToTheMainAgent(t *testing.T) {
 	}
 }
 
+// The task list sits above the input: all steps on a large screen, one
+// row on a phone; a tap or Ctrl+T flips it, and it leaves after the turn.
+func TestChatTaskPlanPinsTheStepsAboveTheInput(t *testing.T) {
+	u := &chatUI{thread: "t1"}
+	u.acceptChatTaskPlan(json.RawMessage(`{"threadId":"t1","turnId":"x","plan":[{"step":"Read the code","status":"completed"},` +
+		`{"step":"Run the tests","status":"inProgress"},{"step":"Fix the bug","status":"pending"}]}`))
+	u.acceptChatTaskPlan(json.RawMessage(`{"threadId":"other","plan":[]}`)) // another conversation's
+	phone := u.taskPlan.viewLines(true)
+	if len(phone) != 1 || phone[0].text != "◐ 2/3 · Run the tests  ▸" || phone[0].kind != "queued-prompt-edit" {
+		t.Fatalf("phone row %+v", phone)
+	}
+	open := u.taskPlan.viewLines(false)
+	want := []string{"Tasks 1/3 done  ▾", "  ✓ Read the code", "  ◐ Run the tests", "  ☐ Fix the bug"}
+	if len(open) != len(want) {
+		t.Fatalf("open list %+v", open)
+	}
+	for i, line := range open {
+		if line.text != want[i] {
+			t.Fatalf("row %d = %q, want %q", i, line.text, want[i])
+		}
+	}
+	if again := u.taskPlan.viewLines(false); &again[0] != &open[0] {
+		t.Fatal("an unchanged list was built again")
+	}
+	u.toggleTaskPlan()
+	if lines := u.taskPlan.viewLines(false); len(lines) != 1 {
+		t.Fatalf("closed on a large screen: %+v", lines)
+	}
+	if lines := u.taskPlan.viewLines(true); len(lines) != 4 {
+		t.Fatalf("opened on a phone: %+v", lines)
+	}
+
+	frame := renderChatView(chatViewModel{Plan: u.taskPlan.viewLines(true), Composer: ""}, 60, 24, menuPalette{}, false)
+	row := -1
+	for i, line := range frame.Lines {
+		if strings.Contains(line, "◐ Run the tests") {
+			row = i
+		}
+	}
+	if row < 0 || frame.target(row, 3) != "tasks" {
+		t.Fatalf("the list is not shown or not tappable:\n%s", strings.Join(frame.Lines, "\n"))
+	}
+
+	ended := time.Now()
+	u.taskPlan.turnEnded(ended)
+	if u.taskPlan.settle(ended.Add(time.Second)) || u.taskPlan.viewLines(true) == nil {
+		t.Fatal("the list left right after the turn")
+	}
+	if !u.taskPlan.settle(ended.Add(chatTaskPlanLinger)) || u.taskPlan.viewLines(true) != nil {
+		t.Fatal("the list stayed after the turn")
+	}
+}
+
+func TestChatTaskPlanWindowsLongListsAndSaysWhenDone(t *testing.T) {
+	var p chatTaskPlan
+	u := &chatUI{thread: "t"}
+	var steps []string
+	for i := range 12 {
+		status := "completed"
+		if i == 9 {
+			status = "inProgress"
+		} else if i > 9 {
+			status = "pending"
+		}
+		steps = append(steps, `{"step":"step `+string(rune('a'+i))+`","status":"`+status+`"}`)
+	}
+	u.acceptChatTaskPlan(json.RawMessage(`{"threadId":"t","plan":[` + strings.Join(steps, ",") + `]}`))
+	p = u.taskPlan
+	lines := p.viewLines(false)
+	if len(lines) != chatTaskPlanRows || !strings.Contains(strings.Join(chatViewLineTexts(lines), "|"), "◐ step j") ||
+		!strings.HasPrefix(lines[len(lines)-1].text, "  … ") {
+		t.Fatalf("long list %q", chatViewLineTexts(lines))
+	}
+	u.acceptChatTaskPlan(json.RawMessage(`{"threadId":"t","plan":[{"step":"one","status":"completed"},{"step":"two","status":"completed"}]}`))
+	if lines := u.taskPlan.viewLines(true); lines[0].text != "✓ 2/2 · all done  ▸" {
+		t.Fatalf("finished list %q", lines[0].text)
+	}
+}
+
 func chatTestReview() *agentrouter.ReviewResult {
 	return &agentrouter.ReviewResult{Review: "- main.go:3 — broken() does nothing", Agent: "claude", Scope: "uncommitted changes"}
+}
+
+func chatViewLineTexts(lines []chatViewLine) []string {
+	var out []string
+	for _, line := range lines {
+		out = append(out, line.text)
+	}
+	return out
+}
+
+func TestCtrlTOpensTheTaskList(t *testing.T) {
+	term, _ := newTestChatTerminal(t)
+	term.u.thread = "thread-test"
+	term.u.acceptChatTaskPlan(json.RawMessage(`{"plan":[{"step":"a","status":"pending"},{"step":"b","status":"pending"}]}`))
+	typeChatKeys(t, term, "\x14")
+	if !term.u.taskPlan.toggled {
+		t.Fatal("Ctrl+T did not flip the task list")
+	}
+	typeChatKeys(t, term, "\x06")
+	if term.u.taskPlan.toggled != true || !term.search.active {
+		t.Fatal("Ctrl+F no longer searches")
+	}
 }

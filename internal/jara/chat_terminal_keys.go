@@ -24,6 +24,7 @@ type chatTerminalKeyEvent struct {
 	agentStep     int // show the next (1) or previous (-1) agent's transcript
 	reasoningStep int
 	autoMode      bool // Shift+Tab toggles auto mode
+	tasks         bool // Ctrl+T opens or closes the task list
 	interrupt     bool
 	withKey       bool    // an Escape that came with the next key, perhaps as Alt
 	leave         bool    // Ctrl+D: leave on an empty input box, else delete
@@ -93,8 +94,8 @@ func (p *chatTerminalKeyParser) feed(data []byte) []chatTerminalKeyEvent {
 		case 0x04:
 			events = append(events, chatTerminalKeyEvent{leave: true})
 			p.buffer = p.buffer[1:]
-		case 0x06: // Ctrl+F searches the transcript
-			events = append(events, chatTerminalKeyEvent{find: true})
+		case 0x06, 0x14: // Ctrl+F searches the transcript; Ctrl+T opens or closes the task list
+			events = append(events, chatTerminalKeyEvent{find: b == 0x06, tasks: b == 0x14})
 			p.buffer = p.buffer[1:]
 		case 0x16: // Ctrl+V attaches an image from the clipboard
 			events = append(events, editorEvent(chatEditorClipboardImage))

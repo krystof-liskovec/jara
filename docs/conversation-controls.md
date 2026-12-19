@@ -86,6 +86,11 @@ Prompts typed while a window reconnects wait in that window until it is back.
   findings show as a "Review by …" block; `/review send` hands them to the
   conversation's agent to check and fix. A reviewer that is not installed on
   the machine is named, and the review times out after 10 minutes.
+- The agent's task list (Codex's plan updates; Claude Code's TodoWrite list,
+  which the router reports the same way) is pinned above the input while a
+  turn runs and for 20 seconds after: every step with ✓, ◐ or ☐ on a large
+  screen, one row (`◐ 2/5 · Run the tests`) on a phone. Tapping it, Ctrl+T or
+  `/tasks` opens or closes it.
 - The controls bar shows how much of the model's context window is left once
   the agent reports usage (`◔ Context 72% left`; `/status` shows the token
   counts). `/compact` compacts the context now: Codex runs its compaction, and

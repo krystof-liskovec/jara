@@ -1,11 +1,13 @@
 package jara
 
-// The agent tools: /review (a second opinion from the other agent). Their commands and replies
+// The agent tools: /review (a second opinion from the other agent), the
+// pinned task list. Their commands and replies
 // register here so the shared dispatchers stay short.
 
 // chatAgentTools is the state these tools keep in the interface.
 type chatAgentTools struct {
-	review chatReviewState
+	review   chatReviewState
+	taskPlan chatTaskPlan
 }
 
 // chatToolReply handles the reply to a request a tool made, and gives up
@@ -19,6 +21,7 @@ var chatToolReplies = map[string]chatToolReply{}
 
 func init() {
 	chatExtraCommands["/review"] = (*chatUI).runChatReviewCommand
+	chatExtraCommands["/tasks"] = func(u *chatUI, _ string) error { u.toggleTaskPlan(); return nil }
 	chatToolReplies[chatReviewMethod] = chatToolReply{accept: (*chatUI).acceptChatReview, expire: func(u *chatUI, _ chatPending) {
 		u.review.running = false
 		u.printRole("system", "The review got no reply in time.\n")

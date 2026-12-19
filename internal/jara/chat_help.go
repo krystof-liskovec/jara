@@ -42,6 +42,7 @@ var chatHelpSections = []struct {
 		{"/queue", "[run or clear or edit N]", "Inspect or manage queued prompts"},
 		{"/btw", "QUESTION", "Ask a side question; works during a turn and is not saved"},
 		{"/review", "[codex or claude] [FOCUS]", "A second opinion on the changes from the other agent; /review send hands it to this one"},
+		{"/tasks", "", "Open or close the agent's pinned task list (Ctrl+T)"},
 	}},
 	{"Working modes", []chatHelpEntry{
 		{"/plan", "[PROMPT or off or status]", "Use Plan mode for this and later turns"},
@@ -81,6 +82,7 @@ var chatHelpKeys = [][2]string{
 	{"F1", "shows this help"},
 	{"F2 · F3", "open the model and reasoning menus; `Shift+↑/↓` raises or lowers reasoning"},
 	{"Shift+Tab", "toggles auto mode"},
+	{"Ctrl+T", "opens or closes the task list pinned above the input"},
 	{"F4", "shows or hides the changes pane"},
 	{"Ctrl+F", "searches the conversation: `Enter` or `n` goes to older matches, `Shift+Enter` or `N` to newer ones"},
 	{"PgUp · PgDn", "scroll the conversation; `End` on the input's end, or `Ctrl+End`, follows new output again"},

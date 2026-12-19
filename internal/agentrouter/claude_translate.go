@@ -261,6 +261,9 @@ func (s *claudeSession) toolStarted(id, name string, input map[string]any) *clau
 		if s.turnID != "" {
 			s.r.notify("item/completed", map[string]any{"threadId": s.thread.ID, "turnId": s.turnID, "item": activity})
 		}
+	case name == "TodoWrite": // shown as the task list, not as a tool call
+		s.reportPlan(input)
+		tool.item = map[string]any{"id": id, "type": "todoList", "status": "inProgress"}
 	case name == "Bash":
 		tool.item = map[string]any{"id": id, "type": "commandExecution", "command": stringField(input, "command"), "status": "inProgress"}
 	case claudeFileTool(name):
