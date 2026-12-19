@@ -10,12 +10,8 @@
 package checkpoint
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 )
 
@@ -45,22 +41,8 @@ type Repo struct {
 
 // git runs a Git command in r and returns its trimmed output.
 func (r Repo) git(env []string, args ...string) (string, error) {
-	cmd := exec.Command("git", append([]string{"-C", r.Root}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
-	if r.GitDir != "" {
-		cmd.Env = append(cmd.Env, "GIT_DIR="+r.GitDir, "GIT_WORK_TREE="+r.Root)
-	}
-	cmd.Env = append(cmd.Env, env...)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		message := strings.TrimSpace(stderr.String())
-		if message == "" {
-			message = err.Error()
-		}
-		return "", fmt.Errorf("git %s: %s", args[0], message)
-	}
-	return strings.TrimSpace(stdout.String()), nil
+	out, err := r.gitRaw(env, nil, args...)
+	return strings.TrimSpace(string(out)), err
 }
 
 // Git runs a Git command in r, for callers that move checkpoints.
@@ -94,44 +76,12 @@ func (r Repo) head() (commit, branch string, err error) {
 	return commit, branch, nil
 }
 
-// tree writes the working tree and the index as tree objects, through a
-// copy of the index so the repository's own index is never changed. The
-// index's tree is empty when it equals HEAD's, or has unmerged entries.
-func (r Repo) tree() (worktree, index string, err error) {
-	gitDir, err := r.git(nil, "rev-parse", "--absolute-git-dir")
-	if err != nil {
-		return "", "", err
-	}
-	scratch, err := os.MkdirTemp(gitDir, "jara-index-")
-	if err != nil {
-		return "", "", err
-	}
-	defer os.RemoveAll(scratch)
-	indexFile := filepath.Join(scratch, "index")
-	if data, readErr := os.ReadFile(filepath.Join(gitDir, "index")); readErr == nil {
-		// A copy keeps the stat cache, so unchanged files are not rehashed.
-		if err = os.WriteFile(indexFile, data, 0600); err != nil {
-			return "", "", err
-		}
-	}
-	env := []string{"GIT_INDEX_FILE=" + indexFile}
-	if staged, writeErr := r.git(env, "write-tree"); writeErr == nil {
-		if head, _ := r.git(nil, "rev-parse", "--verify", "--quiet", "HEAD^{tree}"); staged != head && staged != emptyTree {
-			index = staged
-		}
-	}
-	if _, err = r.git(env, "add", "--all", "--", ":/"); err != nil {
-		return "", "", err
-	}
-	worktree, err = r.git(env, "write-tree")
-	return worktree, index, err
-}
-
 // emptyTree is Git's tree with nothing in it.
 const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
-// Take records the working tree.
-func (r Repo) Take(message string) (Snapshot, error) {
+// Look reads the checkout as a snapshot without recording it: HEAD, the
+// branch and the trees, but no commit. Commit records what it read.
+func (r Repo) Look() (Snapshot, error) {
 	commit, branch, err := r.head()
 	if err != nil {
 		return Snapshot{}, err
@@ -140,6 +90,26 @@ func (r Repo) Take(message string) (Snapshot, error) {
 	if s.Tree, s.Index, err = r.tree(); err != nil {
 		return Snapshot{}, err
 	}
+	return s, nil
+}
+
+// Same says whether now, what Look read, is the checkout last recorded.
+func (now Snapshot) Same(last Snapshot) bool {
+	return now.Head == last.Head && now.Branch == last.Branch && now.Tree == last.Tree && now.Index == last.Index
+}
+
+// Take records the working tree.
+func (r Repo) Take(message string) (Snapshot, error) {
+	s, err := r.Look()
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return r.Commit(s, message)
+}
+
+// Commit records s, as Look read it, as a commit.
+func (r Repo) Commit(s Snapshot, message string) (Snapshot, error) {
+	commit := s.Head
 	args := []string{"commit-tree", s.Tree, "-m", message}
 	if commit != "" {
 		args = append(args, "-p", commit)
@@ -155,6 +125,7 @@ func (r Repo) Take(message string) (Snapshot, error) {
 		}
 		args = append(args, "-p", indexCommit) // the only parent in an empty repository
 	}
+	var err error
 	if s.Commit, err = r.git(identity, args...); err != nil {
 		return Snapshot{}, err
 	}
@@ -163,26 +134,23 @@ func (r Repo) Take(message string) (Snapshot, error) {
 
 // Changed says whether the working tree or HEAD differs from last.
 func (r Repo) Changed(last Snapshot) (bool, error) {
-	commit, branch, err := r.head()
-	if err != nil {
-		return false, err
-	}
-	if commit != last.Head || branch != last.Branch {
-		return true, nil
-	}
-	t, index, err := r.tree()
-	return t != last.Tree || index != last.Index, err
+	now, err := r.Look()
+	return err == nil && !now.Same(last), err
 }
 
 // Matches says whether the checkout is s already: its branch at s.Head
 // and its working tree as s recorded it.
 func (r Repo) Matches(s Snapshot) (bool, error) {
-	commit, branch, err := r.head()
-	if err != nil || commit != s.Head || branch != s.Branch {
+	now, err := r.Look()
+	if err != nil {
 		return false, err
 	}
-	t, index, err := r.tree()
-	return t == s.Tree && index == r.IndexOf(s), err
+	return r.MatchesNow(s, now), nil
+}
+
+// MatchesNow is Matches for the checkout as Look read it (now).
+func (r Repo) MatchesNow(s, now Snapshot) bool {
+	return now.Head == s.Head && now.Branch == s.Branch && now.Tree == s.Tree && now.Index == r.IndexOf(s)
 }
 
 // IndexOf is the index tree s recorded: s.Index, or for a snapshot known
@@ -207,12 +175,17 @@ func (r Repo) IndexOf(s Snapshot) string {
 // Stale says whether the checkout holds work that s would lose: changes in
 // the working tree, or commits that s does not contain.
 func (r Repo) Stale(s Snapshot) (bool, error) {
-	commit, _, err := r.head()
+	now, err := r.Look()
 	if err != nil {
 		return false, err
 	}
-	if commit != "" && commit != s.Head {
-		if _, err = r.git(nil, "merge-base", "--is-ancestor", commit, s.Commit); err != nil {
+	return r.StaleNow(s, now)
+}
+
+// StaleNow is Stale for the checkout as Look read it (now).
+func (r Repo) StaleNow(s, now Snapshot) (bool, error) {
+	if now.Head != "" && now.Head != s.Head {
+		if _, err := r.git(nil, "merge-base", "--is-ancestor", now.Head, s.Commit); err != nil {
 			return true, nil // not contained (or unknown to s)
 		}
 	}
@@ -220,11 +193,7 @@ func (r Repo) Stale(s Snapshot) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if status == "" {
-		return false, nil
-	}
-	t, _, err := r.tree()
-	return t != s.Tree, err
+	return status != "" && now.Tree != s.Tree, nil
 }
 
 // Restore makes root's checkout match s: its branch at s.Head, the working
