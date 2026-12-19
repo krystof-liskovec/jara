@@ -42,14 +42,17 @@ func parseChatRGB(value string) chatRGB {
 }
 
 func (c chatRGB) String() string {
-	return fmt.Sprintf("%d;%d;%d", int(math.Round(c.r)), int(math.Round(c.g)), int(math.Round(c.b)))
+	return strconv.Itoa(int(math.Round(c.r))) + ";" + strconv.Itoa(int(math.Round(c.g))) + ";" + strconv.Itoa(int(math.Round(c.b)))
 }
 
 // blendChatColor mixes two "r;g;b" colors; amount 0 is a, 1 is b.
 func blendChatColor(a, b string, amount float64) string {
+	return parseChatRGB(a).blend(parseChatRGB(b), amount).String()
+}
+
+func (c chatRGB) blend(to chatRGB, amount float64) chatRGB {
 	amount = min(1, max(0, amount))
-	x, y := parseChatRGB(a), parseChatRGB(b)
-	return chatRGB{x.r + (y.r-x.r)*amount, x.g + (y.g-x.g)*amount, x.b + (y.b-x.b)*amount}.String()
+	return chatRGB{c.r + (to.r-c.r)*amount, c.g + (to.g-c.g)*amount, c.b + (to.b-c.b)*amount}
 }
 
 func chatColorIsLight(color string) bool {
@@ -80,12 +83,19 @@ func paintChatShimmer(text string, tick int, base, glow, bg, bold string) string
 	center := float64(tick%max(1, cycle) - chatShimmerBand)
 	var b strings.Builder
 	b.WriteString(menuBG(bg) + bold)
-	position := 0
+	position, current := 0, ""
+	from, to := parseChatRGB(base), parseChatRGB(glow)
 	g := uniseg.NewGraphemes(text)
 	for g.Next() {
 		distance := math.Abs(float64(position) - center)
 		intensity := max(0, 1-distance/chatShimmerBand)
-		b.WriteString(menuFG(blendChatColor(base, glow, intensity*intensity)) + g.Str())
+		// Cells outside the band share the base color: set a color only
+		// when it changes, which keeps busy frames small over slow links.
+		if color := from.blend(to, intensity*intensity).String(); color != current {
+			b.WriteString(menuFG(color))
+			current = color
+		}
+		b.WriteString(g.Str())
 		position += g.Width()
 	}
 	return b.String()

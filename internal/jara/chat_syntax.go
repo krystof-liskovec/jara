@@ -23,13 +23,42 @@ type chatSyntaxSpan struct {
 	style chatInlineStyle // inline markdown in prose rows
 }
 
-const chatSyntaxCacheLimit = 32768 // above the changes pane maximum of 30 files × 400 lines
+// chatSyntaxCacheLimit bounds each of the line cache's two generations;
+// one is above the changes pane maximum of 30 files × 400 lines.
+const chatSyntaxCacheLimit = 32768
 
+type chatSyntaxKey struct{ language, code string }
+
+// chatSyntaxCache keeps tokenized lines in two generations: when the current
+// one fills up it becomes the previous one, and lines still in use move back
+// on their next lookup, so a full cache does not drop everything at once.
 var chatSyntaxCache = struct {
 	sync.Mutex
-	lexers map[string]chroma.Lexer
-	lines  map[string][]chatSyntaxSpan
-}{lexers: map[string]chroma.Lexer{}, lines: map[string][]chatSyntaxSpan{}}
+	lexers         map[string]chroma.Lexer
+	lines, earlier map[chatSyntaxKey][]chatSyntaxSpan
+}{lexers: map[string]chroma.Lexer{}, lines: map[chatSyntaxKey][]chatSyntaxSpan{}}
+
+// chatSyntaxCached looks a line up, moving it into the current generation.
+func chatSyntaxCached(key chatSyntaxKey) ([]chatSyntaxSpan, bool) {
+	chatSyntaxCache.Lock()
+	defer chatSyntaxCache.Unlock()
+	if spans, ok := chatSyntaxCache.lines[key]; ok {
+		return spans, true
+	}
+	spans, ok := chatSyntaxCache.earlier[key]
+	if ok {
+		chatSyntaxStore(key, spans)
+	}
+	return spans, ok
+}
+
+// chatSyntaxStore adds a line; the caller holds the lock.
+func chatSyntaxStore(key chatSyntaxKey, spans []chatSyntaxSpan) {
+	if len(chatSyntaxCache.lines) >= chatSyntaxCacheLimit {
+		chatSyntaxCache.earlier, chatSyntaxCache.lines = chatSyntaxCache.lines, map[chatSyntaxKey][]chatSyntaxSpan{}
+	}
+	chatSyntaxCache.lines[key] = spans
+}
 
 // chatSyntaxLexer finds a lexer for a fence language ("go") or a file name
 // ("internal/app.go"), or nil for plain text.
@@ -60,11 +89,8 @@ func chatSyntaxSpans(language, code string) []chatSyntaxSpan {
 	if lexer == nil || strings.TrimSpace(code) == "" {
 		return nil
 	}
-	key := language + "\x00" + code
-	chatSyntaxCache.Lock()
-	cached, ok := chatSyntaxCache.lines[key]
-	chatSyntaxCache.Unlock()
-	if ok {
+	key := chatSyntaxKey{language, code}
+	if cached, ok := chatSyntaxCached(key); ok {
 		return cached
 	}
 	var spans []chatSyntaxSpan
@@ -77,10 +103,7 @@ func chatSyntaxSpans(language, code string) []chatSyntaxSpan {
 		}
 	}
 	chatSyntaxCache.Lock()
-	if len(chatSyntaxCache.lines) >= chatSyntaxCacheLimit {
-		chatSyntaxCache.lines = map[string][]chatSyntaxSpan{}
-	}
-	chatSyntaxCache.lines[key] = spans
+	chatSyntaxStore(key, spans)
 	chatSyntaxCache.Unlock()
 	return spans
 }
@@ -151,23 +174,33 @@ func chatSyntaxText(spans []chatSyntaxSpan) string {
 	return b.String()
 }
 
+type chatSyntaxStyleKey struct {
+	token chroma.TokenType
+	light bool
+}
+
+type chatSyntaxStyle struct {
+	color string
+	bold  bool
+}
+
 var chatSyntaxStyles = struct {
-	sync.Mutex
-	colors map[string]string
-}{colors: map[string]string{}}
+	sync.RWMutex
+	colors map[chatSyntaxStyleKey]chatSyntaxStyle
+}{colors: map[chatSyntaxStyleKey]chatSyntaxStyle{}}
 
 // chatSyntaxColor returns "r;g;b" for a token, or "" to keep the line color.
 func chatSyntaxColor(token chroma.TokenType, light bool) (color string, bold bool) {
+	key := chatSyntaxStyleKey{token, light}
+	chatSyntaxStyles.RLock()
+	cached, ok := chatSyntaxStyles.colors[key]
+	chatSyntaxStyles.RUnlock()
+	if ok {
+		return cached.color, cached.bold
+	}
 	name := "github-dark"
 	if light {
 		name = "github"
-	}
-	key := fmt.Sprintf("%s/%d", name, token)
-	chatSyntaxStyles.Lock()
-	defer chatSyntaxStyles.Unlock()
-	if cached, ok := chatSyntaxStyles.colors[key]; ok {
-		color, boldText, _ := strings.Cut(cached, "|")
-		return color, boldText == "b"
 	}
 	entry := styles.Get(name).Get(token)
 	text := styles.Get(name).Get(chroma.Text)
@@ -175,11 +208,9 @@ func chatSyntaxColor(token chroma.TokenType, light bool) (color string, bold boo
 		color = fmt.Sprintf("%d;%d;%d", entry.Colour.Red(), entry.Colour.Green(), entry.Colour.Blue())
 	}
 	bold = entry.Bold == chroma.Yes
-	flag := ""
-	if bold {
-		flag = "b"
-	}
-	chatSyntaxStyles.colors[key] = color + "|" + flag
+	chatSyntaxStyles.Lock()
+	chatSyntaxStyles.colors[key] = chatSyntaxStyle{color, bold}
+	chatSyntaxStyles.Unlock()
 	return color, bold
 }
 

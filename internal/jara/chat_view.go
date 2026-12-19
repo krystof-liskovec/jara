@@ -55,6 +55,7 @@ type chatFrame struct {
 	Targets              []chatTapTarget // tappable regions, for phones
 	TranscriptRows       int             // rows the conversation fills
 	MaxScrollOffset      int             // how far back the transcript shown scrolls
+	Twinkle              bool            // the welcome mark, which twinkles, is on screen
 }
 
 type chatViewLine struct {
@@ -76,13 +77,11 @@ const chatPromptMarker = "❯"
 // from the newest transcript row; zero follows the newest content.
 func renderChatView(model chatViewModel, width, height int, palette menuPalette, color bool) chatFrame {
 	width, height = max(1, width), max(1, height)
-	frame := chatFrame{Lines: make([]string, height), CursorRow: -1}
-	for i := range frame.Lines {
-		frame.Lines[i] = paintChatViewLine(strings.Repeat(" ", width), "canvas", "", false, width, palette, color)
-	}
 	if height < 9 || width < 18 {
 		return renderCompactChatView(model, width, height, palette, color)
 	}
+	frame := chatFrame{Lines: make([]string, height), CursorRow: -1}
+	fillChatCanvas(frame.Lines, width, palette, color)
 
 	// Phones: with the keyboard open the screen is short, so the chrome
 	// shrinks to one header row and the controls move into the input border.
@@ -183,6 +182,7 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 			line = visibleTranscript[i]
 		}
 		frame.Lines[row] = paintChatTranscriptLine(" ", line, width, palette, color)
+		frame.Twinkle = frame.Twinkle || line.kind == "welcome-mark"
 		if line.action != "" {
 			frame.Targets = append(frame.Targets, chatTapTarget{row: row, from: 0, to: width, action: line.action})
 		}

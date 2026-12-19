@@ -8,7 +8,11 @@ import (
 )
 
 func paintChatViewLine(text, kind, role string, selected bool, width int, palette menuPalette, color bool) string {
-	text = fitChatView(text, width)
+	return paintChatFittedLine(fitChatView(text, width), kind, role, selected, width, palette, color)
+}
+
+// paintChatFittedLine paints text that fitChatView already cut to width.
+func paintChatFittedLine(text, kind, role string, selected bool, width int, palette menuPalette, color bool) string {
 	padding := strings.Repeat(" ", max(0, width-uniseg.StringWidth(text)))
 	plain := text + padding
 	if !color || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
@@ -16,6 +20,15 @@ func paintChatViewLine(text, kind, role string, selected bool, width int, palett
 	}
 	bg, fg, bold := chatViewLineStyle(kind, role, selected, palette)
 	return menuBG(bg) + menuFG(fg) + bold + plain + "\x1b[0m"
+}
+
+// fillChatCanvas paints every row blank; rows the layout leaves empty keep
+// it. All rows share one painted string.
+func fillChatCanvas(lines []string, width int, palette menuPalette, color bool) {
+	blank := paintChatViewLine(strings.Repeat(" ", width), "canvas", "", false, width, palette, color)
+	for i := range lines {
+		lines[i] = blank
+	}
 }
 
 // chatViewLineStyle returns a row's background and text colors, and the

@@ -35,6 +35,7 @@ type chatTerminal struct {
 	transcript *chatTerminalOutput
 	palette    menuPalette
 	motion     bool
+	remote     bool // reached over SSH: animate less often
 
 	editor      *chatEditor
 	parser      *chatTerminalKeyParser
@@ -59,7 +60,7 @@ type chatTerminal struct {
 func newChatTerminal(u *chatUI, output *os.File) *chatTerminal {
 	t := &chatTerminal{
 		u: u, output: output, transcript: &chatTerminalOutput{},
-		palette: menuColorsForTerminal(), motion: chatMotionEnabled(),
+		palette: menuColorsForTerminal(), motion: chatMotionEnabled(), remote: chatRemoteTerminal(),
 		editor: newChatEditor(maxBackgroundPrompt), parser: newChatTerminalKeyParser(maxBackgroundPrompt),
 		picker: &chatTerminalPicker{}, queueEditor: &chatQueueEditor{},
 		resumePickerPending: u.resumeAtStart && !u.resumeLatest,
@@ -251,7 +252,7 @@ func (t *chatTerminal) tick(now time.Time) error {
 		// Preserve a useful timer while the start request is pending.
 		u.turnStartedAt = now
 	}
-	if frame := chatAnimationFrame(u, t.motion, now); frame >= 0 && frame != t.lastActivityFrame {
+	if frame := chatAnimationFrame(u, t.motion, t.targets.Twinkle, t.remote, now); frame >= 0 && frame != t.lastActivityFrame {
 		t.lastActivityFrame = frame
 		t.dirty = true
 	}

@@ -39,6 +39,7 @@ type chatDiffState struct {
 	// output, where /diff lists the changes instead.
 	screenWidth, screenHeight int
 	git                       chatGitDiff // uncommitted changes, in a Git workspace
+	built                     chatDiffBuilt
 }
 
 // recordFileChanges keeps the newest changes for the pane. Live changes
@@ -142,7 +143,9 @@ type chatDiffLine struct {
 	spans      []chatSyntaxSpan // highlighted code after the diff marker
 }
 
-func chatDiffLines(d *chatDiffState, width int) []chatDiffLine {
+// buildChatDiffLines lays out every row of the pane; chatDiffLines keeps the
+// result while the changes stay the same.
+func buildChatDiffLines(d *chatDiffState) []chatDiffLine {
 	changes := d.visible()
 	added, removed := 0, 0
 	for _, change := range changes {
