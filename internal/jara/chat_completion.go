@@ -44,7 +44,7 @@ func builtinChatCommandCompletions() []chatCommandCompletion {
 	var completions []chatCommandCompletion
 	for _, section := range chatHelpSections {
 		for _, entry := range section.entries {
-			if strings.HasPrefix(entry.command, "/") {
+			if strings.HasPrefix(entry.command, "/") && !chatLineModeCommands[entry.command] {
 				completions = append(completions, chatCommandCompletion{name: entry.command, description: entry.about, arguments: entry.args != ""})
 			}
 		}

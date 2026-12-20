@@ -40,3 +40,20 @@ func TestAgentsMenuShowsTheChosenAgent(t *testing.T) {
 		t.Fatalf("Enter shows the agent: picker %v viewing %q", term.picker.active(), u.viewing)
 	}
 }
+
+func TestLineModeCommandsStayOutOfTheTerminalMenus(t *testing.T) {
+	for _, row := range chatHelpRows("") {
+		if chatLineModeCommands[row.Insert] || chatLineModeCommands[strings.TrimSpace(row.Insert)] {
+			t.Errorf("the help panel lists %s", row.Key)
+		}
+	}
+	for _, command := range chatCommandCompletions {
+		if chatLineModeCommands[command.name] {
+			t.Errorf("the command menu lists %s", command.name)
+		}
+	}
+	var u chatUI
+	if help := u.help(); !strings.Contains(help, "/send") || !strings.Contains(help, "/approve") {
+		t.Error("line mode's /help lost its commands")
+	}
+}

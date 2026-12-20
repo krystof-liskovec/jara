@@ -9,6 +9,15 @@ import "strings"
 
 type chatHelpEntry struct{ command, args, about string }
 
+// chatLineModeCommands are for the line-by-line interface: the terminal
+// has menus, keys or another command for them, so its help panel and
+// command menu leave them out. Typed, they still work.
+var chatLineModeCommands = map[string]bool{
+	"/send": true, "/discard": true, // Ctrl+G and Shift+Enter write long messages
+	"/approve": true, "/deny": true, "/answer": true, // the approval and question menus
+	"/models": true, "/sessions": true, // /model and /resume
+}
+
 var chatHelpSections = []struct {
 	title   string
 	entries []chatHelpEntry
@@ -23,7 +32,7 @@ var chatHelpSections = []struct {
 		{"/share", "[PATH]", "Save the conversation as one HTML page to open in a browser or send as a file"},
 		{"/copy", "[code [N]]", "Copy the last answer, or its last (or Nth) code block, to the clipboard"},
 		{"/find", "TEXT", "Search the conversation (Ctrl+F); Enter goes to older matches"},
-		{"/compose", "", "Compose a multi-line message"},
+		{"/compose", "", "Write a long message in your editor (Ctrl+G); line by line outside the terminal"},
 		{"/send", "", "Send the composed message"},
 		{"/discard", "", "Discard the composed message"},
 		{"/vim", "[on or off or status]", "Toggle Vim editing in this terminal's composer (F7)"},
@@ -153,7 +162,7 @@ func chatHelpRows(filter string) []chatHelpRow {
 			if entry.args != "" {
 				key += " " + entry.args
 			}
-			if !matches(entry.command, entry.about) {
+			if chatLineModeCommands[entry.command] || !matches(entry.command, entry.about) {
 				continue
 			}
 			insert := ""

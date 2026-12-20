@@ -131,7 +131,7 @@ func TestChatEditorCompletionRequiresApplyBeforeSubmit(t *testing.T) {
 	e := newChatEditor(256)
 	editorText(e, "/mo")
 	choices := e.Completions()
-	if len(choices) < 2 || choices[0].Value != "/model" || choices[1].Value != "/models" {
+	if len(choices) < 2 || choices[0].Value != "/model" || choices[1].Value != "/compose" {
 		t.Fatalf("command completion did not filter the catalog: %+v", choices)
 	}
 	result := e.Apply(chatEditorInput{Key: chatEditorEnter})

@@ -177,6 +177,13 @@ func (t *chatTerminal) openOverlayCommand(line string) bool {
 		t.search.typing = args == ""
 	case "/copy":
 		t.copyCommand(args)
+	case "/compose": // the editor writes long messages here
+		if args != "" || t.u.composing {
+			return false
+		}
+		if err := t.openExternalEditor(); err != nil {
+			t.transcript.append("system", err.Error()+"\n")
+		}
 	default:
 		return false
 	}
