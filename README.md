@@ -48,7 +48,9 @@ cp deploy/compose/control-plane.env.example deploy/compose/.env   # address, ver
 docker compose -f deploy/compose/control-plane.yaml up -d --build
 ```
 
-You log in as its `cp` user with your SSH key; everything else is done there:
+You run its commands, `jara-cp …`, as its `cp` user: over SSH with the key you
+set in `.env`, or without one through Docker (`docker exec jara-cp jara-cp …`).
+Everything else is done there:
 
 ```sh
 ssh -p 2222 cp@cp.lan
@@ -96,6 +98,7 @@ it; otherwise the worker's work is kept on a `jara/aside-…` branch.
 
 ```sh
 ssh -p 2222 cp@cp.lan jara-cp invite --worker --name build-1 [--labels gpu]
+# or on its host: docker exec jara-cp jara-cp invite --worker --name build-1
 ```
 
 Then, on the worker's host, start it with the code: with Docker Compose
@@ -160,7 +163,7 @@ needs a newer worker image, `jara-cp machines` says so. See
 
 ## Other commands
 
-`jara help`, `jara-cp` and `jara worker` list their commands. Among them:
+`jara help`, `jara-cp help` and `jara worker` list their commands. Among them:
 `jara shell MACHINE` and `jara forward MACHINE PORT` reach a worker or a
 serving client through the control plane, `jara status` shows what this
 machine joined, `jara-cp usage` (or `/usage` in a chat) shows the logins'
