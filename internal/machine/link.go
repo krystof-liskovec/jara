@@ -283,7 +283,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 				}
 			}
 		case <-ticker.C:
-			all, _ := sess.states()
+			all := sess.heartbeat()
 			if all == nil {
 				all = []wire.SessionState{}
 			}

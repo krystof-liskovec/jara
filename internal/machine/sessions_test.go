@@ -113,6 +113,29 @@ func TestSessionsRefuseStaleEpochs(t *testing.T) {
 	}
 }
 
+// A heartbeat that sees a session end first must leave the change to
+// states: only a reported state releases the lease.
+func TestHeartbeatLeavesEndedToStates(t *testing.T) {
+	host := &fakeHost{running: map[string]bool{}}
+	s := newSessions(t.TempDir(), host, log.New(io.Discard, "", 0))
+	if err := call(t, s, wire.MethodWorkspacePrepare, wire.PrepareParams{Workspace: "w1", Epoch: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(t, s, wire.MethodSessionStart, wire.StartParams{Workspace: "w1", Epoch: 1}); err != nil {
+		t.Fatal(err)
+	}
+	s.states()
+	host.mu.Lock()
+	delete(host.running, "w1")
+	host.mu.Unlock()
+	if all := s.heartbeat(); len(all) != 1 || all[0].State != wire.StateEnded {
+		t.Fatalf("heartbeat = %+v", all)
+	}
+	if _, changed := s.states(); len(changed) != 1 || changed[0].State != wire.StateEnded {
+		t.Fatalf("changed after a heartbeat = %+v", changed)
+	}
+}
+
 func TestReconcileStopsLeasesThatMoved(t *testing.T) {
 	host := &fakeHost{running: map[string]bool{}}
 	s := newSessions(t.TempDir(), host, log.New(io.Discard, "", 0))

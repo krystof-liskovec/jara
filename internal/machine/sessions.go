@@ -331,7 +331,17 @@ func (s *sessions) reconcile(ctx context.Context, leases []wire.Lease, resumed m
 }
 
 // states reports the held sessions, and which changed since the last call.
-func (s *sessions) states() (all, changed []wire.SessionState) {
+// Only its caller reports the changes: an ended session must reach the
+// control plane as a session state, which releases the lease.
+func (s *sessions) states() (all, changed []wire.SessionState) { return s.collect(true) }
+
+// heartbeat reports the held sessions, leaving their changes to states.
+func (s *sessions) heartbeat() []wire.SessionState {
+	all, _ := s.collect(false)
+	return all
+}
+
+func (s *sessions) collect(mark bool) (all, changed []wire.SessionState) {
 	work := map[string]wire.WorkFiles{}
 	defer func() {
 		s.mu.Lock()
@@ -349,7 +359,7 @@ func (s *sessions) states() (all, changed []wire.SessionState) {
 		}
 		all = append(all, st)
 		s.mu.Lock()
-		if s.last[workspace] != state {
+		if mark && s.last[workspace] != state {
 			s.last[workspace] = state
 			changed = append(changed, st)
 		}
