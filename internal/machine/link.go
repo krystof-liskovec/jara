@@ -299,19 +299,6 @@ func lastLine(text string) string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
-// RunIfJoined runs the link when this machine joined as role, and returns
-// at once otherwise; a client's daemon calls it.
-func RunIfJoined(ctx context.Context, role string, logger *log.Logger) {
-	dir := Dir()
-	c, err := Load(dir)
-	if err != nil || c.Role != role {
-		return
-	}
-	if err = Run(ctx, dir, logger); err != nil {
-		logger.Printf("control plane link: %v", err)
-	}
-}
-
 // fileExists is used by status output.
 func fileExists(p string) bool {
 	_, err := os.Stat(p)
