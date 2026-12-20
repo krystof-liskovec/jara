@@ -48,6 +48,10 @@ func (u *chatUI) runChatCrunchCommand(line string, goal bool) error {
 	if args == "stop" {
 		return u.requestWithAction("jara/crunch/stop", map[string]string{"threadId": u.thread}, "stop")
 	}
+	if args == "" && chatUIIsInteractive(u) {
+		u.openActionMenu(chatCrunchMenu(command))
+		return nil
+	}
 	if args == "" {
 		u.print(chatCrunchUsage + u.schedulePrompt())
 		return nil

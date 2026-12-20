@@ -33,6 +33,10 @@ var chatCompareAgents = []string{protocol.AgentCodex, protocol.AgentClaude}
 func (u *chatUI) runChatCompareCommand(args string) error {
 	fields := strings.Fields(args)
 	if len(fields) == 0 {
+		if _, open := loadChatCompareRun(u.workspaceLabel); open && u.workspaceLabel != "" {
+			u.openActionMenu(chatCompareMenu)
+			return nil
+		}
 		u.print(chatCompareUsage)
 		return nil
 	}

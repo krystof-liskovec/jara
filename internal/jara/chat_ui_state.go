@@ -47,8 +47,9 @@ type chatSessionOptions struct {
 	workspaceLabel      string
 	machine             string // where the session runs
 	persistentSession   bool
-	sharedTurnSelection bool   // the session applies model and effort to queued and manually sent turns
-	pendingLine         string // a command a menu choice runs, such as /remote NAME
+	sharedTurnSelection bool            // the session applies model and effort to queued and manually sent turns
+	pendingLine         string          // a command a menu choice runs, such as /remote NAME
+	actionMenu          *chatActionMenu // the open menu of a command's actions
 	resumeAtStart       bool
 	resumeLatest        bool
 	manualApprovals     bool // auto mode is the default

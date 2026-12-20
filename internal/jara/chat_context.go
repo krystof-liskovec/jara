@@ -135,6 +135,7 @@ var chatExtraCommands = map[string]func(u *chatUI, args string) error{
 	"/notify":     func(u *chatUI, args string) error { return u.runChatNotifyCommand(args) },
 	"/vim":        (*chatUI).runChatVimCommand,
 	"/statusline": (*chatUI).runChatStatusLineCommand,
+	"/exit":       func(u *chatUI, _ string) error { u.openActionMenu(chatExitMenu); return nil },
 	"/settings": func(u *chatUI, _ string) error {
 		if !chatUIIsInteractive(u) {
 			u.printRole("system", "Settings: /auto, /plan, /alerts, /notify, /compact idle and /statusline; /vim in the terminal.\n")

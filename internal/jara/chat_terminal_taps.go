@@ -122,6 +122,10 @@ func (t *chatTerminal) tapSuggestion(index int) (done bool, err error) {
 	case t.picker.active():
 		t.picker.selected = choice.Index
 		t.handlePickerKey(chatEditorInput{Key: chatEditorEnter})
+		if line := t.u.pendingLine; line != "" { // a menu choice that runs a command
+			t.u.pendingLine = ""
+			return t.submit(line)
+		}
 	default:
 		if _, ok := t.questionChoices(); ok {
 			t.question.cursor = choice.Index
