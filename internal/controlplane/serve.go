@@ -92,6 +92,9 @@ type Server struct {
 	// homing holds the workspaces returning home now, and when a failed
 	// return may be tried again.
 	homing map[string]time.Time
+	// notices holds what each workspace's windows were told lately, told
+	// again wherever its session starts next (see retell).
+	notices map[string][]notice
 	// rollouts are the workers being updated now, by machine ID.
 	rollouts map[string]*rollout
 	// agentMu serializes fetching agent packages and changing versions.
@@ -138,7 +141,7 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 		return err
 	}
 	s := &Server{store: store, home: home, log: logger, links: map[string]*link{}, sessions: map[string]wire.SessionState{},
-		beat: HeartbeatInterval, offline: OfflineAfter, homing: map[string]time.Time{}, rollouts: map[string]*rollout{}, shutdown: stop}
+		beat: HeartbeatInterval, offline: OfflineAfter, homing: map[string]time.Time{}, notices: map[string][]notice{}, rollouts: map[string]*rollout{}, shutdown: stop}
 	_ = os.Remove(socket)
 	listener, err := net.Listen("unix", socket)
 	if err != nil {

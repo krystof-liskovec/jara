@@ -180,6 +180,7 @@ func (s *Server) open(ctx context.Context, name string, o openOptions) (Workspac
 		return WorkspaceStatus{}, err
 	}
 	s.log.Printf("%s: runs on %s at epoch %d", w.Name, target.machine.Name, lease.Epoch)
+	s.retell(w.ID, target)
 	s.noteHome(ctx, w, previous, target, o, prepared.Folder)
 	return s.workspaceStatus(ctx, w)
 }

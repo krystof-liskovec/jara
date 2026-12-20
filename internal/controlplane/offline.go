@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/wire"
@@ -72,14 +73,54 @@ func (s *Server) forkEvents(ctx context.Context, l *link, params json.RawMessage
 		return nil, err
 	}
 	s.log.Printf("%s: events of %s written offline at epoch %d are kept as the fork %s", l.machine.Name, p.Conversation, p.Epoch, id)
-	// The windows on the workspace's session now are told.
-	if lease, err := s.store.Lease(ctx, p.Workspace); err == nil && lease.Active() && lease.Machine != l.machine.ID {
-		if holder := s.linkOf(lease.Machine); holder != nil {
-			_ = holder.control.Load().Notify(wire.MethodSessionNotice, wire.NoticeParams{Workspace: p.Workspace,
-				Message: ForkNotice(l.machine.Name, id)})
+	s.tell(ctx, p.Workspace, l.machine.ID, ForkNotice(l.machine.Name, id))
+	return wire.ForkResult{Conversation: id, AckedSeq: acked}, nil
+}
+
+// noticeLife is how long a notice is told again where a moved session
+// starts: long enough for a window to follow the session there.
+const noticeLife = 10 * time.Minute
+
+type notice struct {
+	message string
+	at      time.Time
+}
+
+// tell tells the windows on workspace's session message, unless that
+// session runs on except, the machine the news is about. It is told again
+// where the session starts next, should it move before its windows
+// followed (see retell).
+func (s *Server) tell(ctx context.Context, workspace, except, message string) {
+	s.mu.Lock()
+	kept := s.notices[workspace][:0:0]
+	for _, n := range s.notices[workspace] {
+		if time.Since(n.at) < noticeLife {
+			kept = append(kept, n)
 		}
 	}
-	return wire.ForkResult{Conversation: id, AckedSeq: acked}, nil
+	s.notices[workspace] = append(kept, notice{message: message, at: time.Now()})
+	s.mu.Unlock()
+	if lease, err := s.store.Lease(ctx, workspace); err == nil && lease.Active() && lease.Machine != except {
+		if holder := s.linkOf(lease.Machine); holder != nil {
+			_ = holder.control.Load().Notify(wire.MethodSessionNotice, wire.NoticeParams{Workspace: workspace, Message: message})
+		}
+	}
+}
+
+// retell tells a session just started on target the workspace's recent
+// notices: windows that followed it there have not missed them.
+func (s *Server) retell(workspace string, target *link) {
+	s.mu.Lock()
+	var recent []string
+	for _, n := range s.notices[workspace] {
+		if time.Since(n.at) < noticeLife {
+			recent = append(recent, n.message)
+		}
+	}
+	s.mu.Unlock()
+	for _, message := range recent {
+		_ = target.control.Load().Notify(wire.MethodSessionNotice, wire.NoticeParams{Workspace: workspace, Message: message})
+	}
 }
 
 // putWork stores a workspace's waiting work from the lease holder.

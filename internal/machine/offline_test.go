@@ -143,19 +143,29 @@ func TestOfflineWorkOnAWorkspaceThatMovedIsAFork(t *testing.T) {
 	}
 
 	// Both sides are told: the windows on the worker, now and later, and
-	// the laptop's user at their next window.
-	waitFor(t, "the window on the worker is told", func() bool { return strings.Contains(window.String(), fork.ID) })
-	if later := noticesOn(t, cpHome, "project"); !waitUntil(5*time.Second, func() bool { return strings.Contains(later.String(), fork.ID) }) {
-		t.Fatalf("a window attaching later was not told: %s", later)
+	// the laptop's user at their next window. The window on the worker may
+	// instead follow the workspace home, as it reconnects; it is told there.
+	waitFor(t, "the window on the worker is told", func() bool {
+		return strings.Contains(window.String(), fork.ID) || strings.Contains(window.String(), movedMark)
+	})
+	// Like the interface, a window attaching while the workspace moves
+	// home tries again.
+	told := false
+	for deadline := time.Now().Add(15 * time.Second); !told && time.Now().Before(deadline); {
+		later := noticesOn(t, cpHome, "project")
+		told = waitUntil(2*time.Second, func() bool { return strings.Contains(later.String(), fork.ID) })
 	}
-	var told strings.Builder
-	tellNotices(laptop.dir, &told)
-	if !strings.Contains(told.String(), "what you did offline is kept as the separate conversation "+fork.ID) {
-		t.Fatalf("the laptop's notice: %q", told.String())
+	if !told {
+		t.Fatal("a window attaching later was not told")
 	}
-	told.Reset()
-	if tellNotices(laptop.dir, &told); told.Len() != 0 {
-		t.Fatalf("the laptop's notice was told twice: %q", told.String())
+	var toldHere strings.Builder
+	tellNotices(laptop.dir, &toldHere)
+	if !strings.Contains(toldHere.String(), "what you did offline is kept as the separate conversation "+fork.ID) {
+		t.Fatalf("the laptop's notice: %q", toldHere.String())
+	}
+	toldHere.Reset()
+	if tellNotices(laptop.dir, &toldHere); toldHere.Len() != 0 {
+		t.Fatalf("the laptop's notice was told twice: %q", toldHere.String())
 	}
 	// The laptop, back, may be taking its workspace home meanwhile.
 	waitFor(t, "the workspace stops", func() bool {
@@ -163,6 +173,10 @@ func TestOfflineWorkOnAWorkspaceThatMovedIsAFork(t *testing.T) {
 		return err == nil
 	})
 }
+
+// movedMark is what noticesOn records when the session ended under its
+// window, which an interface follows by reconnecting.
+const movedMark = "[the session ended; reconnect]"
 
 // noticesOn opens a window on workspace through the control plane and
 // collects the notices its session tells it.
@@ -186,6 +200,9 @@ func noticesOn(t *testing.T, cpHome, workspace string) *syncBuffer {
 			}
 			if json.Unmarshal(lines.Bytes(), &m) == nil && m.Method == "jara/notice" {
 				_, _ = out.Write([]byte(m.Params.Message + "\n"))
+			}
+			if m.Method == "jara/session/ended" {
+				_, _ = out.Write([]byte(movedMark + "\n"))
 			}
 		}
 	}()
