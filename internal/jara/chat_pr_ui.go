@@ -9,7 +9,9 @@ import (
 
 // /pr [TITLE] pushes the branch and opens a pull request (chat_pr.go),
 // titled and described by the agent from the branch's commits in a side
-// request unless TITLE is given.
+// request unless TITLE is given. Lines after the title describe it. In the
+// terminal what the agent wrote comes back to the input box as /pr TITLE
+// and its description, unsent, to read and edit; Enter opens it.
 
 const (
 	chatPRInfoMethod = "jara/git/prInfo"
@@ -75,6 +77,11 @@ func (u *chatUI) acceptChatPRText(m appMessage, _ chatPending) {
 		u.printRole("system", "The agent wrote no title"+chatProblem(problem)+"; use /pr TITLE.\n")
 		return
 	}
+	if chatUIIsInteractive(u) {
+		u.prefill = "/pr " + title + "\n\n" + body
+		u.printRole("system", "The pull request is in the input box: edit the title or description if you like, Enter opens it.\n")
+		return
+	}
 	u.printRole("system", "Pull request: "+title+"\n"+body+"\n")
 	u.openChatPR(title, body)
 }
@@ -100,7 +107,11 @@ func (u *chatUI) continueChatPR(info chatPRInfo, title string) {
 		u.printRole("system", "Uncommitted changes stay out of the pull request; /commit adds them first.\n")
 	}
 	if title != "" {
-		u.openChatPR(title, info.Log)
+		title, body, _ := strings.Cut(title, "\n")
+		if body = strings.TrimSpace(body); body == "" {
+			body = info.Log
+		}
+		u.openChatPR(strings.TrimSpace(title), body)
 		return
 	}
 	if !u.threadReady {

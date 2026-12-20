@@ -18,7 +18,9 @@ import (
 
 // /commit [MESSAGE] commits the workspace's changes; without MESSAGE the
 // agent writes the message from the diff in a side request, as /btw asks,
-// so it stays out of the conversation.
+// so it stays out of the conversation. In the terminal the message it
+// wrote comes back to the input box as /commit MESSAGE, unsent, to read
+// and edit; Enter commits it.
 
 const (
 	chatChangesMethod = "jara/git/changes"
@@ -138,6 +140,11 @@ func (u *chatUI) acceptChatCommitMessage(m appMessage, _ chatPending) {
 	message := cleanChatSideAnswer(answer)
 	if problem != "" || message == "" {
 		u.printRole("system", "The agent wrote no commit message"+chatProblem(problem)+"; use /commit MESSAGE.\n")
+		return
+	}
+	if chatUIIsInteractive(u) {
+		u.prefill = "/commit " + message
+		u.printRole("system", "The commit message is in the input box: edit it if you like, Enter commits.\n")
 		return
 	}
 	u.printRole("system", "Commit message:\n"+message+"\n")

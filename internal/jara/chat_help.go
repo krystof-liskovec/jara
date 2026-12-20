@@ -76,8 +76,8 @@ var chatHelpSections = []struct {
 	{"Git", []chatHelpEntry{
 		{"/undo", "", "Restore the files to before the last turn; /rewind goes further back"},
 		{"/redo", "", "Put back the files the last /undo restored"},
-		{"/commit", "[MESSAGE]", "Commit all changes; without MESSAGE the agent writes the message"},
-		{"/pr", "[TITLE]", "Push this branch and open a pull request on GitHub, GitLab, Gitea or Forgejo"},
+		{"/commit", "[MESSAGE]", "Commit all changes; without MESSAGE the agent writes one for you to review in the input box"},
+		{"/pr", "[TITLE]", "Push this branch and open a pull request (GitHub, GitLab, Gitea, Forgejo); the agent's text waits for review"},
 		{"/test", "[COMMAND or set COMMAND]", "Run the tests; when they fail, the agent is asked to fix them"},
 		{"/init", "", "Have the agent write or improve the project's AGENTS.md"},
 	}},
