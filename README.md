@@ -44,12 +44,13 @@ repository, with Docker Compose or as a binary under systemd
 ([deploy/README.md](deploy/README.md)):
 
 ```sh
-cp deploy/compose/control-plane.env.example deploy/compose/control-plane.env   # address, version, your SSH key
-docker compose --env-file deploy/compose/control-plane.env -f deploy/compose/control-plane.yaml up -d --build
+cd deploy/cp
+cp .env.example .env        # once: address, version, your SSH key
+docker compose up -d --build
 ```
 
 You run its commands, `jara-cp …`, as its `cp` user: over SSH with the key you
-set in `control-plane.env`, or without one through Docker (`docker exec jara-cp jara-cp …`).
+set in `.env`, or without one through Docker (`docker exec jara-cp jara-cp …`).
 Everything else is done there:
 
 ```sh
@@ -102,7 +103,7 @@ ssh -p 2222 cp@cp.lan jara-cp invite --worker --name build-1 [--labels gpu]
 ```
 
 Then, on the worker's host, start it with the code: with Docker Compose
-(`deploy/compose/worker.yaml`: Jara, mise and no sshd) or as a `jara-worker`
+(`deploy/worker/compose.yaml`: Jara, mise and no sshd) or as a `jara-worker`
 systemd unit; see [deploy/README.md](deploy/README.md). A worker container
 gets a 30-second stop timeout, so it can hand its sessions over when it stops.
 

@@ -1,9 +1,11 @@
-# The control plane in Docker. From the repository's root on its host:
+# The control plane in Docker. In this directory, on its host:
 #
-#   cp deploy/compose/control-plane.env.example deploy/compose/control-plane.env   # then edit it
-#   docker compose --env-file deploy/compose/control-plane.env -f deploy/compose/control-plane.yaml up -d --build
+#   cp .env.example .env              # once; then edit it
+#   docker compose up -d --build
 #
-# To upgrade: check out the new version and run the same command. The control
+# Compose reads .env from this directory, so the control plane's settings
+# stay apart from a worker's. To upgrade: check out the new version and run
+# the same command. The control
 # plane switches to the new binary (backing up its
 # store), workers follow one at a time, and clients are offered it.
 name: jara-cp

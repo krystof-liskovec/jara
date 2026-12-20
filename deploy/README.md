@@ -18,8 +18,9 @@ they have.
 ### Docker Compose
 
 ```sh
-cp deploy/compose/control-plane.env.example deploy/compose/control-plane.env   # set the values
-docker compose --env-file deploy/compose/control-plane.env -f deploy/compose/control-plane.yaml up -d --build
+cd deploy/cp
+cp .env.example .env        # once; set the values
+docker compose up -d --build
 docker exec jara-cp jara-cp invite --client --name laptop
 ```
 
@@ -59,7 +60,7 @@ worker's link is up. `docker compose ps` shows them.
 
 ### Upgrading the control plane
 
-Check out the new version and run the same `docker compose … up -d --build`,
+Check out the new version and run `docker compose up -d --build` in `deploy/cp` again,
 or replace the binaries and `systemctl restart
 jara-cp`. When the control plane starts on a different binary it backs up
 its store under `backups/`, runs the new binary, and publishes it:
@@ -78,8 +79,9 @@ Get a code on the control plane first: `jara-cp invite --worker --name build-1`.
 ### Docker Compose
 
 ```sh
-cp deploy/compose/worker.env.example deploy/compose/worker.env   # JARA_JOIN_CODE, JARA_WORKER_NAME
-docker compose --env-file deploy/compose/worker.env -f deploy/compose/worker.yaml up -d --build
+cd deploy/worker
+cp .env.example .env        # once: JARA_JOIN_CODE, JARA_WORKER_NAME
+docker compose up -d --build
 ```
 
 The worker joins with the code on its first start; its identity stays in the
@@ -88,9 +90,9 @@ third, so they survive image rebuilds. `JARA_WORKER_MEMORY`, `JARA_WORKER_CPUS`
 and `JARA_WORKER_PIDS` limit what the agents run (default: no limit). The container is named `jara-worker-NAME` after `JARA_WORKER_NAME`
 (`jara-worker` without it). A second worker on the same host needs a project
 name and an env file of its own, with its own `JARA_WORKER_NAME`:
-`docker compose -p jara-worker-2 --env-file deploy/compose/worker-2.env -f deploy/compose/worker.yaml …`.
-Each deployment reads only the env file it is given, so the control plane and
-workers can share a host and a checkout.
+`docker compose -p jara-worker-2 --env-file worker-2.env up -d --build` in
+`deploy/worker`. The control plane and workers each read the `.env` in their
+own directory, so they can share a host and a checkout.
 
 ### systemd
 

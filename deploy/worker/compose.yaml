@@ -1,14 +1,14 @@
-# A worker in Docker. From the repository's root on its host, with a code
-# from `jara-cp invite --worker` (only needed the first time):
+# A worker in Docker. In this directory, on its host, with a code from
+# `jara-cp invite --worker` (only needed the first time):
 #
-#   cp deploy/compose/worker.env.example deploy/compose/worker.env   # then edit it
-#   docker compose --env-file deploy/compose/worker.env -f deploy/compose/worker.yaml up -d --build
+#   cp .env.example .env              # once; then edit it
+#   docker compose up -d --build
 #
 # The control plane updates the worker's Jara and its agent CLIs itself.
 # Rebuild the image only when `jara-cp machines` says it is outdated. Several
 # workers on one host need a project name and an env file each, with its own
 # JARA_WORKER_NAME:
-#   docker compose -p jara-worker-2 --env-file deploy/compose/worker-2.env …
+#   docker compose -p jara-worker-2 --env-file worker-2.env up -d --build
 name: jara-worker
 services:
   worker:

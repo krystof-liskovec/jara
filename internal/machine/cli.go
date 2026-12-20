@@ -24,7 +24,7 @@ const workerUsage = `jara worker: this machine as a worker of a control plane
                                           the release it updates to
   jara status                             what this machine joined
 
-Run it with deploy/compose/worker.yaml, or deploy/systemd/jara-worker.service
+Run it with deploy/worker/compose.yaml, or deploy/systemd/jara-worker.service
 on a host without Docker (deploy/README.md).
 `
 

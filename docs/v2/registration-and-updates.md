@@ -8,7 +8,7 @@ keeps them on its version. Design context: [agreed design](../design.md); messag
 
 Nothing installs a host from a workstation: the control plane and the workers
 run on their hosts from a checkout of this repository, with Docker Compose
-(`deploy/compose/control-plane.yaml`, `deploy/compose/worker.yaml`) or as a
+(`deploy/cp/compose.yaml`, `deploy/worker/compose.yaml`) or as a
 built binary under systemd (`deploy/systemd/`, binaries from
 `scripts/build-release.sh`). [deploy/README.md](../../deploy/README.md) has
 the steps.
@@ -323,7 +323,7 @@ The owner rebuilds the image on the worker's host, from a checkout of the
 same Jara version:
 
 ```sh
-docker compose -f deploy/compose/worker.yaml up -d --build
+cd deploy/worker && docker compose up -d --build
 ```
 
 It needs no code: the state volume keeps the worker's identity. The old

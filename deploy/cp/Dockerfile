@@ -2,7 +2,7 @@
 # the agent packages and the Jara binaries for every platform, which it hands
 # to its machines. Build from the repository root (JARA_RELEASE optional):
 #   docker build -f deploy/cp/Dockerfile [--build-arg JARA_RELEASE=1.2.3] -t jara-cp .
-# or with deploy/compose/control-plane.yaml.
+# or with deploy/cp/compose.yaml.
 ARG GO_BUILD_VERSION=1.27.3
 # The version this build is named (deploy/version.sh): JARA_RELEASE, or the
 # Git commit, so that a change to the code always reaches the machines.

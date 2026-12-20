@@ -176,7 +176,7 @@ func machinesCommand(home string, args []string) error {
 			out.Info("")
 			out.Warn("%s runs in an older worker image than Jara %s needs", m.Name, m.JaraVersion)
 			out.Hint("Rebuild it from Jara "+m.JaraVersion+"'s source on its host (deploy/README.md):",
-				"`docker compose -f deploy/compose/worker.yaml up -d --build`")
+				"`docker compose up -d --build` in deploy/worker")
 			break
 		}
 	}

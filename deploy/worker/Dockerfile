@@ -3,7 +3,7 @@
 # link to the control plane). Build from the repository root:
 #   docker build -f deploy/worker/Dockerfile -t jara-worker .
 # Run it with deploy/seccomp/codex.json (Codex's sandbox needs it) and a
-# stop timeout of 30 seconds, as deploy/compose/worker.yaml does. The agent
+# stop timeout of 30 seconds, as deploy/worker/compose.yaml does. The agent
 # CLIs installed here serve until the control plane hands out its own.
 ARG GO_BUILD_VERSION=1.27.3
 ARG NODE_VERSION=22.22.0

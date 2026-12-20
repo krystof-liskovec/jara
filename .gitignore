@@ -3,6 +3,6 @@
 *.test
 __pycache__/
 /deploy/.env*
-/deploy/compose/.env
-/deploy/compose/*.env
+/deploy/*/.env
+/deploy/*/*.env
 /deploy/authorized_keys*
