@@ -22,6 +22,7 @@ type Item struct {
 	// run it; Choice.Option says which answer was chosen.
 	Ask        *Question
 	hint       string // a key that opens the row, shown faintly beside it
+	always     bool   // listed whatever is typed to search, as the search-everything entry
 	detailTone Tone   // colors the detail as a state line, such as a project's in the sidebar
 }
 
@@ -228,7 +229,7 @@ func searchLine(t Theme, filter string, active bool, cells int) string {
 func matches(items []Item, filter string) []int {
 	out := make([]int, 0, len(items))
 	for i, it := range items {
-		if Matches(it.Title+" "+it.Detail+" "+it.Badge, filter) {
+		if it.always || Matches(it.Title+" "+it.Detail+" "+it.Badge, filter) {
 			out = append(out, i)
 		}
 	}

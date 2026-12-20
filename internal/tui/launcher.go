@@ -18,6 +18,9 @@ type Launcher struct {
 	Side, Row int
 	FocusRows bool
 	Notice    string // one line shown above everything, such as an error
+	// SearchAll ends the sidebar with an entry that searches every
+	// conversation for what was typed: Choice.Query, as ChoseSearch.
+	SearchAll bool
 }
 
 // Project is one sidebar entry and the rows it opens: a project, or a
@@ -41,14 +44,16 @@ const (
 	ChoseRow     ChoiceKind = iota // Project's Row, with the Option its question chose
 	ChoseMore                      // More entry
 	ChoseRefresh                   // reload and show the launcher again
+	ChoseSearch                    // search every conversation for Query
 )
 
 // Choice is what the launcher returns.
 type Choice struct {
 	Kind               ChoiceKind
 	Project, Row, More int
-	Option             int // index into the row's Ask options; 0 without a question
-	Side               int // the sidebar selection, to start there next time
+	Option             int    // index into the row's Ask options; 0 without a question
+	Side               int    // the sidebar selection, to start there next time
+	Query              string // ChoseSearch: what to look for
 }
 
 type pane int
@@ -78,6 +83,9 @@ func newLauncher(data Launcher, o Options) launcherModel {
 		side = append(side, p.Item)
 	}
 	side = append(side, data.More...)
+	if data.SearchAll {
+		side = append(side, Item{Icon: "⌕", Title: "Search all conversations", Detail: "type what to look for", Tone: ToneAccent, always: true})
+	}
 	m := launcherModel{screen: newScreen(o), data: data, side: newList(side, data.Side), project: -1}
 	m.showProject()
 	if data.FocusRows && m.project >= 0 && m.side.current() == m.project {
@@ -85,6 +93,14 @@ func newLauncher(data Launcher, o Options) launcherModel {
 		m.rows = newList(m.data.Projects[m.project].Rows, data.Row)
 	}
 	return m
+}
+
+// searchIndex is the sidebar index of the search-everything entry, or -1.
+func (m launcherModel) searchIndex() int {
+	if !m.data.SearchAll {
+		return -1
+	}
+	return len(m.data.Projects) + len(m.data.More)
 }
 
 // showProject shows the rows of the project selected in the sidebar, or
@@ -175,6 +191,17 @@ func (m *launcherModel) sidebarKey(key tea.KeyPressMsg) bool {
 		index := m.side.current()
 		if index < 0 {
 			return false
+		}
+		if index == m.searchIndex() {
+			if key.String() == "tab" {
+				return false
+			}
+			if m.side.filter == "" {
+				m.side.searching = true // type what to look for first
+				return false
+			}
+			m.choice = Choice{Kind: ChoseSearch, Query: m.side.filter, Project: m.project, Row: -1, More: -1}
+			return true
 		}
 		if index >= len(m.data.Projects) {
 			if key.String() == "tab" {

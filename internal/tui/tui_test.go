@@ -280,3 +280,29 @@ func TestLauncherScrollsALongQuestionOnAPhone(t *testing.T) {
 		}
 	}
 }
+
+func TestLauncherSearchesEveryConversationFromTheSidebar(t *testing.T) {
+	data := previewLauncher()
+	data.SearchAll = true
+	m := newLauncher(data, Options{Width: 44, Height: 24})
+	// Enter on the entry without a search starts one.
+	m.side.selected = len(m.side.visible) - 1
+	if m, quit := drive(t, m, "enter"); quit || !m.side.searching {
+		t.Fatalf("enter on the search entry: quit %v searching %v", quit, m.side.searching)
+	}
+	// Whatever is typed, the entry stays listed, last, naming the search.
+	m = newLauncher(data, Options{Width: 44, Height: 24})
+	m, _ = drive(t, m, "z", "q", "x")
+	if len(m.side.visible) != 1 || !strings.Contains(ansi.Strip(m.View().Content), "for “zqx”") {
+		t.Fatalf("search entry for zqx:\n%s", ansi.Strip(m.View().Content))
+	}
+	m, quit := drive(t, m, "enter")
+	if !quit || m.choice.Kind != ChoseSearch || m.choice.Query != "zqx" {
+		t.Fatalf("choice = %+v quit %v", m.choice, quit)
+	}
+	// Without SearchAll there is no entry.
+	m = newLauncher(previewLauncher(), Options{Width: 44, Height: 24})
+	if m, _ = drive(t, m, "z", "q", "x"); len(m.side.visible) != 0 {
+		t.Fatalf("entries without SearchAll: %v", m.side.visible)
+	}
+}

@@ -197,6 +197,10 @@ func (m launcherModel) sidebar(cells int) ([]string, []hit) {
 // whether its agent is working.
 func (m launcherModel) sideItem(index int) (Item, bool) {
 	it := m.side.items[index]
+	if index == m.searchIndex() && m.side.filter != "" {
+		it.Title, it.Detail = "Search all conversations", "for “"+m.side.filter+"”, in titles and what was said"
+		return it, m.rowLines() >= 2
+	}
 	if index >= len(m.data.Projects) || m.rowLines() < 2 {
 		return it, false
 	}

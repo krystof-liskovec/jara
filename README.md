@@ -135,6 +135,12 @@ conversation in a new worktree" branches the workspace: a new one on the
 branch `jara/NAME`, from its latest checkpoint, that runs on a worker beside
 it (`jara-cp workspaces branch NAME` does the same).
 
+Typing in the launcher searches the list in front of you. In the left list,
+the last entry, "Search all conversations", searches every workspace's
+conversations for what you typed: their titles, your prompts and the agents'
+replies. Choosing a result opens it, or selects it when its workspace has to
+be started somewhere first.
+
 ## What happens when a machine goes away
 
 - A worker or client that shuts down or sleeps hands its sessions over within

@@ -49,7 +49,7 @@ func HostBackend(home string) LauncherBackend {
 // serves only these.
 var LauncherCommands = map[string]bool{
 	"workspaces": true, "conversations": true, "machines": true, "folders": true,
-	"stop": true, "workspace-delete": true, "folder-add": true, "workspace-branch": true,
+	"stop": true, "workspace-delete": true, "folder-add": true, "workspace-branch": true, "search": true,
 }
 
 // loadLauncher reads what the launcher shows.
@@ -113,7 +113,7 @@ func Launch(b LauncherBackend) error {
 			}
 			selectFirst = ""
 		}
-		l.Side, l.Row, l.FocusRows, l.Notice = side, row, focus, notice
+		l.Side, l.Row, l.FocusRows, l.Notice, l.SearchAll = side, row, focus, notice, true
 		notice = ""
 		choice, err := tui.Launch(l, tui.Options{})
 		if errors.Is(err, io.EOF) || errors.Is(err, tui.ErrQuit) {
@@ -123,6 +123,23 @@ func Launch(b LauncherBackend) error {
 			return err
 		}
 		side, row, focus = choice.Side, max(0, choice.Row), choice.Kind == tui.ChoseRow
+		if choice.Kind == tui.ChoseSearch {
+			found, err := searchConversations(b, data, l, actions, choice.Query)
+			if errors.Is(err, tui.ErrQuit) {
+				return nil // Ctrl-C in the results leaves, as in the launcher
+			}
+			if QuitError != nil && errors.Is(err, QuitError) {
+				return err
+			}
+			notice = found.notice
+			if err != nil {
+				notice = err.Error()
+			}
+			if found.selected {
+				side, row, focus = found.side, found.row, found.focus
+			}
+			continue
+		}
 		if choice.Kind != tui.ChoseRow {
 			continue // Refresh, the only other entry
 		}

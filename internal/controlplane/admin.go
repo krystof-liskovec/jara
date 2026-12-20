@@ -44,6 +44,7 @@ type AdminAnswer struct {
 	MCP           []cpstore.MCPEntry      `json:"mcp,omitempty"`
 	Machines      []MachineStatus         `json:"machines,omitempty"`
 	Keys          []cpstore.ClientKey     `json:"keys,omitempty"`
+	Hits          []cpstore.SearchHit     `json:"hits,omitempty"`
 	Audit         []cpstore.AuditEntry    `json:"audit,omitempty"`
 	Credentials   []cpstore.Credential    `json:"credentials,omitempty"`
 	Value         string                  `json:"value,omitempty"`
@@ -79,6 +80,10 @@ var settings = map[string]string{
 }
 
 const (
+	// A search reads conversation logs for at most searchTime and lists
+	// at most searchLimit conversations.
+	searchTime       = 20 * time.Second
+	searchLimit      = 50
 	defaultInviteTTL = 15 * time.Minute
 	maxInviteTTL     = time.Hour
 )
@@ -186,6 +191,12 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		return s.store.AddClientKey(ctx, cpstore.ClientKey{Fingerprint: fingerprint, PublicKey: key, Name: r.Name, Kind: kind}, "owner")
 	case "key-remove":
 		return notFound(s.store.RemoveClientKey(ctx, r.Target, "owner"), "key", r.Target)
+	case "search":
+		ctx, cancel := context.WithTimeout(ctx, searchTime)
+		defer cancel()
+		hits, err := s.store.SearchConversations(ctx, r.Value, searchLimit)
+		a.Hits = hits
+		return err
 	case "keys":
 		keys, err := s.store.ClientKeys(ctx)
 		a.Keys = keys
