@@ -50,6 +50,7 @@ type chatSessionOptions struct {
 	sharedTurnSelection bool            // the session applies model and effort to queued and manually sent turns
 	pendingLine         string          // a command a menu choice runs, such as /remote NAME
 	actionMenu          *chatActionMenu // the open menu of a command's actions
+	copyBlocks          []string        // the code blocks /copy code offers
 	resumeAtStart       bool
 	resumeLatest        bool
 	manualApprovals     bool // auto mode is the default

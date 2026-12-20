@@ -28,6 +28,13 @@ func (t *chatTerminal) copyCommand(args string) {
 			return
 		}
 		n := len(blocks)
+		if len(fields) == 1 && n > 1 { // which one: a menu of them
+			t.u.copyBlocks = blocks
+			t.picker.close()
+			t.picker.kind, t.picker.selected = "copy", n-1
+			t.copied = ""
+			return
+		}
 		if len(fields) == 2 {
 			var err error
 			if n, err = strconv.Atoi(fields[1]); err != nil || n < 1 || n > len(blocks) {
@@ -80,4 +87,17 @@ func chatCodeBlocks(markdown string) []string {
 		blocks = append(blocks, strings.Join(current, "\n"))
 	}
 	return blocks
+}
+
+// chatCopyPickerChoices lists the last answer's code blocks by their first
+// line, for /copy code to copy the one chosen.
+func chatCopyPickerChoices(u *chatUI, selected int) []chatCompletionChoice {
+	choices := []chatCompletionChoice{{Value: "Copy a code block", Description: "from the last answer · Esc closes"}}
+	for index, block := range u.copyBlocks {
+		first, _, _ := strings.Cut(strings.TrimSpace(block), "\n")
+		lines := strings.Count(strings.TrimRight(block, "\n"), "\n") + 1
+		choices = append(choices, chatCompletionChoice{Value: compactChatSessionText(first, 60), Description: chatCount(lines, "line"),
+			Selected: index == selected, Index: index, Total: len(u.copyBlocks)})
+	}
+	return choices
 }

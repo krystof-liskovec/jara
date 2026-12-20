@@ -15,7 +15,7 @@ import (
 // the model list.
 func chatLocalPicker(kind string) bool {
 	switch kind {
-	case "rewind", "statusline", "queue", "agents", "schedule", "settings", "actions":
+	case "rewind", "statusline", "queue", "agents", "schedule", "settings", "actions", "copy":
 		return true
 	}
 	return false

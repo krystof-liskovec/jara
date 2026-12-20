@@ -30,7 +30,7 @@ var chatHelpSections = []struct {
 		{"/rewind", "[N]", "Go back to before a prompt: the conversation, the files, or both, from a menu"},
 		{"/export", "[PATH]", "Save the conversation as Markdown"},
 		{"/share", "[PATH]", "Save the conversation as one HTML page to open in a browser or send as a file"},
-		{"/copy", "[code [N]]", "Copy the last answer, or its last (or Nth) code block, to the clipboard"},
+		{"/copy", "[code [N]]", "Copy the last answer to the clipboard; /copy code picks one of its code blocks"},
 		{"/find", "TEXT", "Search the conversation (Ctrl+F); Enter goes to older matches"},
 		{"/compose", "", "Write a long message in your editor (Ctrl+G); line by line outside the terminal"},
 		{"/send", "", "Send the composed message"},

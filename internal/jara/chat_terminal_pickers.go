@@ -3,6 +3,7 @@ package jara
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,7 +37,7 @@ func (p *chatTerminalPicker) sync(u *chatUI) {
 	case "rewind": // lists this conversation's prompts
 		p.kind, p.selected, p.prompt, u.pickerRequested = "rewind", max(0, len(u.promptLog)-1), 0, ""
 		return
-	case "statusline", "queue", "agents", "schedule", "settings", "actions":
+	case "statusline", "queue", "agents", "schedule", "settings", "actions", "copy":
 		p.kind, p.selected, p.filter, u.pickerRequested = u.pickerRequested, 0, "", ""
 		if p.kind == "agents" {
 			p.selected = max(0, slicesIndexAgent(u.agents, u.viewing)+1)
@@ -119,6 +120,8 @@ func (p *chatTerminalPicker) listChoices(u *chatUI) []chatCompletionChoice {
 		return chatSettingsPickerChoices(u, p.selected)
 	case "actions":
 		return chatActionPickerChoices(u, p.selected)
+	case "copy":
+		return chatCopyPickerChoices(u, p.selected)
 	default:
 		return nil
 	}
@@ -151,6 +154,9 @@ func (p *chatTerminalPicker) choose(u *chatUI) error {
 		return p.chooseSetting(u)
 	case "actions":
 		p.chooseAction(u)
+	case "copy":
+		u.pendingLine = "/copy code " + strconv.Itoa(p.selected+1)
+		p.close()
 	case "reasoning":
 		model := u.reasoningModel()
 		if model == nil || p.selected >= len(model.SupportedReasoningEfforts) {

@@ -88,13 +88,21 @@ func TestCopyCopiesTheLastAnswerAndItsCode(t *testing.T) {
 	term.transcript.append("assistant", answer)
 	for _, c := range []struct{ args, want, notice string }{
 		{"", strings.TrimSpace(answer), "Copied the answer"},
-		{"code", "func x() {}", "Copied code block 2"},
 		{"code 1", "go test ./...", "Copied code block 1"},
 	} {
 		term.copyCommand(c.args)
 		if got := copied(); got != c.want || !strings.HasPrefix(term.copied, c.notice) {
 			t.Errorf("/copy %s: %q, %q", c.args, got, term.copied)
 		}
+	}
+	// With more than one block, /copy code asks which, the last first.
+	typeChatKeys(t, term, "/copy code\r")
+	if got := pickerRows(term); got != "Copy a code block|go test ./...|>func x() {}" {
+		t.Fatalf("/copy code menu: %s", got)
+	}
+	typeChatKeys(t, term, "\r")
+	if got := copied(); got != "func x() {}" || term.picker.active() || !strings.HasPrefix(term.copied, "Copied code block 2") {
+		t.Fatalf("Enter copies the chosen block: %q, %q", got, term.copied)
 	}
 	term.copyCommand("code 3")
 	if term.copied != "The last answer has code blocks 1 to 2" {
