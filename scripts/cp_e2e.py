@@ -29,7 +29,7 @@ def docker(*args, timeout=60, check=True):
 
 
 def cp(*args, timeout=30):
-    return docker("exec", "-u", "cp", f"{PREFIX}-cp", "jara", "cp", *args, timeout=timeout)
+    return docker("exec", f"{PREFIX}-cp", "jara-cp", *args, timeout=timeout)
 
 
 def invite(role, name):
@@ -97,7 +97,7 @@ def main():
                    "-p", "127.0.0.1::22", "-e", "JARA_CP_ADDRESS=cp:22",
                    "-v", f"{owner}.pub:/run/secrets/authorized_keys:ro", CP_IMAGE)
             port = docker("port", f"{PREFIX}-cp", "22").split(":")[-1]
-            wait_for("the control plane answers", lambda: docker("exec", "-u", "cp", f"{PREFIX}-cp", "jara", "cp", "machines", check=False) != "")
+            wait_for("the control plane answers", lambda: docker("exec", f"{PREFIX}-cp", "jara-cp", "machines", check=False) != "")
             try:
                 exercise(owner, port)
             except Exception:
@@ -166,7 +166,7 @@ def exercise(owner, port):
     print("ok: workers listen on nothing")
 
     # The owner reaches a worker's shell through the control plane alone.
-    shell = subprocess.run(["docker", "exec", "-i", "-u", "cp", f"{PREFIX}-cp", "jara", "cp", "shell", "w1"],
+    shell = subprocess.run(["docker", "exec", "-i", f"{PREFIX}-cp", "jara-cp", "shell", "w1"],
                            input="echo shell-$((6*7)) on $(hostname); exit\n", text=True, capture_output=True, timeout=60)
     if "shell-42 on" not in shell.stdout:
         raise RuntimeError(f"the shell on w1 printed {shell.stdout!r} {shell.stderr!r}")
