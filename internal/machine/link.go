@@ -65,7 +65,11 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	if c.Role == "client" && WatchSleep != nil {
 		go WatchSleep(ctx.Done(), func(bool) { sess.beforeSleep() })
 	}
-	go serveLocal(ctx, dir, current, sess, logger)
+	// The local socket outlives ctx until Run returns: the drain on the way
+	// down still sends its final checkpoints through it.
+	local, stopLocal := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopLocal()
+	go serveLocal(local, dir, current, sess, logger)
 	go sess.housekeep(ctx)
 	delay := backoffFirst
 	for attempt := 0; ; attempt++ {

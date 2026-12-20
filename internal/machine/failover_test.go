@@ -70,15 +70,17 @@ func TestAWorkerShuttingDownHandsItsTurnOver(t *testing.T) {
 	t.Cleanup(func() { offlineAfter = 3 * time.Second })
 	cpHome, _ := setup(t)
 	one := startWorker(t, cpHome, "build-1", "JARA_FAKE_ROLLOUTS=1")
-	startWorker(t, cpHome, "build-2", "JARA_FAKE_ROLLOUTS=1")
+	two := startWorker(t, cpHome, "build-2", "JARA_FAKE_ROLLOUTS=1")
 	admin(t, cpHome, controlplane.AdminRequest{Command: "workspace-add", Name: "demo", Origin: originRepo(t)})
-	admin(t, cpHome, controlplane.AdminRequest{Command: "open", Target: "demo", On: "build-1"})
+	id := admin(t, cpHome, controlplane.AdminRequest{Command: "open", Target: "demo", On: "build-1"}).Workspaces[0].ID
 	go func() {
 		_, _ = controlplane.Admin(cpHome, controlplane.AdminRequest{Command: "open", Target: "demo", Prompt: "[slow] a long job"})
 	}()
 	waitFor(t, "the turn runs on build-1", func() bool {
 		return admin(t, cpHome, controlplane.AdminRequest{Command: "workspaces"}).Workspaces[0].Session == "busy"
 	})
+	// The turn's work so far, which only the shutdown's checkpoint records.
+	writeText(t, filepath.Join(one.data, "workspaces", id, "half-done.txt"), "half\n")
 	if err := one.cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +98,9 @@ func TestAWorkerShuttingDownHandsItsTurnOver(t *testing.T) {
 	one.cmd = nil
 	if one.daemons() != 0 {
 		t.Fatal("build-1 left its session running")
+	}
+	if got := readText(t, filepath.Join(two.data, "workspaces", id, "half-done.txt")); got != "half\n" {
+		t.Fatalf("the turn's work did not move: %q", got)
 	}
 	waitFor(t, "the turn continues on build-2", func() bool {
 		_, events := transcript(t, cpHome)
