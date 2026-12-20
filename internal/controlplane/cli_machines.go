@@ -22,19 +22,19 @@ func inviteCommand(home string, args []string) error {
 	f := flag.NewFlagSet("jara-cp invite", flag.ContinueOnError)
 	worker := f.Bool("worker", false, "invite a worker (a server)")
 	client := f.Bool("client", false, "invite a client (a workstation)")
-	phone := f.Bool("phone", false, "pair a phone: its SSH app's key opens the launcher")
+	sshOnly := f.Bool("ssh-only", false, "pair any SSH app's key (a phone's, say): it opens only the launcher")
 	name := f.String("name", "", "the machine's name")
 	labels := f.String("labels", "", "comma-separated labels")
 	ttl := f.Duration("ttl", defaultInviteTTL, "how long the code works (at most 1h)")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if countTrue(*worker, *client, *phone) != 1 || f.NArg() != 0 {
+	if countTrue(*worker, *client, *sshOnly) != 1 || f.NArg() != 0 {
 		return termout.Usage("jara-cp invite --worker|--client [--name N] [--labels a,b] [--ttl 15m]",
-			"Or, for a phone: `jara-cp invite --phone [--name N] [--ttl 15m]`")
+			"Or, for any SSH app: `jara-cp invite --ssh-only [--name N] [--ttl 15m]`")
 	}
-	if *phone {
-		return pairPhoneCommand(home, *name, *ttl)
+	if *sshOnly {
+		return pairSSHOnlyCommand(home, *name, *ttl)
 	}
 	role := "worker"
 	if *client {
@@ -66,14 +66,14 @@ func countTrue(flags ...bool) (n int) {
 	return n
 }
 
-// pairPhoneCommand opens a phone pairing and says how to use its code.
-func pairPhoneCommand(home, name string, ttl time.Duration) error {
-	a, err := Admin(home, AdminRequest{Command: "invite", Role: "phone", Name: name, TTL: int64(ttl / time.Second)})
+// pairSSHOnlyCommand opens an SSH-only pairing and says how to use its code.
+func pairSSHOnlyCommand(home, name string, ttl time.Duration) error {
+	a, err := Admin(home, AdminRequest{Command: "invite", Role: pairingID, Name: name, TTL: int64(ttl / time.Second)})
 	if err != nil {
 		return err
 	}
 	out := termout.Stdout()
-	out.Success("Pairing code for a phone, valid once until %s:", time.Unix(a.Invite.ExpiresAt, 0).Format("15:04"))
+	out.Success("Pairing code for an SSH app, valid once until %s:", time.Unix(a.Invite.ExpiresAt, 0).Format("15:04"))
 	out.Info("")
 	out.Info("%s", out.Paint(termout.Bold, a.Code))
 	out.Info("")
@@ -83,9 +83,9 @@ func pairPhoneCommand(home, name string, ttl time.Duration) error {
 	} else if host, port, ok := strings.Cut(target, ":"); ok {
 		target = host + ", port " + port
 	}
-	out.Hint(fmt.Sprintf("In the phone's SSH app (Termius, …), make a new key and connect with it to %s.", target),
+	out.Hint(fmt.Sprintf("In the SSH app (Termius on a phone, …), make a new key and connect with it to %s.", target),
 		fmt.Sprintf("Type the code when asked: the key is saved as %s, a key that only opens the launcher.", a.Invite.Name),
-		"Until then any key the control plane does not know gets the prompt; `jara-cp invites cancel phone` closes it.")
+		"Until then any key the control plane does not know gets the prompt; `jara-cp invites cancel ssh-only` closes it.")
 	return nil
 }
 
@@ -217,9 +217,9 @@ func clientKeysCommand(home string, args []string) error {
 	if len(args) > 0 && args[0] == "add" {
 		f := flag.NewFlagSet("jara-cp keys add", flag.ContinueOnError)
 		name := f.String("name", "", "a name for the key")
-		connectOnly := f.Bool("connect-only", false, "a phone key that may only run jara connect")
+		connectOnly := f.Bool("connect-only", false, "a key that may only open the launcher (jara connect)")
 		// The key: a file, - for stdin, or the key's own text, quoted or
-		// not (`keys add ssh-ed25519 AAAA… phone --connect-only`).
+		// not (`keys add ssh-ed25519 AAAA… pixel --connect-only`).
 		given := 1
 		for given < len(args) && !strings.HasPrefix(args[given], "--") {
 			given++

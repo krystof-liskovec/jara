@@ -102,7 +102,7 @@ type Server struct {
 	// shutdown ends Serve; upgrading makes it return ErrUpgrade.
 	shutdown  context.CancelFunc
 	upgrading atomic.Bool
-	// pairing is the open phone pairing (pairing.go), guarded by pairMu.
+	// pairing is the open SSH-only pairing (pairing.go), guarded by pairMu.
 	pairMu  sync.Mutex
 	pairing *pairing
 }

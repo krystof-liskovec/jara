@@ -235,7 +235,7 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 
 // invite creates an invitation and its code.
 func (s *Server) invite(ctx context.Context, r AdminRequest, a *AdminAnswer) error {
-	if r.Role == "phone" {
+	if r.Role == pairingID {
 		return s.openPairing(ctx, r, a)
 	}
 	if !cpstore.ValidRole(r.Role) {

@@ -21,11 +21,11 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-// Phone pairing: `jara-cp invite --phone` opens a pairing with a one-time
+// SSH-only pairing: `jara-cp invite --ssh-only` opens a pairing with a one-time
 // code. While it is open, sshd's AuthorizedKeysCommand, given the key a
 // client offers (%t %k), lets a key the control plane does not know in,
 // forced to `jara cp pair`, which asks for the code. The right code stores
-// the key as a connect-only phone key and opens the launcher; too many wrong
+// the key as a connect-only key and opens the launcher; too many wrong
 // ones close the pairing. A pairing lives only in the daemon, so a restart
 // forgets it, and a new one replaces the last.
 
@@ -33,7 +33,7 @@ const (
 	pairingAttempts   = 5  // wrong codes before the pairing closes
 	pairingCandidates = 16 // unknown keys one pairing lets in to the prompt
 	pairingAlphabet   = "23456789abcdefghjkmnpqrstuvwxyz"
-	pairingID         = "phone" // how `jara-cp invites` names the pairing
+	pairingID         = "ssh-only" // how `jara-cp invites` names the pairing
 )
 
 type pairing struct {
@@ -52,11 +52,11 @@ type PairAnswer struct {
 	Retry bool   `json:"retry,omitempty"` // the code was wrong; another may be tried
 }
 
-// openPairing opens a phone pairing, replacing any open one.
+// openPairing opens an SSH-only pairing, replacing any open one.
 func (s *Server) openPairing(ctx context.Context, r AdminRequest, a *AdminAnswer) error {
 	name := r.Name
 	if name == "" {
-		name = pairingID
+		name = "ssh"
 	}
 	if !cpstore.NameRE.MatchString(name) {
 		return fmt.Errorf("a name uses lowercase letters, digits and dashes")
@@ -88,7 +88,7 @@ func (s *Server) openPairing(ctx context.Context, r AdminRequest, a *AdminAnswer
 }
 
 func (p *pairing) invite() *cpstore.Invite {
-	return &cpstore.Invite{ID: pairingID, Role: "phone", Name: p.name, CreatedAt: p.created.Unix(), ExpiresAt: p.expires.Unix()}
+	return &cpstore.Invite{ID: pairingID, Role: pairingID, Name: p.name, CreatedAt: p.created.Unix(), ExpiresAt: p.expires.Unix()}
 }
 
 // openPairingLocked returns the open pairing, or nil; s.pairMu is held.
@@ -149,13 +149,13 @@ func (s *Server) pairingLine(offered, exe string, lines []string) string {
 }
 
 // redeemPairing checks a code typed with the key fingerprint names and, if
-// it is right, stores that key as a connect-only phone key.
+// it is right, stores that key as a connect-only key.
 func (s *Server) redeemPairing(ctx context.Context, fingerprint, typed string) PairAnswer {
 	s.pairMu.Lock()
 	p := s.openPairingLocked()
 	if p == nil {
 		s.pairMu.Unlock()
-		return PairAnswer{Error: "no phone pairing is open: run `jara-cp invite --phone` on the control plane"}
+		return PairAnswer{Error: "no SSH-only pairing is open: run `jara-cp invite --ssh-only` on the control plane"}
 	}
 	key := p.candidates[fingerprint]
 	if key == "" {
@@ -170,9 +170,9 @@ func (s *Server) redeemPairing(ctx context.Context, fingerprint, typed string) P
 			s.pairing = nil
 		}
 		s.pairMu.Unlock()
-		s.log.Printf("wrong phone pairing code from %s", fingerprint)
+		s.log.Printf("wrong SSH-only pairing code from %s", fingerprint)
 		if left <= 0 {
-			return PairAnswer{Error: "too many wrong codes: the pairing is closed; open a new one with `jara-cp invite --phone`"}
+			return PairAnswer{Error: "too many wrong codes: the pairing is closed; open a new one with `jara-cp invite --ssh-only`"}
 		}
 		return PairAnswer{Error: fmt.Sprintf("wrong code (%d more tries)", left), Retry: true}
 	}
@@ -181,7 +181,7 @@ func (s *Server) redeemPairing(ctx context.Context, fingerprint, typed string) P
 	if err := s.store.AddClientKey(ctx, cpstore.ClientKey{Fingerprint: fingerprint, PublicKey: key, Name: p.name, Kind: "connect-only"}, "pairing"); err != nil {
 		return PairAnswer{Error: err.Error()}
 	}
-	s.log.Printf("paired the phone key %s as %s", fingerprint, p.name)
+	s.log.Printf("paired the SSH-only key %s as %s", fingerprint, p.name)
 	return PairAnswer{Name: p.name}
 }
 
@@ -191,7 +191,7 @@ func (s *Server) servePair(ctx context.Context, conn net.Conn, r request) {
 	_ = wire.WriteJSONLine(conn, s.redeemPairing(ctx, r.Key, r.Code))
 }
 
-// sshTarget is how a phone reaches this control plane, user@host[:port],
+// sshTarget is how an SSH app reaches this control plane, user@host[:port],
 // or "" when no address is set.
 func (s *Server) sshTarget(ctx context.Context) string {
 	address, _ := s.store.Meta(ctx, "address")
@@ -218,8 +218,8 @@ func pairCommand(args []string) error {
 		return fmt.Errorf("jara cp pair runs only as a pairing key's forced command")
 	}
 	out := termout.Stdout()
-	out.Info("This key is new to the control plane. To pair this phone, type the code")
-	out.Info("`jara-cp invite --phone` printed. Press Enter alone to leave.")
+	out.Info("This key is new to the control plane. To pair it, type the code")
+	out.Info("`jara-cp invite --ssh-only` printed. Press Enter alone to leave.")
 	in := bufio.NewReader(os.Stdin)
 	for {
 		fmt.Print("Code: ")

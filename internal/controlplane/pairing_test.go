@@ -23,9 +23,9 @@ func offeredKeys(t *testing.T, home, key string) string {
 	return string(data)
 }
 
-func openPhonePairing(t *testing.T, home string) string {
+func openSSHOnlyPairing(t *testing.T, home string) string {
 	t.Helper()
-	a, err := Admin(home, AdminRequest{Command: "invite", Role: "phone", Name: "pixel"})
+	a, err := Admin(home, AdminRequest{Command: "invite", Role: pairingID, Name: "pixel"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func openPhonePairing(t *testing.T, home string) string {
 	return a.Code
 }
 
-func TestPhonePairingLetsANewKeyInOnlyWhileOpen(t *testing.T) {
+func TestSSHOnlyPairingLetsANewKeyInOnlyWhileOpen(t *testing.T) {
 	home := startServer(t)
 	phone, _ := sshkey.Generate()
 	key := sshkey.Public(phone)
@@ -43,14 +43,14 @@ func TestPhonePairingLetsANewKeyInOnlyWhileOpen(t *testing.T) {
 	if data := offeredKeys(t, home, key); strings.Contains(data, key) {
 		t.Fatalf("a new key got in with no pairing open:\n%s", data)
 	}
-	code := openPhonePairing(t, home)
+	code := openSSHOnlyPairing(t, home)
 	data := offeredKeys(t, home, key)
 	want := `restrict,pty,expiry-time=`
 	if !strings.Contains(data, want) || !strings.Contains(data, `command="/usr/local/bin/jara cp pair --home `+home+` --key `+fingerprint+`" `+key+" jara-pairing") {
 		t.Fatalf("pairing line:\n%s", data)
 	}
 	a, err := Admin(home, AdminRequest{Command: "invites"})
-	if err != nil || len(a.Invites) != 1 || a.Invites[0].ID != "phone" {
+	if err != nil || len(a.Invites) != 1 || a.Invites[0].ID != "ssh-only" {
 		t.Fatalf("invites: %+v %v", a, err)
 	}
 
@@ -62,7 +62,7 @@ func TestPhonePairingLetsANewKeyInOnlyWhileOpen(t *testing.T) {
 		t.Fatalf("right code: %+v %v", answer, err)
 	}
 	data = offeredKeys(t, home, key)
-	if !strings.Contains(data, `restrict,pty,command="/usr/local/bin/jara cp connect --home `+home+`" `+key+" jara-phone:pixel") || strings.Contains(data, "jara-pairing") {
+	if !strings.Contains(data, `restrict,pty,command="/usr/local/bin/jara cp connect --home `+home+`" `+key+" jara-ssh-only:pixel") || strings.Contains(data, "jara-pairing") {
 		t.Fatalf("after pairing:\n%s", data)
 	}
 	if answer, _ = askPair(home, fingerprint, code); answer.Error == "" || answer.Retry {
@@ -74,12 +74,12 @@ func TestPhonePairingLetsANewKeyInOnlyWhileOpen(t *testing.T) {
 	}
 }
 
-func TestPhonePairingClosesAfterWrongCodes(t *testing.T) {
+func TestSSHOnlyPairingClosesAfterWrongCodes(t *testing.T) {
 	home := startServer(t)
 	phone, _ := sshkey.Generate()
 	key := sshkey.Public(phone)
 	fingerprint, _ := sshkey.Fingerprint(key)
-	code := openPhonePairing(t, home)
+	code := openSSHOnlyPairing(t, home)
 	offeredKeys(t, home, key)
 	stranger, _ := sshkey.Generate()
 	strangerPrint, _ := sshkey.Fingerprint(sshkey.Public(stranger))
@@ -100,24 +100,24 @@ func TestPhonePairingClosesAfterWrongCodes(t *testing.T) {
 	}
 }
 
-func TestPhonePairingCancelAndKnownKeys(t *testing.T) {
+func TestSSHOnlyPairingCancelAndKnownKeys(t *testing.T) {
 	home := startServer(t)
 	owner, _ := sshkey.Generate()
 	if _, err := Admin(home, AdminRequest{Command: "key-add", Key: sshkey.Public(owner), Name: "laptop"}); err != nil {
 		t.Fatal(err)
 	}
-	openPhonePairing(t, home)
+	openSSHOnlyPairing(t, home)
 	if data := offeredKeys(t, home, sshkey.Public(owner)); strings.Contains(data, "jara-pairing") {
 		t.Fatalf("a known key was offered the pairing:\n%s", data)
 	}
-	if _, err := Admin(home, AdminRequest{Command: "invite-cancel", Target: "phone"}); err != nil {
+	if _, err := Admin(home, AdminRequest{Command: "invite-cancel", Target: "ssh-only"}); err != nil {
 		t.Fatal(err)
 	}
 	phone, _ := sshkey.Generate()
 	if data := offeredKeys(t, home, sshkey.Public(phone)); strings.Contains(data, "jara-pairing") {
 		t.Fatalf("a cancelled pairing let a key in:\n%s", data)
 	}
-	if _, err := Admin(home, AdminRequest{Command: "invite-cancel", Target: "phone"}); err == nil {
+	if _, err := Admin(home, AdminRequest{Command: "invite-cancel", Target: "ssh-only"}); err == nil {
 		t.Fatal("cancelled a pairing twice")
 	}
 }

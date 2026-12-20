@@ -51,8 +51,8 @@ sudo ln -sf jara /usr/local/bin/jara-cp   # on the control plane's host: its com
 Then follow the steps at the top of
 [systemd/jara-cp.service](systemd/jara-cp.service): a `jara-cp` user, the
 unit, and the sshd configuration `jara-cp sshd-config` prints.
-Install it again when an upgrade changes it: since phone pairing
-(`jara-cp invite --phone`) it passes sshd the offered key (`%t %k`).
+Install it again when an upgrade changes it: since SSH-only pairing
+(`jara-cp invite --ssh-only`) it passes sshd the offered key (`%t %k`).
 
 Both containers have health checks: the control plane's daemon answers, a
 worker's link is up. `docker compose ps` shows them.

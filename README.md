@@ -119,15 +119,16 @@ workspace from a folder here" in the launcher), and give you its shell and
 ports (`jara-cp shell PC`). Automatic placement and failover still leave the
 PC alone, and the phone's launcher never opens a shell.
 
-## Phones and other windows
+## Phones and other SSH apps
 
-Pair a phone with a code: run `jara-cp invite --phone` on the control plane,
-then in the phone's SSH app (Termius, …) make a new key, connect with it as
+Any SSH app can open the launcher without Jara installed, a phone's for
+example. Pair it with a code: run `jara-cp invite --ssh-only` on the control
+plane, then in the SSH app (Termius, …) make a new key, connect with it as
 `cp` to the control plane, and type the code when asked. The key is saved as a
 connect-only key; while the code is open, any key the control plane does not
 know gets that prompt instead of being refused. Or add the key yourself:
-`jara-cp keys add 'ssh-ed25519 AAAA… phone' --connect-only` (a file or `-`
-for stdin works too). The phone's SSH session then opens the launcher: every workspace, its
+`jara-cp keys add 'ssh-ed25519 AAAA… pixel' --connect-only` (a file or `-`
+for stdin works too). Its SSH session then opens the launcher: every workspace, its
 conversations, and the machines, with start, open, move and stop. "New
 conversation in a new worktree" branches the workspace: a new one on the
 branch `jara/NAME`, from its latest checkpoint, that runs on a worker beside

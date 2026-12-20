@@ -34,13 +34,13 @@ Setup:
 
 Machines:
   jara-cp invite --worker|--client [--name N] [--labels a,b] [--ttl 15m]
-  jara-cp invite --phone [--name N] [--ttl 15m] a code a phone's SSH app types to pair its key
+  jara-cp invite --ssh-only [--name N] [--ttl 15m]   a code any SSH app types to pair its key
   jara-cp invites [cancel ID]                   live invitations
   jara-cp machines [revoke NAME | label NAME +a -b]
   jara-cp keys [add FILE|KEY|- [--name N] [--connect-only] | remove FINGERPRINT]
 
 Workspaces:
-  jara-cp connect [WORKSPACE]                   the launcher, or a chat window (what phone keys run)
+  jara-cp connect [WORKSPACE]                   the launcher, or a chat window (what SSH-only keys run)
   jara-cp workspaces [add NAME ORIGIN [--branch B] [--labels a,b] | branch NAME [NEW] | delete NAME [--yes]]
   jara-cp open WORKSPACE [--on MACHINE] [--prompt TEXT]   run it on a worker, or a serving client
   jara-cp stop WORKSPACE                        stop its session, release its lease
@@ -67,7 +67,7 @@ Access and audit:
 // runs for machine keys, and three that keep their `jara cp` form because
 // they may reach a binary of another release, which must answer them: the
 // daemon a supervisor starts (cp serve), the check an upgrade runs (cp
-// _check), and a phone key's forced command (cp connect), which the daemon
+// _check), and an SSH-only key's forced command (cp connect), which the daemon
 // writes for the image's binary. handled is false for any other command.
 func Internal(args []string) (handled bool, err error) {
 	switch args[0] {
@@ -234,7 +234,7 @@ func sshdConfig(w io.Writer, home string) error {
 		return err
 	}
 	_, err = fmt.Fprintf(w, `# Install as /etc/ssh/sshd_config.d/jara-cp.conf and reload sshd.
-# Machine, invitation and phone keys come from the control plane's store;
+# Machine, invitation and SSH-only keys come from the control plane's store;
 # keys in ~%[2]s/.ssh/authorized_keys keep working as before.
 Match User %[2]s
     AuthorizedKeysCommand %[1]s _authorized-keys --home %[3]s %%t %%k
@@ -293,7 +293,7 @@ func joinCommand(args []string) error {
 
 // keysCommand is sshd's AuthorizedKeysCommand. Without a running daemon it
 // prints nothing, so only authorized_keys applies. Given the offered key as
-// sshd's %t %k, it passes it on, so an open phone pairing can let it in.
+// sshd's %t %k, it passes it on, so an open SSH-only pairing can let it in.
 func keysCommand(args []string) error {
 	f := flag.NewFlagSet("_authorized-keys", flag.ContinueOnError)
 	home := f.String("home", Home(), "")
