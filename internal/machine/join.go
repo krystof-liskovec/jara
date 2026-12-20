@@ -41,6 +41,11 @@ type Joined struct {
 	// the previous join's sessions over first; HandoverTimedOut that it was
 	// still at it.
 	HandedOver, HandoverTimedOut bool
+	// Moved are the client's folders it took to the new control plane,
+	// Rehomed the ones at home on the new machine when it joined the same
+	// one again; Skipped stay on the previous one (name: why).
+	Moved, Rehomed []string
+	Skipped        map[string]string
 }
 
 // Join redeems an invite code: it logs in with the code's key, which may
@@ -139,7 +144,16 @@ func join(ctx context.Context, dir, code, name string, replace bool, say func(st
 	if previous != nil {
 		waited, gaveUp := awaitHandover(ctx, dir, previous.MachineID, say)
 		joined.HandedOver, joined.HandoverTimedOut = waited && !gaveUp, gaveUp
-		joined.LeaveError = revokeSelf(ctx, previousDir, *previous)
+		if previous.Role == "client" {
+			var moved moveResult
+			moved, joined.LeaveError = moveAndLeave(ctx, dir, previousDir, *previous, c.MachineID)
+			joined.Moved, joined.Rehomed, joined.Skipped = moved.Moved, moved.Rehomed, moved.Skipped
+			if len(moved.Moved) > 0 {
+				nudgeImport(dir)
+			}
+		} else {
+			joined.LeaveError = revokeSelf(ctx, previousDir, *previous)
+		}
 	}
 	return joined, nil
 }

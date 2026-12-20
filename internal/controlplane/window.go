@@ -306,6 +306,10 @@ func (s *Server) serveUI(ctx context.Context, l *link, in *wire.Incoming, h wire
 		s.serveClientAdd(ctx, l, in, h)
 	case wire.UIAdmin:
 		s.serveClientAdmin(ctx, l, in, h.Admin)
+	case wire.UIExport:
+		s.serveExport(ctx, l, in, h.Workspace)
+	case wire.UIImport:
+		s.serveImport(ctx, l, in)
 	case wire.UIWindow:
 		if in.Accept() != nil {
 			in.Close()

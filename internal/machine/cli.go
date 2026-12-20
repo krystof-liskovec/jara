@@ -61,6 +61,15 @@ func JoinCommand(args []string) error {
 	}
 	if old := c.Previous; old != nil && c.LeaveError == nil {
 		out.Success("Left the control plane at %s, where this machine was %s", old.Addresses[0], old.Name)
+		if len(c.Moved) > 0 {
+			out.Success("Took along %s: the Jara daemon brings them to the new control plane", strings.Join(c.Moved, ", "))
+		}
+		if len(c.Rehomed) > 0 {
+			out.Success("%s stay at home on this machine", strings.Join(c.Rehomed, ", "))
+		}
+		for name, why := range c.Skipped {
+			termout.Stderr().Warn("%s stays on the previous control plane: %s", name, why)
+		}
 	} else if old != nil {
 		errOut := termout.Stderr()
 		errOut.Warn("The control plane at %s did not hear that %s left: %v", old.Addresses[0], old.Name, c.LeaveError)

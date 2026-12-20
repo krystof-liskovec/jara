@@ -77,6 +77,7 @@ type sessions struct {
 	// sleeping asks the link to drain before the machine sleeps; it closes
 	// the channel sent once done.
 	sleeping chan chan struct{}
+	moveMu   sync.Mutex // one importMoved at a time
 }
 
 type leaseFile struct {
@@ -415,7 +416,9 @@ var drainTimeout = 15 * time.Second
 // drain stops this machine's sessions before it shuts down: each takes a
 // final checkpoint, and its lease is released as a drain, marked busy when
 // a turn was running so the control plane continues it on a worker at once.
-func (s *sessions) drain(control *wire.Conn) {
+// The ones kept (a client's folders it takes to another control plane) are
+// only released: nobody continues them here.
+func (s *sessions) drain(control *wire.Conn, kept func(workspace string) bool) {
 	held := s.startedNow()
 	if s.host == nil || len(held) == 0 {
 		return
@@ -435,7 +438,12 @@ func (s *sessions) drain(control *wire.Conn) {
 				s.logger.Printf("workspace %s: stop: %v", workspace, err)
 			}
 			s.cp.final(ctx, workspace, epoch)
-			err := control.Call(ctx, wire.MethodLeaseRelease, wire.ReleaseParams{Workspace: workspace, Epoch: epoch, Drain: true, Busy: busy}, nil)
+			release := wire.ReleaseParams{Workspace: workspace, Epoch: epoch, Drain: true, Busy: busy}
+			if kept != nil && kept(workspace) {
+				release.Drain, release.Busy = false, false
+				markMoving(s.dir, workspace)
+			}
+			err := control.Call(ctx, wire.MethodLeaseRelease, release, nil)
 			if err != nil {
 				s.logger.Printf("workspace %s: release: %v", workspace, err)
 			}

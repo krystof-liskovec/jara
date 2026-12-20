@@ -59,17 +59,22 @@ func TestMain(m *testing.M) {
 }
 
 // fakeSSH stands in for ssh and sshd: it runs the forced command the
-// control plane would give the key, chosen by the remote command.
+// control plane would give the key, chosen by the remote command, on the
+// control plane at JARA_TEST_CP, or at the home its route-HOST file names
+// for another host (startCP).
 const fakeSSH = `#!/bin/sh
+host=; prev=; for a; do [ "$prev" = -- ] && host=$a; prev=$a; done
+cp=$JARA_TEST_CP
+[ -f "$JARA_TEST_CP/route-$host" ] && cp=$(cat "$JARA_TEST_CP/route-$host")
 for last; do :; done
 case "$last" in
-"jara _join") exec "$JARA_TEST_BIN" _join --home "$JARA_TEST_CP" --invite "$JARA_TEST_INVITE" ;;
+"jara _join") exec "$JARA_TEST_BIN" _join --home "$cp" --invite "$JARA_TEST_INVITE" ;;
 "jara _link") key=; prev=; for a; do [ "$prev" = -i ] && key=$a; prev=$a; done
 	id=$(sed -n 's/.*"machine_id": *"\([^"]*\)".*/\1/p' "$(dirname "$key")/config.json")
-	if [ -f "$JARA_TEST_CP/down" ] || [ -f "$JARA_TEST_CP/down-$id" ]; then
-		echo "ssh: connect to host cp.test: Connection refused" >&2; exit 255
+	if [ -f "$cp/down" ] || [ -f "$cp/down-$id" ]; then
+		echo "ssh: connect to host $host: Connection refused" >&2; exit 255
 	fi
-	exec "$JARA_TEST_BIN" _link --home "$JARA_TEST_CP" --machine "$id" ;;
+	exec "$JARA_TEST_BIN" _link --home "$cp" --machine "$id" ;;
 esac
 exit 1
 `
@@ -116,28 +121,53 @@ func setup(t *testing.T) (cpHome, machineDir string) {
 	oldBeat, oldOffline, oldFirst, oldMax := controlplane.HeartbeatInterval, controlplane.OfflineAfter, backoffFirst, backoffMax
 	controlplane.HeartbeatInterval, controlplane.OfflineAfter = time.Second, offlineAfter
 	backoffFirst, backoffMax = 50*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() {
+		controlplane.HeartbeatInterval, controlplane.OfflineAfter, backoffFirst, backoffMax = oldBeat, oldOffline, oldFirst, oldMax
+	})
+	serveCP(t, cpHome, "cp.test:2222")
+	return cpHome, t.TempDir()
+}
+
+// startCP runs another control plane, at address; machines reach it
+// through the first one's fake ssh (setup's cpHome).
+func startCP(t *testing.T, cpHome, address string) string {
+	t.Helper()
+	home, err := os.MkdirTemp("", "jcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	host, _, _ := wire.SplitAddress(address)
+	if err = os.WriteFile(filepath.Join(cpHome, "route-"+host), []byte(home), 0600); err != nil {
+		t.Fatal(err)
+	}
+	serveCP(t, home, address)
+	return home
+}
+
+// serveCP runs the control plane in home until the test ends.
+func serveCP(t *testing.T, home, address string) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	var cpLog io.Writer = io.Discard
 	if os.Getenv("JARA_TEST_CP_LOG") == "1" { // to debug a test
 		cpLog = os.Stderr
 	}
-	go func() { done <- controlplane.Serve(ctx, cpHome, log.New(cpLog, "cp: ", 0)) }()
+	go func() { done <- controlplane.Serve(ctx, home, log.New(cpLog, "cp "+address+": ", 0)) }()
 	t.Cleanup(func() {
 		cancel()
 		<-done
-		controlplane.HeartbeatInterval, controlplane.OfflineAfter, backoffFirst, backoffMax = oldBeat, oldOffline, oldFirst, oldMax
 	})
 	for range 100 {
-		if _, err = os.Stat(controlplane.SocketPath(cpHome)); err == nil {
+		if _, err := os.Stat(controlplane.SocketPath(home)); err == nil {
 			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if _, err = controlplane.Admin(cpHome, controlplane.AdminRequest{Command: "config-set", Key: "address", Value: "cp.test:2222"}); err != nil {
+	if _, err := controlplane.Admin(home, controlplane.AdminRequest{Command: "config-set", Key: "address", Value: address}); err != nil {
 		t.Fatal(err)
 	}
-	return cpHome, t.TempDir()
 }
 
 func inviteCode(t *testing.T, cpHome, role, name string) string {

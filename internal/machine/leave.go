@@ -144,7 +144,16 @@ func revokeSelf(ctx context.Context, dir string, c Config) error {
 
 // leaveThrough links once through address and sends machine.leave.
 func leaveThrough(ctx context.Context, dir string, c Config, address string) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	return linkOnce(ctx, dir, c, address, 30*time.Second, func(_ *wire.Session, control *wire.Conn, _ wire.Welcome) error {
+		return control.Call(ctx, wire.MethodMachineLeave, struct{}{}, nil)
+	})
+}
+
+// linkOnce links to the control plane through address, as machine c whose
+// key and known hosts are in dir, and runs do on the link, within timeout.
+func linkOnce(ctx context.Context, dir string, c Config, address string, timeout time.Duration,
+	do func(*wire.Session, *wire.Conn, wire.Welcome) error) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ssh", append(sshArgs(address, c.User, keyPath(dir), knownHostsPath(dir)), "jara _link")...)
 	stdin, err := cmd.StdinPipe()
@@ -162,7 +171,7 @@ func leaveThrough(ctx context.Context, dir string, c Config, address string) err
 	}
 	defer func() { cancel(); _ = cmd.Wait() }()
 	failed := func(err error) error {
-		if detail := strings.TrimSpace(stderr.String()); detail != "" && wire.ReasonOf(err) == "" {
+		if detail := strings.TrimSpace(stderr.String()); err != nil && detail != "" && wire.ReasonOf(err) == "" {
 			return fmt.Errorf("ssh: %s", lastLine(detail))
 		}
 		return err
@@ -182,7 +191,7 @@ func leaveThrough(ctx context.Context, dir string, c Config, address string) err
 	if err = control.Call(ctx, wire.MethodHello, hello(c, dir), &welcome); err != nil {
 		return failed(err)
 	}
-	return failed(control.Call(ctx, wire.MethodMachineLeave, struct{}{}, nil))
+	return failed(do(session, control, welcome))
 }
 
 // removeFolder deletes one of Jara's folders, never a home or the root.

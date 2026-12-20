@@ -63,10 +63,10 @@ func runWhenJoined(ctx context.Context, dir, role string, logger *log.Logger,
 // the control plane this machine left. Ending it drains like a shutdown.
 func runWhileJoinedAs(ctx context.Context, dir string, c Config, logger *log.Logger,
 	run func(context.Context, string, *log.Logger) error) error {
-	linkCtx, endLink := context.WithCancel(ctx)
+	linkCtx, endLink := context.WithCancelCause(ctx)
 	watched := make(chan struct{})
 	defer func() {
-		endLink()
+		endLink(nil)
 		<-watched
 	}()
 	poll := joinPoll
@@ -81,7 +81,13 @@ func runWhileJoinedAs(ctx context.Context, dir string, c Config, logger *log.Log
 			now, err := Load(dir)
 			if errors.Is(err, ErrNotJoined) || err == nil && (now.MachineID != c.MachineID || now.Role != c.Role) {
 				logger.Printf("this machine is no longer %s at %s; ending its link", c.Name, c.Addresses[0])
-				endLink()
+				// A link that ends for a new join stops the client's folder
+				// sessions instead of handing them over (move.go).
+				cause := error(context.Canceled)
+				if err == nil {
+					cause = errRejoined
+				}
+				endLink(cause)
 				return
 			}
 		}

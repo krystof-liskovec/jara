@@ -43,11 +43,12 @@ func TestJoinReplaceLeavesThePreviousControlPlane(t *testing.T) {
 	}
 }
 
-// jara join --replace on the PC mid-session waits for its daemon to hand the
-// session over, with the owner's uncommitted work, before the control plane
-// it leaves revokes it: the phone continues on a worker.
+// jara join --replace on the PC mid-session waits for its daemon to stop
+// the session, with a final checkpoint of the owner's uncommitted work,
+// before it leaves: the folder stays on the control plane, at home on the
+// new machine.
 func TestJoinReplaceHandsTheSessionsOverFirst(t *testing.T) {
-	offlineAfter = time.Minute // only the hand-over can move it in time
+	offlineAfter = time.Minute // only the hand-over can checkpoint it in time
 	t.Cleanup(func() { offlineAfter = 3 * time.Second })
 	p := startPCProject(t)
 
@@ -59,7 +60,9 @@ func TestJoinReplaceHandsTheSessionsOverFirst(t *testing.T) {
 		t.Fatalf("handed over %v, timed out %v, leave error %v", joined.HandedOver, joined.HandoverTimedOut, joined.LeaveError)
 	}
 	p.checkpointed(t, 5*time.Second)
-	continueOnTheWorker(t, p)
+	if ws := p.status(t); ws.Lease == nil || ws.Lease.Active() {
+		t.Fatalf("the session still runs: %+v", ws.Lease)
+	}
 }
 
 // jara join --replace on a running worker (docker exec … jara join): its

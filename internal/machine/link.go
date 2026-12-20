@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -228,12 +229,15 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	sess.reconcile(ctx, welcome.Leases, sess.resumeOffline(ctx, control))
 	sess.forgetReported()
 	go sess.serveStreams(ctx, session)
-	go ship(ctx, control, logger, sess.isPending)
+	go ship(ctx, control, logger, sess.waitsToBeTold)
 	sess.cp.linked(control, welcome)
 	sess.control.Store(control)
 	current.Store(session)
 	defer current.CompareAndSwap(session, nil)
 	go sess.registerPending(ctx, control)
+	if c.Role == "client" {
+		go sess.importMoved()
+	}
 	interval := time.Duration(max(welcome.HeartbeatSeconds, 1)) * time.Second
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -242,12 +246,17 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	for {
 		select {
 		case <-parent.Done():
-			sess.drain(control)
+			var kept func(string) bool
+			if errors.Is(context.Cause(parent), errRejoined) && c.Role == "client" &&
+				slices.Contains(welcome.Features, wire.FeatureWorkspaceMove) {
+				kept = func(workspace string) bool { _, ok := Folder(dir, workspace); return ok }
+			}
+			sess.drain(control, kept)
 			return true, nil
 		case done := <-sess.sleeping:
 			// Going to sleep: drain, then end this link; the next one, after
 			// the machine wakes, is not draining, so work returns home.
-			sess.drain(control)
+			sess.drain(control, nil)
 			close(done)
 			return true, errors.New("the machine is going to sleep")
 		case <-revoked:

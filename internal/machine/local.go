@@ -90,6 +90,11 @@ func serveLocalConn(ctx context.Context, conn net.Conn, machineID string, curren
 		answerLinkedAs(conn, machineID)
 		return
 	}
+	if r.Action == localImportMoved && sess != nil {
+		go sess.importMoved()
+		_ = wire.WriteJSONLine(conn, map[string]any{"result": struct{}{}})
+		return
+	}
 	session := current.Load()
 	if r.Action == wire.StreamGitUpload || r.Action == wire.StreamGitReceive {
 		serveLocalGit(conn, session, r)
@@ -214,6 +219,12 @@ func uiCall(dir string, r localRequest, v any) error {
 	}
 	defer conn.Close()
 	_ = conn.SetReadDeadline(time.Now().Add(time.Minute))
+	return readUIAnswer(conn, v)
+}
+
+// readUIAnswer reads the control plane's one-line answer on a ui stream
+// into v, or the error it sent instead.
+func readUIAnswer(conn net.Conn, v any) error {
 	line, err := wire.ReadLine(conn)
 	if err != nil {
 		return fmt.Errorf("the control plane did not answer: %w", err)
