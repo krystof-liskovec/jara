@@ -63,9 +63,11 @@ Access and audit:
 `
 
 // Internal runs the commands other processes give plain jara: those sshd
-// runs for machine and phone keys, and the two a supervisor and an upgrade
-// run on a release's binary, which keep their old form so that every version
-// still answers them. handled is false for any other command.
+// runs for machine keys, and three that keep their `jara cp` form because
+// they may reach a binary of another release, which must answer them: the
+// daemon a supervisor starts (cp serve), the check an upgrade runs (cp
+// _check), and a phone key's forced command (cp connect), which the daemon
+// writes for the image's binary. handled is false for any other command.
 func Internal(args []string) (handled bool, err error) {
 	switch args[0] {
 	case "_link":
@@ -74,8 +76,6 @@ func Internal(args []string) (handled bool, err error) {
 		return true, joinCommand(args[1:])
 	case "_authorized-keys":
 		return true, keysCommand(args[1:])
-	case "_connect":
-		return true, connectCommand(Home(), args[1:])
 	case "cp":
 		switch {
 		case len(args) > 1 && args[1] == "serve":
@@ -89,6 +89,8 @@ func Internal(args []string) (handled bool, err error) {
 			return true, err
 		case len(args) > 1 && args[1] == "_check":
 			return true, checkCommand(args[2:])
+		case len(args) > 1 && args[1] == "connect":
+			return true, connectCommand(Home(), args[2:])
 		}
 		return true, termout.Fail("The control plane's commands are `jara-cp …`", "See `jara-cp help`")
 	}
