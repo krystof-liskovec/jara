@@ -8,7 +8,7 @@ directions and needs no setup.
 ## How it is provided
 
 When a session starts, Jara adds its server, named `jara`, to the MCP
-servers the control plane defines (`jara cp mcp`). A server the control plane
+servers the control plane defines (`jara-cp mcp`). A server the control plane
 defines under the same name takes its place. `JARA_DELEGATION=off` in a
 machine's environment leaves it out of that machine's sessions.
 

@@ -18,7 +18,7 @@ import (
 
 const workerUsage = `jara worker: this machine as a worker of a control plane
 
-  jara join CODE [--name N] [--replace]   join with a code from jara cp invite --worker
+  jara join CODE [--name N] [--replace]   join with a code from jara-cp invite --worker
   jara worker run                         keep the link to the control plane, and run
                                           the release it updates to
   jara status                             what this machine joined

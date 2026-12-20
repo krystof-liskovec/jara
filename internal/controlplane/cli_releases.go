@@ -12,7 +12,7 @@ import (
 
 func releasesCommand(home string, args []string) error {
 	if len(args) != 0 {
-		return termout.Usage("jara cp release")
+		return termout.Usage("jara-cp release")
 	}
 	a, err := Admin(home, AdminRequest{Command: "releases"})
 	if err != nil {
@@ -21,12 +21,12 @@ func releasesCommand(home string, args []string) error {
 	out := termout.Stdout()
 	if a.Value != "" {
 		out.Info("Workers run %s.", a.Value)
-		out.Hint("Pin a version with `jara cp config set codex-version|claude-version VERSION`")
+		out.Hint("Pin a version with `jara-cp config set codex-version|claude-version VERSION`")
 		out.Info("")
 	}
 	if len(a.Releases) == 0 {
 		out.Info("No releases published.")
-		out.Hint("Publish one with `jara cp release publish VERSION BINARY`")
+		out.Hint("Publish one with `jara-cp release publish VERSION BINARY`")
 		if len(a.Updates) == 0 {
 			return nil
 		}
@@ -87,13 +87,13 @@ func or(a, b string) string {
 }
 
 func releaseCommand(home string, args []string) error {
-	usage := termout.Usage("jara cp release [publish VERSION BINARY [--arch amd64|arm64] | retry | force WORKER]")
+	usage := termout.Usage("jara-cp release [publish VERSION BINARY [--arch amd64|arm64] | retry | force WORKER]")
 	if len(args) == 0 {
 		return releasesCommand(home, nil)
 	}
 	switch args[0] {
 	case "publish":
-		flags := flag.NewFlagSet("jara cp release publish", flag.ContinueOnError)
+		flags := flag.NewFlagSet("jara-cp release publish", flag.ContinueOnError)
 		flags.SetOutput(io.Discard)
 		arch := flags.String("arch", "", "the binary's architecture (default: this machine's)")
 		var positional []string
@@ -118,7 +118,7 @@ func releaseCommand(home string, args []string) error {
 		}
 		out := termout.Stdout()
 		out.Success("Published %s", positional[0])
-		out.Hint("Workers update to it one at a time; follow them with `jara cp release`")
+		out.Hint("Workers update to it one at a time; follow them with `jara-cp release`")
 		return nil
 	case "retry", "force":
 		request := AdminRequest{Command: "release-" + args[0]}
@@ -137,7 +137,7 @@ func releaseCommand(home string, args []string) error {
 	return usage
 }
 
-// agentsUpdateCommand is jara cp update [AGENT VERSION].
+// agentsUpdateCommand is jara-cp update [AGENT VERSION].
 func agentsUpdateCommand(home string, args []string) error {
 	request := AdminRequest{Command: "agents-update"}
 	switch len(args) {
@@ -145,7 +145,7 @@ func agentsUpdateCommand(home string, args []string) error {
 	case 2:
 		request.Key, request.Value = args[0], args[1]
 	default:
-		return termout.Usage("jara cp update [codex|claude VERSION]")
+		return termout.Usage("jara-cp update [codex|claude VERSION]")
 	}
 	termout.Stdout().Info("Looking for newer agent versions; fetching one takes a minute or two…")
 	a, err := Admin(home, request)
@@ -153,11 +153,11 @@ func agentsUpdateCommand(home string, args []string) error {
 	return err
 }
 
-// gcCommand is jara cp gc [WORKSPACE]: it thins old checkpoints and
+// gcCommand is jara-cp gc [WORKSPACE]: it thins old checkpoints and
 // compacts the mirrors now.
 func gcCommand(home string, args []string) error {
 	if len(args) > 1 {
-		return termout.Usage("jara cp gc [WORKSPACE]")
+		return termout.Usage("jara-cp gc [WORKSPACE]")
 	}
 	request := AdminRequest{Command: "gc"}
 	if len(args) == 1 {

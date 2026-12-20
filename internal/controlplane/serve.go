@@ -1,4 +1,4 @@
-// Package controlplane is `jara cp`: the daemon that holds the truth for a
+// Package controlplane is `jara-cp`: the daemon that holds the truth for a
 // swarm of machines (`jara cp serve`), the thin commands sshd runs for them
 // (`jara _link`, `jara _join`, `jara _authorized-keys`), and the owner's
 // commands. See docs/design.md.
@@ -216,7 +216,7 @@ func dial(home string, r request) (net.Conn, error) {
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, errConnRefused) {
 			return nil, termout.Fail("The control plane is not running here",
-				"Start it with `jara cp run`, or run this inside its container: `docker exec jara-cp jara cp …`")
+				"Start it with `jara-cp run`, or run this inside its container: `docker exec jara-cp jara-cp …`")
 		}
 		return nil, fmt.Errorf("reach the control plane: %w", err)
 	}

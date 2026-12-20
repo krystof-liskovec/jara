@@ -16,7 +16,7 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-// AdminRequest is an owner's command, sent by `jara cp …` on this host.
+// AdminRequest is an owner's command, sent by `jara-cp …` on this host.
 type AdminRequest struct {
 	Command string          `json:"command"`
 	Target  string          `json:"target,omitempty"`
@@ -251,7 +251,7 @@ func (s *Server) invite(ctx context.Context, r AdminRequest, a *AdminAnswer) err
 	}
 	addresses := splitList(addressText)
 	if len(addresses) == 0 {
-		return fmt.Errorf("set the address machines reach this control plane at first: jara cp config set address HOST[:PORT]")
+		return fmt.Errorf("set the address machines reach this control plane at first: jara-cp config set address HOST[:PORT]")
 	}
 	sshUser, err := s.store.Meta(ctx, "ssh-user")
 	if err != nil {

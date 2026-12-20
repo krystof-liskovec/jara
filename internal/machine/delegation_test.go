@@ -17,7 +17,7 @@ import (
 	"krystof.liskovec/jara/internal/controlplane"
 )
 
-// giveKeeperLogin stores the ChatGPT login `jara cp auth codex` would have
+// giveKeeperLogin stores the ChatGPT login `jara-cp auth codex` would have
 // made for the CP's token keeper (the fake Codex).
 func giveKeeperLogin(t *testing.T, cpHome string) {
 	t.Helper()

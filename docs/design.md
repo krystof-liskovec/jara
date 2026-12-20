@@ -213,15 +213,15 @@ there or it returns home.
 
 ## Access
 
-- `ssh cp`, then `jara cp connect`: the launcher with projects, conversations,
+- `ssh cp`, then `jara-cp connect`: the launcher with projects, conversations,
   workers and running sessions. A phone uses a connect-only key, forced to
-  `jara cp connect`.
+  `jara-cp connect`.
 - `jara` on a client: the same launcher through its link (it may run only the
   owner commands the launcher uses), with the client's own Git folders listed
   for new workspaces whether or not it serves as a worker.
 - A client reaches everything through its link: attach, start, move,
   `jara shell MACHINE`, `jara forward MACHINE PORT` (the owner
-  has `jara cp shell|forward` on the CP's host). There are no direct
+  has `jara-cp shell|forward` on the CP's host). There are no direct
   connections between machines.
 - Workers accept nothing inbound. Shells and port forwards to them run
   as streams over their own link, opened by the CP on behalf of a window.
@@ -229,7 +229,7 @@ there or it returns home.
   as it refuses workspaces it has no folder for, so a compromised CP cannot
   turn a workstation into a worker.
 - A phone's launcher starts and opens workspaces on a serving client,
-  including new ones from its Git checkouts (`jara cp folders CLIENT`), but
+  including new ones from its Git checkouts (`jara-cp folders CLIENT`), but
   never opens a shell: phone keys stay chat-only.
 - The owner's admin key logs in to the CP normally. Machine and phone keys are
   forced to their commands, and sshd reads them from the store through
@@ -268,7 +268,7 @@ there or it returns home.
 
 Summary; details in [registration and updates](v2/registration-and-updates.md).
 
-- `jara cp invite --worker|--client` prints a one-time code carrying a secret,
+- `jara-cp invite --worker|--client` prints a one-time code carrying a secret,
   the CP's address and host keys, and the role. `jara join CODE` (or
   `JARA_JOIN_CODE` in a worker container) redeems it once. The CP records the
   machine and authorizes its key for `jara _link`.

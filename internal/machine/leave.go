@@ -111,10 +111,10 @@ func leave(ctx context.Context, dir string, o leaveOptions, in io.Reader, out io
 			if !o.force {
 				return termout.Wrap(err, "The control plane did not remove this machine",
 					"Try again once it can be reached,",
-					"or leave anyway with `jara leave --force` and run `jara cp machines revoke "+c.Name+"` on its host")
+					"or leave anyway with `jara leave --force` and run `jara-cp machines revoke "+c.Name+"` on its host")
 			}
 			p.Warn("The control plane did not remove this machine: %v", err)
-			p.Hint("Run `jara cp machines revoke " + c.Name + "` on its host.")
+			p.Hint("Run `jara-cp machines revoke " + c.Name + "` on its host.")
 		} else {
 			p.Success("Left the control plane; it no longer lets %s in", c.Name)
 		}

@@ -19,14 +19,14 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-const authUsage = `jara cp auth: the provider logins the control plane holds
+const authUsage = `jara-cp auth: the provider logins the control plane holds
 
-  jara cp auth status     which logins the control plane has
-  jara cp auth codex      sign the token keeper in to ChatGPT (device code)
-  jara cp auth claude     sign a Claude subscription in (a link to open, a code to paste),
+  jara-cp auth status     which logins the control plane has
+  jara-cp auth codex      sign the token keeper in to ChatGPT (device code)
+  jara-cp auth claude     sign a Claude subscription in (a link to open, a code to paste),
                           or store a token from claude setup-token piped in
-  jara cp auth git HOST [--username U]   store an HTTPS token for a Git host (read from stdin)
-  jara cp auth remove NAME               forget a login (codex, claude, git:HOST)
+  jara-cp auth git HOST [--username U]   store an HTTPS token for a Git host (read from stdin)
+  jara-cp auth remove NAME               forget a login (codex, claude, git:HOST)
 `
 
 // setupTokenLifetime is how long a claude setup-token token is assumed to
@@ -47,7 +47,7 @@ func authCommand(home string, args []string) error {
 		out := termout.Stdout()
 		if len(a.Credentials) == 0 {
 			out.Info("No logins yet.")
-			out.Hint("Sign in with `jara cp auth codex` and `jara cp auth claude`")
+			out.Hint("Sign in with `jara-cp auth codex` and `jara-cp auth claude`")
 			return nil
 		}
 		table := out.Table("PROVIDER", "KIND", "ACCOUNT", "UPDATED", "EXPIRES")
@@ -68,7 +68,7 @@ func authCommand(home string, args []string) error {
 		return authGit(home, args[1:])
 	case "remove":
 		if len(args) != 2 {
-			return termout.Usage("jara cp auth remove NAME")
+			return termout.Usage("jara-cp auth remove NAME")
 		}
 		if _, err := Admin(home, AdminRequest{Command: "credential-remove", Target: args[1]}); err != nil {
 			return err
@@ -83,7 +83,7 @@ func authCommand(home string, args []string) error {
 		// --refresh makes the keeper refresh first, as a 401 would.
 		refresh := len(args) == 3 && args[2] == "--refresh"
 		if len(args) != 2 && !refresh {
-			return termout.Usage("jara cp auth lease codex|claude [--refresh]")
+			return termout.Usage("jara-cp auth lease codex|claude [--refresh]")
 		}
 		req := AdminRequest{Command: "credential-lease", Target: args[1]}
 		if refresh {
@@ -96,7 +96,7 @@ func authCommand(home string, args []string) error {
 		fmt.Println(a.Value)
 		return nil
 	}
-	return termout.Fail("Unknown command `jara cp auth "+args[0]+"`", "See `jara cp auth help`")
+	return termout.Fail("Unknown command `jara-cp auth "+args[0]+"`", "See `jara-cp auth help`")
 }
 
 // authCodex signs the token keeper in with a device code, in this terminal.
@@ -131,7 +131,7 @@ func authClaude(home string) error {
 	}
 	if token == "" {
 		if token, err = readSecret("Run `claude setup-token` (anywhere), then paste the token here:"); err != nil {
-			return termout.Fail("No token to read", "Pipe the token from `claude setup-token` into `jara cp auth claude`")
+			return termout.Fail("No token to read", "Pipe the token from `claude setup-token` into `jara-cp auth claude`")
 		}
 	}
 	if !validSetupToken(token) {
@@ -149,7 +149,7 @@ func authClaude(home string) error {
 // authGit stores a Git host's HTTPS token, typed (hidden) or piped in.
 func authGit(home string, args []string) error {
 	if len(args) != 1 && (len(args) != 3 || args[1] != "--username") || !hostRE.MatchString(args[0]) {
-		return termout.Usage("jara cp auth git HOST [--username U]", "For example `jara cp auth git github.com`")
+		return termout.Usage("jara-cp auth git HOST [--username U]", "For example `jara-cp auth git github.com`")
 	}
 	username := ""
 	if len(args) == 3 {
@@ -225,7 +225,7 @@ func (s *Server) credentialAdmin(ctx context.Context, r AdminRequest, a *AdminAn
 		case "claude":
 			c, err := s.store.Credential(ctx, "claude")
 			if errors.Is(err, cpstore.ErrNotFound) {
-				return fmt.Errorf("the control plane has no Claude Code token: jara cp auth claude")
+				return fmt.Errorf("the control plane has no Claude Code token: jara-cp auth claude")
 			}
 			if err != nil {
 				return err
@@ -270,7 +270,7 @@ func (s *Server) lendCredential(ctx context.Context, l *link, p wire.CredentialP
 	case wire.ProviderClaude:
 		c, err := s.store.Credential(ctx, "claude")
 		if errors.Is(err, cpstore.ErrNotFound) {
-			return out, wire.Errorf(wire.ReasonUnavailable, "the control plane has no Claude Code token: jara cp auth claude")
+			return out, wire.Errorf(wire.ReasonUnavailable, "the control plane has no Claude Code token: jara-cp auth claude")
 		}
 		if err != nil {
 			return out, wire.Errorf(wire.ReasonUnavailable, "%v", err)
@@ -302,14 +302,14 @@ func warnLent(name string, lent []cpstore.Lent) {
 		switch l.Provider {
 		case wire.ProviderCodex:
 			out.Warn("%s was lent a Codex access token (last %s); it stays valid for up to 10 days", name, when)
-			out.Hint("If the machine is lost, sign the control plane's ChatGPT login out in your OpenAI account and run `jara cp auth codex` again.")
+			out.Hint("If the machine is lost, sign the control plane's ChatGPT login out in your OpenAI account and run `jara-cp auth codex` again.")
 		case wire.ProviderClaude:
 			out.Warn("%s was lent the Claude Code token (last %s); it stays valid until it expires", name, when)
-			out.Hint("If the machine is lost, revoke the token in your Claude account settings and run `jara cp auth claude` with a new one.")
+			out.Hint("If the machine is lost, revoke the token in your Claude account settings and run `jara-cp auth claude` with a new one.")
 		default:
 			if host, ok := strings.CutPrefix(l.Provider, "git:"); ok {
 				out.Warn("%s was lent the Git token for %s (last %s)", name, host, when)
-				out.Hint("If the machine is lost, revoke the token at " + host + " and store a new one with `jara cp auth git " + host + "`.")
+				out.Hint("If the machine is lost, revoke the token at " + host + " and store a new one with `jara-cp auth git " + host + "`.")
 			}
 		}
 	}

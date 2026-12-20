@@ -14,7 +14,7 @@ import (
 // the token it lends to sessions.
 func authCommand(dir string, args []string) error {
 	if len(args) != 1 || args[0] != "claude" {
-		return termout.Fail("Usage: `jara auth claude`", "Codex signs in on the control plane: `jara cp auth codex`")
+		return termout.Fail("Usage: `jara auth claude`", "Codex signs in on the control plane: `jara-cp auth codex`")
 	}
 	c, err := Load(dir)
 	if err != nil {
@@ -26,7 +26,7 @@ func authCommand(dir string, args []string) error {
 		if claude, ok = agentBinary("claude"); !ok {
 			return termout.Fail("No Claude Code here to sign in with",
 				"Install the control plane's: `jara update`",
-				"Or sign in on the control plane: `jara cp auth claude`")
+				"Or sign in on the control plane: `jara-cp auth claude`")
 		}
 	}
 	token, err := claudelogin.SetupToken(context.Background(), claude, claudelogin.Env(true),

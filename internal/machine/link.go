@@ -23,7 +23,7 @@ import (
 // ErrRevoked means the control plane revoked this machine; it forgot the
 // control plane and must join again.
 var ErrRevoked error = termout.Fail("The control plane revoked this machine",
-	"Join again with a new code from `jara cp invite`: `jara join CODE`")
+	"Join again with a new code from `jara-cp invite`: `jara join CODE`")
 
 // Backoff between link attempts; tests shorten it.
 var (

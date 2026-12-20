@@ -16,7 +16,7 @@ import (
 // machines that joined, and the owner's own keys.
 
 func inviteCommand(home string, args []string) error {
-	f := flag.NewFlagSet("jara cp invite", flag.ContinueOnError)
+	f := flag.NewFlagSet("jara-cp invite", flag.ContinueOnError)
 	worker := f.Bool("worker", false, "invite a worker (a server)")
 	client := f.Bool("client", false, "invite a client (a workstation)")
 	name := f.String("name", "", "the machine's name")
@@ -26,7 +26,7 @@ func inviteCommand(home string, args []string) error {
 		return err
 	}
 	if *worker == *client || f.NArg() != 0 {
-		return termout.Usage("jara cp invite --worker|--client [--name N] [--labels a,b] [--ttl 15m]")
+		return termout.Usage("jara-cp invite --worker|--client [--name N] [--labels a,b] [--ttl 15m]")
 	}
 	role := "worker"
 	if *client {
@@ -58,7 +58,7 @@ func invitesCommand(home string, args []string) error {
 		return nil
 	}
 	if len(args) != 0 {
-		return termout.Usage("jara cp invites [cancel ID]")
+		return termout.Usage("jara-cp invites [cancel ID]")
 	}
 	a, err := Admin(home, AdminRequest{Command: "invites"})
 	if err != nil {
@@ -90,7 +90,7 @@ func machinesCommand(home string, args []string) error {
 	case len(args) >= 3 && args[0] == "label":
 		return labelCommand(home, args[1], args[2:])
 	case len(args) != 0:
-		return termout.Usage("jara cp machines [revoke NAME | label NAME +a -b]")
+		return termout.Usage("jara-cp machines [revoke NAME | label NAME +a -b]")
 	}
 	a, err := Admin(home, AdminRequest{Command: "machines"})
 	if err != nil {
@@ -99,7 +99,7 @@ func machinesCommand(home string, args []string) error {
 	out := termout.Stdout()
 	if len(a.Machines) == 0 {
 		out.Info("No machines yet.")
-		out.Hint("Invite one with `jara cp invite --worker` or `jara cp invite --client`")
+		out.Hint("Invite one with `jara-cp invite --worker` or `jara-cp invite --client`")
 		return nil
 	}
 	table := out.Table("NAME", "ROLE", "STATE", "JARA", "LABELS", "LAST SEEN")
@@ -156,7 +156,7 @@ func labelCommand(home, name string, changes []string) error {
 		for _, change := range changes {
 			label := strings.TrimLeft(change, "+-")
 			if label == "" || label == change {
-				return termout.Fail("Write labels as +label or -label", "For example `jara cp machines label "+name+" +gpu -old`")
+				return termout.Fail("Write labels as +label or -label", "For example `jara-cp machines label "+name+" +gpu -old`")
 			}
 			labels = slices.DeleteFunc(labels, func(l string) bool { return l == label })
 			if change[0] == '+' {
@@ -170,16 +170,16 @@ func labelCommand(home, name string, changes []string) error {
 		termout.Stdout().Success("%s has the labels %s", m.Name, or(strings.Join(labels, ","), "(none)"))
 		return nil
 	}
-	return termout.Fail(fmt.Sprintf("No machine %q", name), "See them with `jara cp machines`")
+	return termout.Fail(fmt.Sprintf("No machine %q", name), "See them with `jara-cp machines`")
 }
 
 func clientKeysCommand(home string, args []string) error {
 	if len(args) > 0 && args[0] == "add" {
-		f := flag.NewFlagSet("jara cp keys add", flag.ContinueOnError)
+		f := flag.NewFlagSet("jara-cp keys add", flag.ContinueOnError)
 		name := f.String("name", "", "a name for the key")
 		connectOnly := f.Bool("connect-only", false, "a phone key that may only run jara connect")
 		if len(args) < 2 {
-			return termout.Usage("jara cp keys add FILE [--name N] [--connect-only]")
+			return termout.Usage("jara-cp keys add FILE [--name N] [--connect-only]")
 		}
 		if err := f.Parse(args[2:]); err != nil {
 			return err

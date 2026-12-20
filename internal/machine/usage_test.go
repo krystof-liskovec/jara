@@ -53,7 +53,7 @@ func TestUsageLimitsComeFromTheControlPlane(t *testing.T) {
 	if err := wire.ReportClaudeUsage(json.RawMessage(`{"rateLimits":null}`)); err == nil {
 		t.Fatal("an empty report was accepted")
 	}
-	a := admin(t, cpHome, controlplane.AdminRequest{Command: "usage"}) // jara cp usage
+	a := admin(t, cpHome, controlplane.AdminRequest{Command: "usage"}) // jara-cp usage
 	got = usage.Format(*a.Usage, time.Now())
 	if !strings.Contains(got, "Claude Code · reported 1 min ago") || !strings.Contains(got, "  42%") || strings.Contains(got, "  7%") {
 		t.Fatalf("after reports:\n%s", got)

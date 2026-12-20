@@ -14,7 +14,7 @@ import (
 func TestTheControlPlaneUpgradesAndRollsBack(t *testing.T) {
 	home := t.TempDir()
 	log := &syncBuffer{}
-	supervisor := exec.Command(jaraBinary, "cp", "run")
+	supervisor := exec.Command(jaraCP, "run")
 	supervisor.Env = append(os.Environ(), "JARA_CP_HOME="+home)
 	supervisor.Stdout, supervisor.Stderr = log, log
 	if err := supervisor.Start(); err != nil {
@@ -37,7 +37,7 @@ func TestTheControlPlaneUpgradesAndRollsBack(t *testing.T) {
 	waitFor(t, "the control plane answers", func() bool { return version() != "" })
 	admin(t, home, controlplane.AdminRequest{Command: "workspace-add", Name: "demo", Origin: originRepo(t)})
 	upgrade := func(v, binary string) (string, error) {
-		cmd := exec.Command(jaraBinary, "cp", "upgrade", v, binary)
+		cmd := exec.Command(jaraCP, "upgrade", v, binary)
 		cmd.Env = append(os.Environ(), "JARA_CP_HOME="+home)
 		out, err := cmd.CombinedOutput()
 		return string(out), err

@@ -63,12 +63,12 @@ func TestCollectingAMirrorPacksItsCheckpoints(t *testing.T) {
 	}
 	a := &AdminAnswer{}
 	if err = s.collectAdmin(ctx, AdminRequest{Command: "gc", Key: "demo"}, a); err != nil || !strings.HasPrefix(a.Value, "demo: ") {
-		t.Fatalf("jara cp gc demo: %q %v", a.Value, err)
+		t.Fatalf("jara-cp gc demo: %q %v", a.Value, err)
 	}
 }
 
 // Deleting a workspace removes its mirror and what the store kept of it;
-// a mirror left by a workspace deleted before is removed by jara cp gc.
+// a mirror left by a workspace deleted before is removed by jara-cp gc.
 func TestADeletedWorkspaceLosesItsMirror(t *testing.T) {
 	s, one, _, w := checkpointServer(t)
 	ctx := context.Background()
@@ -105,7 +105,7 @@ func TestADeletedWorkspaceLosesItsMirror(t *testing.T) {
 	}
 	a := &AdminAnswer{}
 	if err = s.collectAdmin(ctx, AdminRequest{Command: "gc"}, a); err != nil || !strings.Contains(a.Value, "(deleted): removed its mirror") {
-		t.Fatalf("jara cp gc: %q %v", a.Value, err)
+		t.Fatalf("jara-cp gc: %q %v", a.Value, err)
 	}
 	if _, err = os.Stat(mirror); !os.IsNotExist(err) {
 		t.Fatalf("the old mirror is still there: %v", err)

@@ -116,6 +116,6 @@ func (s *Server) workFiles(ctx context.Context, workspace string) (wire.WorkFile
 // ForkNotice tells about work a machine did offline that became the
 // separate conversation fork.
 func ForkNotice(machine, fork string) string {
-	return fmt.Sprintf("While it was offline, %s went on with this conversation here too. Its turns are kept as the separate conversation %s (jara cp conversations show %s).",
+	return fmt.Sprintf("While it was offline, %s went on with this conversation here too. Its turns are kept as the separate conversation %s (jara-cp conversations show %s).",
 		machine, fork, fork)
 }

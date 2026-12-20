@@ -97,7 +97,7 @@ func Join(ctx context.Context, dir, code, name string, replace bool) (Config, er
 }
 
 // newCode is where a new invite code comes from.
-const newCode = "Get a new code on the control plane's host: `jara cp invite --client` (or `--worker`)"
+const newCode = "Get a new code on the control plane's host: `jara-cp invite --client` (or `--worker`)"
 
 func redeem(ctx context.Context, address, user, key, known string, request []byte) (JoinAnswer, error) {
 	var answer JoinAnswer

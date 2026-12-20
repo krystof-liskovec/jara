@@ -158,7 +158,7 @@ func UpdateClient(dir string, out io.Writer) error {
 		return err
 	}
 	if c.Role != "client" {
-		return termout.Fail("This machine is a worker; the control plane updates it", "Follow its updates with `jara cp release` on the control plane's host")
+		return termout.Fail("This machine is a worker; the control plane updates it", "Follow its updates with `jara-cp release` on the control plane's host")
 	}
 	version, err := InstallUpdate(dir)
 	if err != nil {

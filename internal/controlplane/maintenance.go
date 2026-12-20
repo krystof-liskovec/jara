@@ -17,7 +17,7 @@ const (
 	segmentInterval = 10 * time.Minute
 	dailyInterval   = 24 * time.Hour
 	// leftoverAge is how old a temporary file must be to be swept: younger
-	// ones may belong to a write still running (jara cp upgrade).
+	// ones may belong to a write still running (jara-cp upgrade).
 	leftoverAge = time.Hour
 )
 

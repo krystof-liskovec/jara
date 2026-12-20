@@ -11,7 +11,7 @@ import (
 
 // homeOwner is the user that owns the control plane's data directory, when
 // a command run with euid should run as that user instead: root running
-// `jara cp …` (as `docker exec jara-cp` does) while the daemon's own user
+// `jara-cp …` (as `docker exec jara-cp` does) while the daemon's own user
 // owns its store. It runs as that user, so the files it makes stay the
 // daemon's to read.
 func homeOwner(euid int, home string) (uid, gid int, ok bool) {

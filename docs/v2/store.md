@@ -17,11 +17,11 @@ What the control plane (CP) keeps and how. Design context:
   releases/<version>/        Jara binaries per platform (jara-linux-<arch>), and
                              their zstd-compressed copies (.zst) for machines
   agents/<agent>/<version>/  agent CLI packages the CP distributes
-  versions/                  releases jara cp upgrade installed, and the
+  versions/                  releases jara-cp upgrade installed, and the
                              supervisor's state (current, previous, pending)
   backups/<time>-<version>/  the database as it was before an upgrade or a
                              new binary (the supervisor's)
-  checks/                    store copies jara cp upgrade checks a version on
+  checks/                    store copies jara-cp upgrade checks a version on
   secret.key                 32-byte key for credentials at rest (0600)
 ```
 
@@ -84,7 +84,7 @@ forwards, credential leases, updates and forks.
 | `client_keys` | `fingerprint*`, `public_key`, `name`, `kind` (`owner`/`connect-only`), `added_at` |
 
 `last_seen` is the machine's last heartbeat: a link writes it when the
-stored value is a minute old, and when it goes down; `jara cp machines`
+stored value is a minute old, and when it goes down; `jara-cp machines`
 shows a linked machine's from memory.
 
 An invite row is deleted before the join it authorizes is processed, so a
@@ -146,7 +146,7 @@ and the segments, without any machine.
 
 Lent logins are recorded in the audit log (`credential.lease`, actor the
 machine), not in a table of their own: a lent token cannot be recalled, so
-there is nothing to revoke, only the record `jara cp machines revoke` warns
+there is nothing to revoke, only the record `jara-cp machines revoke` warns
 from. A Git host's HTTPS token is a credential named `git:HOST`, its
 `account` the username.
 
@@ -179,7 +179,7 @@ files (details in the design's provider retention section):
 Defaults:
 
 - **Conversations, event segments and native session files** are kept as long
-  as their workspace exists, without thinning. `jara cp workspaces delete`
+  as their workspace exists, without thinning. `jara-cp workspaces delete`
   removes them with the workspace (below). A conversation can be archived
   (hidden), not partly deleted.
 - **Native files are kept whole**, one file per agent session, appended in
@@ -189,7 +189,7 @@ Defaults:
   the one the workspace continues from. Then Git packs the mirror (deltas
   across checkpoints) and drops what no ref reaches: at most weekly per
   mirror, only when its checkpoints changed, with pushes to it waiting.
-  `jara cp gc [WORKSPACE]` does it now and shows the size before and after.
+  `jara-cp gc [WORKSPACE]` does it now and shows the size before and after.
   Between collections each push stays one pack (`receive.unpackLimit 1`),
   and a push that leaves more than 50 packs rolls the small ones together
   (`git repack -d --geometric=2`, pruning nothing).
@@ -197,7 +197,7 @@ Defaults:
   session files), checkpoints, waiting work and MCP servers when it is
   deleted: nothing restores one, and a branch of it keeps its own copy of
   the checkpoint it started from. Its hidden row stays for the audit log.
-  The maintenance (and `jara cp gc`) removes what workspaces deleted before
+  The maintenance (and `jara-cp gc`) removes what workspaces deleted before
   kept. A client that worked on one offline can neither resume its lease
   nor upload its events as a fork; they stay on the client.
 - **Releases**: publishing one removes those older than the two newest
@@ -237,10 +237,10 @@ Sources:
 - `meta.schema_version` is checked at start. Migrations are SQL statements,
   forward-only, run in one transaction when the store opens. A CP refuses a
   database newer than itself.
-- `jara cp upgrade VERSION BINARY` first has the new version migrate a copy
+- `jara-cp upgrade VERSION BINARY` first has the new version migrate a copy
   of the database (`VACUUM INTO` under `checks/`) and check its integrity.
-- The supervisor (`jara cp run`) backs up the database while no server
-  runs: before it starts a version `jara cp upgrade` asked for, and before
+- The supervisor (`jara-cp run`) backs up the database while no server
+  runs: before it starts a version `jara-cp upgrade` asked for, and before
   it runs a changed binary. It first folds the WAL into the database, so a
   backup is one compact file (`backups/<time>-<version>/cp.db`); if that
   fails, it copies the WAL with it. A version that does not come up is

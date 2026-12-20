@@ -39,7 +39,7 @@ func knownHostsPath(dir string) string { return filepath.Join(dir, "known_hosts"
 
 // ErrNotJoined means this machine has not joined a control plane.
 var ErrNotJoined error = termout.Fail("This machine has not joined a control plane",
-	"Join one with `jara join CODE`, a code from `jara cp invite` on the control plane's host")
+	"Join one with `jara join CODE`, a code from `jara-cp invite` on the control plane's host")
 
 // Load reads the configuration.
 func Load(dir string) (Config, error) {

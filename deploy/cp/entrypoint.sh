@@ -21,7 +21,7 @@ fi
 
 runuser -u cp -- env JARA_CP_HOME="$JARA_CP_HOME" JARA_HOST_KEY_FILES="$JARA_HOST_KEY_FILES" \
   JARA_CP_ARTIFACTS="$JARA_CP_ARTIFACTS" JARA_AUTO_UPDATE="${JARA_AUTO_UPDATE:-on}" \
-  ${JARA_NPM_REGISTRY:+JARA_NPM_REGISTRY="$JARA_NPM_REGISTRY"} /usr/local/bin/jara cp run &
+  ${JARA_NPM_REGISTRY:+JARA_NPM_REGISTRY="$JARA_NPM_REGISTRY"} /usr/local/bin/jara-cp run &
 serve=$!
 
 # Wait for its socket as long as it runs: a first start after an upgrade
@@ -30,7 +30,7 @@ waited=0
 until [ -S "$JARA_CP_HOME/cp.sock" ]; do
   if ! kill -0 "$serve" 2>/dev/null; then
     wait "$serve" || true
-    echo "jara cp run ended before the control plane started" >&2
+    echo "jara-cp run ended before the control plane started" >&2
     exit 1
   fi
   sleep 0.2
@@ -40,8 +40,8 @@ until [ -S "$JARA_CP_HOME/cp.sock" ]; do
   fi
 done
 if [ -n "${JARA_CP_ADDRESS:-}" ]; then
-  runuser -u cp -- env JARA_CP_HOME="$JARA_CP_HOME" /usr/local/bin/jara cp config set address "$JARA_CP_ADDRESS" ||
-    echo "the address was not set; set it with: docker exec jara-cp jara cp config set address $JARA_CP_ADDRESS" >&2
+  runuser -u cp -- env JARA_CP_HOME="$JARA_CP_HOME" /usr/local/bin/jara-cp config set address "$JARA_CP_ADDRESS" ||
+    echo "the address was not set; set it with: docker exec jara-cp jara-cp config set address $JARA_CP_ADDRESS" >&2
 fi
 
 /usr/sbin/sshd -D -e &

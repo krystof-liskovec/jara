@@ -4,11 +4,11 @@
 #   useradd --system --create-home --home-dir /var/lib/jara-cp --shell /bin/bash jara-cp
 #   install -m 0644 deploy/systemd/jara-cp.service /etc/systemd/system/
 #   systemctl enable --now jara-cp
-#   sudo -u jara-cp JARA_CP_HOME=/var/lib/jara-cp/data jara cp sshd-config > /etc/ssh/sshd_config.d/jara-cp.conf
+#   sudo -u jara-cp JARA_CP_HOME=/var/lib/jara-cp/data jara-cp sshd-config > /etc/ssh/sshd_config.d/jara-cp.conf
 #   systemctl reload sshd
 #
 # Machines log in over SSH as jara-cp; put your own public key in
-# ~jara-cp/.ssh/authorized_keys to run jara cp commands as the owner.
+# ~jara-cp/.ssh/authorized_keys to run jara-cp commands as the owner.
 # To upgrade, replace the jara-linux-* binaries in /usr/local/lib/jara
 # (/usr/local/bin/jara links to this host's, deploy/README.md) and restart
 # the unit: workers follow, clients are offered it.
@@ -25,7 +25,7 @@ Environment=JARA_CP_HOME=/var/lib/jara-cp/data
 Environment=JARA_CP_ARTIFACTS=/usr/local/lib/jara
 # off: no hourly look for new Codex and Claude Code versions.
 Environment=JARA_AUTO_UPDATE=on
-ExecStart=/usr/local/bin/jara cp run
+ExecStart=/usr/local/bin/jara-cp run
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes

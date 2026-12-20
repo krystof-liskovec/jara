@@ -14,7 +14,7 @@ var ErrUIQuit = errors.New("close interface")
 var terminalGone atomic.Bool
 
 // launcherBehind is set while a conversation window runs from the control
-// plane's or a client's launcher (jara cp connect, jara), which shows again when the window
+// plane's or a client's launcher (jara-cp connect, jara), which shows again when the window
 // ends: /menu and Left on an empty input then go back to it.
 var launcherBehind atomic.Bool
 

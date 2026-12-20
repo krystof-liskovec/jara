@@ -37,7 +37,7 @@ func askForLogin(t *testing.T, w *worker, provider string) (wire.Credential, str
 func TestWorkersRunCodexOnTheControlPlanesLogin(t *testing.T) {
 	cpHome, _ := setup(t)
 	// The CP's token keeper is the fake Codex too; its login is a ChatGPT
-	// login that `jara cp auth codex` would have made.
+	// login that `jara-cp auth codex` would have made.
 	self := must(os.Executable())
 	t.Setenv("JARA_CODEX_BIN", self)
 	t.Setenv("JARA_FAKE_AGENT", "1")

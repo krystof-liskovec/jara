@@ -44,7 +44,7 @@ type codexAuthFile struct {
 func readKeeperToken(home string) (CodexToken, error) {
 	data, err := os.ReadFile(filepath.Join(keeperHome(home), "auth.json"))
 	if err != nil {
-		return CodexToken{}, fmt.Errorf("the control plane has no Codex login: jara cp auth codex")
+		return CodexToken{}, fmt.Errorf("the control plane has no Codex login: jara-cp auth codex")
 	}
 	var auth codexAuthFile
 	if err = json.Unmarshal(data, &auth); err != nil || auth.Tokens == nil || auth.Tokens.AccessToken == "" {
@@ -103,7 +103,7 @@ func refreshKeeper(ctx context.Context, home string) error {
 			return err
 		}
 		if len(account.Account) == 0 || string(account.Account) == "null" {
-			return fmt.Errorf("Codex reports no account; sign in again: jara cp auth codex")
+			return fmt.Errorf("Codex reports no account; sign in again: jara-cp auth codex")
 		}
 		return nil
 	})

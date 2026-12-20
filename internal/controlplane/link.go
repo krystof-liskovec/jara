@@ -232,7 +232,7 @@ loop:
 }
 
 // seenEvery is how often a heartbeat updates the machine's last_seen in the
-// store; jara cp machines shows a linked machine's last heartbeat from
+// store; jara-cp machines shows a linked machine's last heartbeat from
 // memory, so the stored time only matters once it is offline.
 const seenEvery = time.Minute
 

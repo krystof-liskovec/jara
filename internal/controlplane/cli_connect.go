@@ -18,16 +18,16 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-// connectCommand is `jara cp connect [WORKSPACE]`: a window on a workspace,
+// connectCommand is `jara-cp connect [WORKSPACE]`: a window on a workspace,
 // started on a worker when it is not running. Phone keys run it.
 func connectCommand(home string, args []string) error {
-	f := flag.NewFlagSet("jara cp connect", flag.ContinueOnError)
+	f := flag.NewFlagSet("jara-cp connect", flag.ContinueOnError)
 	f.StringVar(&home, "home", home, "the control plane's data directory")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if f.NArg() > 1 {
-		return termout.Usage("jara cp connect [WORKSPACE]")
+		return termout.Usage("jara-cp connect [WORKSPACE]")
 	}
 	workspace := f.Arg(0)
 	if interactive() {
@@ -105,7 +105,7 @@ func runWindow(dial func(open bool) (net.Conn, error), conversation string, newC
 // ChooseWorkspace asks which workspace to open.
 func ChooseWorkspace(in io.Reader, out io.Writer, list []wire.WorkspaceInfo) (string, error) {
 	if len(list) == 0 {
-		return "", termout.Fail("No workspaces yet", "Add one with `jara add` in a project's folder, or `jara cp workspaces add NAME ORIGIN`")
+		return "", termout.Fail("No workspaces yet", "Add one with `jara add` in a project's folder, or `jara-cp workspaces add NAME ORIGIN`")
 	}
 	p := termout.New(out)
 	for i, w := range list {

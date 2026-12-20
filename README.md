@@ -52,14 +52,14 @@ You log in as its `cp` user with your SSH key; everything else is done there:
 
 ```sh
 ssh -p 2222 cp@cp.lan
-jara cp invite --client --name laptop   # a code for this workstation
-jara cp auth codex          # sign the control plane in (device code)
-jara cp auth claude         # sign Claude in: open the link, paste the code back
+jara-cp invite --client --name laptop   # a code for this workstation
+jara-cp auth codex          # sign the control plane in (device code)
+jara-cp auth claude         # sign Claude in: open the link, paste the code back
                             # (or on a client: jara auth claude, with its browser)
-jara cp auth git github.com # a token for HTTPS Git hosts
-jara cp config set git-name "Your Name"
-jara cp config set git-email you@example.com
-jara cp mcp add NAME …      # MCP servers every session gets
+jara-cp auth git github.com # a token for HTTPS Git hosts
+jara-cp config set git-name "Your Name"
+jara-cp config set git-email you@example.com
+jara-cp mcp add NAME …      # MCP servers every session gets
 ```
 
 Machines never sign in themselves: the control plane lends each session the
@@ -68,7 +68,7 @@ login it needs and keeps refreshing it.
 ## Join this workstation as a client
 
 ```sh
-jara join jara2.…           # the code jara cp invite printed; also installs the
+jara join jara2.…           # the code jara-cp invite printed; also installs the
                             # user service that keeps the link (jara status shows it)
 ```
 
@@ -95,7 +95,7 @@ it; otherwise the worker's work is kept on a `jara/aside-…` branch.
 ## Add workers
 
 ```sh
-ssh -p 2222 cp@cp.lan jara cp invite --worker --name build-1 [--labels gpu]
+ssh -p 2222 cp@cp.lan jara-cp invite --worker --name build-1 [--labels gpu]
 ```
 
 Then, on the worker's host, start it with the code: with Docker Compose
@@ -110,20 +110,20 @@ jara serve on               # on the PC; off again with  jara serve off
 ```
 
 The control plane can then run any workspace on the PC when you pick it, from
-the phone's launcher or with `jara cp open NAME --on PC`, start a new workspace
-in one of the PC's Git checkouts (`jara cp folders PC [add PATH]`, or "New
+the phone's launcher or with `jara-cp open NAME --on PC`, start a new workspace
+in one of the PC's Git checkouts (`jara-cp folders PC [add PATH]`, or "New
 workspace from a folder here" in the launcher), and give you its shell and
-ports (`jara cp shell PC`). Automatic placement and failover still leave the
+ports (`jara-cp shell PC`). Automatic placement and failover still leave the
 PC alone, and the phone's launcher never opens a shell.
 
 ## Phones and other windows
 
-Add a phone's key on the control plane with `jara cp keys add FILE
+Add a phone's key on the control plane with `jara-cp keys add FILE
 --connect-only`. Its SSH session then opens the launcher: every workspace, its
 conversations, and the machines, with start, open, move and stop. "New
 conversation in a new worktree" branches the workspace: a new one on the
 branch `jara/NAME`, from its latest checkpoint, that runs on a worker beside
-it (`jara cp workspaces branch NAME` does the same).
+it (`jara-cp workspaces branch NAME` does the same).
 
 ## What happens when a machine goes away
 
@@ -150,21 +150,21 @@ it (`jara cp workspaces branch NAME` does the same).
   `Codex 0.180.0 ready · /restart`, and an idle session with no window
   restarts onto them by itself. `/update` in a chat window looks now. A client never needs
   its own Codex or Claude Code; when yours is newer than the control plane's,
-  `jara` offers to move every machine to it. `jara cp config set
+  `jara` offers to move every machine to it. `jara-cp config set
   codex-version|claude-version VERSION` pins a version.
 - A window opened while a Jara update restarts the swarm waits for it.
 
-`jara cp release force WORKER` updates a busy worker now. When a release
-needs a newer worker image, `jara cp machines` says so. See
+`jara-cp release force WORKER` updates a busy worker now. When a release
+needs a newer worker image, `jara-cp machines` says so. See
 [registration-and-updates.md](docs/v2/registration-and-updates.md).
 
 ## Other commands
 
-`jara help`, `jara cp` and `jara worker` list their commands. Among them:
+`jara help`, `jara-cp` and `jara worker` list their commands. Among them:
 `jara shell MACHINE` and `jara forward MACHINE PORT` reach a worker or a
 serving client through the control plane, `jara status` shows what this
-machine joined, `jara cp usage` (or `/usage` in a chat) shows the logins'
-usage limits, and `jara cp audit` shows who did what. `jara daemon
+machine joined, `jara-cp usage` (or `/usage` in a chat) shows the logins'
+usage limits, and `jara-cp audit` shows who did what. `jara daemon
 install|uninstall|reload` manages a client's link service by hand.
 
 The agents in a session can hand work to each other, Codex to Claude Code or

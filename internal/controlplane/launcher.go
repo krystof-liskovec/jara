@@ -14,7 +14,7 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-// The launcher is what `jara cp connect` shows on a terminal, the screen a
+// The launcher is what `jara-cp connect` shows on a terminal, the screen a
 // phone sees: the workspaces beside their conversations, where each runs,
 // and the machines. Everything it does goes through the control plane.
 

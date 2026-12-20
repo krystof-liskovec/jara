@@ -10,12 +10,12 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-const mcpUsage = `jara cp mcp: MCP servers every session gets (or one workspace's sessions)
+const mcpUsage = `jara-cp mcp: MCP servers every session gets (or one workspace's sessions)
 
-  jara cp mcp                                   the servers the control plane defines
-  jara cp mcp add NAME [--workspace W] [--env K=V]... -- COMMAND [ARG...]
-  jara cp mcp add NAME [--workspace W] --url URL [--header K=V]...
-  jara cp mcp remove NAME [--workspace W]
+  jara-cp mcp                                   the servers the control plane defines
+  jara-cp mcp add NAME [--workspace W] [--env K=V]... -- COMMAND [ARG...]
+  jara-cp mcp add NAME [--workspace W] --url URL [--header K=V]...
+  jara-cp mcp remove NAME [--workspace W]
 
 A workspace's server replaces a global one of the same name. Sessions get
 the servers when they start; settings may hold secrets, which are stored
@@ -82,7 +82,7 @@ func mcpCommand(home string, args []string) error {
 		out := termout.Stdout()
 		if len(a.MCP) == 0 {
 			out.Info("No MCP servers yet.")
-			out.Hint("Add one with `jara cp mcp add`; `jara cp mcp help` says how")
+			out.Hint("Add one with `jara-cp mcp add`; `jara-cp mcp help` says how")
 			return nil
 		}
 		table := out.Table("NAME", "FOR", "KIND", "UPDATED")
@@ -107,13 +107,13 @@ func mcpCommand(home string, args []string) error {
 		flag := rest[0]
 		if flag == "--" && args[0] == "add" {
 			if len(rest) < 2 {
-				return termout.Fail("Give the server's command after `--`", "See `jara cp mcp help`")
+				return termout.Fail("Give the server's command after `--`", "See `jara-cp mcp help`")
 			}
 			server.Command, server.Args = rest[1], rest[2:]
 			break
 		}
 		if len(rest) < 2 {
-			return termout.Fail(flag+" needs a value", "See `jara cp mcp help`")
+			return termout.Fail(flag+" needs a value", "See `jara-cp mcp help`")
 		}
 		value := rest[1]
 		rest = rest[2:]
@@ -125,7 +125,7 @@ func mcpCommand(home string, args []string) error {
 		case (flag == "--env" || flag == "--header") && args[0] == "add":
 			key, val, ok := strings.Cut(value, "=")
 			if !ok || key == "" {
-				return termout.Fail(flag+" takes KEY=VALUE", "See `jara cp mcp help`")
+				return termout.Fail(flag+" takes KEY=VALUE", "See `jara-cp mcp help`")
 			}
 			m := &server.Env
 			if flag == "--header" {
@@ -136,7 +136,7 @@ func mcpCommand(home string, args []string) error {
 			}
 			(*m)[key] = val
 		default:
-			return termout.Fail("Unknown option "+flag, "See `jara cp mcp help`")
+			return termout.Fail("Unknown option "+flag, "See `jara-cp mcp help`")
 		}
 	}
 	if args[0] == "add" {

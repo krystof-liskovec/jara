@@ -70,7 +70,7 @@ below.
   version.
 - `shell` (`{type, worker, rows, cols, term}`) and `forward`
   (`{type, worker, port}`) serve `jara shell|forward` on a client and
-  `jara cp shell|forward` for the owner on the CP's host. The opener names
+  `jara-cp shell|forward` for the owner on the CP's host. The opener names
   the worker; the CP refuses any other target (a client, an unlinked or
   unknown machine), records `shell.open` or `forward.open` in its audit log,
   and opens the same stream without `worker` on the worker's link, then

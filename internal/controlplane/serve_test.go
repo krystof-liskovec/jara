@@ -239,7 +239,7 @@ func TestAuthorizedKeysRestrictEveryMachineKey(t *testing.T) {
 		!strings.Contains(string(data), "expiry-time=") {
 		t.Fatalf("invitation key:\n%s", data)
 	}
-	if !strings.Contains(string(data), `restrict,pty,command="/usr/local/bin/jara cp connect --home `+home+`" `+sshkey.Public(phone)) {
+	if !strings.Contains(string(data), `restrict,pty,command="/usr/local/bin/jara _connect --home `+home+`" `+sshkey.Public(phone)) {
 		t.Fatalf("phone key:\n%s", data)
 	}
 }

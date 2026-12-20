@@ -130,10 +130,10 @@ func DialAccess(home string, header any) (net.Conn, error) {
 	return conn, nil
 }
 
-// shellCommand is jara cp shell MACHINE.
+// shellCommand is jara-cp shell MACHINE.
 func shellCommand(home string, args []string) error {
 	if len(args) != 1 {
-		return termout.Usage("jara cp shell MACHINE")
+		return termout.Usage("jara-cp shell MACHINE")
 	}
 	conn, err := DialAccess(home, access.Header(args[0]))
 	if err != nil {
@@ -143,10 +143,10 @@ func shellCommand(home string, args []string) error {
 	return access.Terminal(conn)
 }
 
-// forwardCommand is jara cp forward MACHINE PORT [LOCAL].
+// forwardCommand is jara-cp forward MACHINE PORT [LOCAL].
 func forwardCommand(home string, args []string) error {
 	if len(args) < 2 || len(args) > 3 {
-		return termout.Usage("jara cp forward MACHINE PORT [LOCAL_PORT]")
+		return termout.Usage("jara-cp forward MACHINE PORT [LOCAL_PORT]")
 	}
 	port, err := strconv.Atoi(args[1])
 	local := port

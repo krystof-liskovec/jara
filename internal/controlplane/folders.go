@@ -49,7 +49,7 @@ func (s *Server) folderAdmin(ctx context.Context, r AdminRequest, a *AdminAnswer
 	return err
 }
 
-// foldersCommand is jara cp folders CLIENT [add PATH].
+// foldersCommand is jara-cp folders CLIENT [add PATH].
 func foldersCommand(home string, args []string) error {
 	switch {
 	case len(args) == 1:
@@ -71,5 +71,5 @@ func foldersCommand(home string, args []string) error {
 		termout.Stdout().Success("Added %s as %s; it runs on %s, in that folder", args[2], a.Workspaces[0].Name, args[0])
 		return nil
 	}
-	return termout.Usage("jara cp folders CLIENT [add PATH]")
+	return termout.Usage("jara-cp folders CLIENT [add PATH]")
 }

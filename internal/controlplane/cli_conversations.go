@@ -46,7 +46,7 @@ func conversationsCommand(home string, args []string) error {
 		return conversationCommand(home, args[1:])
 	}
 	if len(args) > 1 {
-		return termout.Usage("jara cp conversations [WORKSPACE | show ID [--json]]")
+		return termout.Usage("jara-cp conversations [WORKSPACE | show ID [--json]]")
 	}
 	r := AdminRequest{Command: "conversations"}
 	if len(args) == 1 {
@@ -78,7 +78,7 @@ func conversationsCommand(home string, args []string) error {
 func conversationCommand(home string, args []string) error {
 	raw := len(args) == 2 && args[1] == "--json"
 	if len(args) != 1 && !raw {
-		return termout.Usage("jara cp conversations show ID [--json]")
+		return termout.Usage("jara-cp conversations show ID [--json]")
 	}
 	a, err := Admin(home, AdminRequest{Command: "events", Target: args[0]})
 	if err != nil {

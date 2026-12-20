@@ -311,7 +311,7 @@ func (u *chatUI) sendPersistentExit(method string) error {
 // one that lives only in this window ends as with /quit.
 func (u *chatUI) backToMenu(prompt string) (bool, error) {
 	if !launcherBehind.Load() {
-		u.print("This window was not opened from the launcher (jara, or jara cp connect); /detach leaves the session running.\n" + prompt)
+		u.print("This window was not opened from the launcher (jara, or jara-cp connect); /detach leaves the session running.\n" + prompt)
 		return false, nil
 	}
 	wentBack.Store(true)

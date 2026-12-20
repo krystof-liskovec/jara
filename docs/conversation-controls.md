@@ -48,7 +48,7 @@ Prompts typed while a window reconnects wait in that window until it is back.
   wait for the turn to finish or `/cancel` it first. A session with no
   window attached restarts onto the new versions by itself once idle.
 - `/usage` shows the usage limits of the Codex and Claude Code logins the
-  control plane lends, like `jara cp usage` on its host. Codex's are read live;
+  control plane lends, like `jara-cp usage` on its host. Codex's are read live;
   Claude Code reports usage only during a turn, so its newest report from any
   session is shown with its age.
 - `/goal <objective>` sets a durable goal for this conversation. Bare `/goal`
@@ -199,7 +199,7 @@ Prompts typed while a window reconnects wait in that window until it is back.
 - On phones the layout shrinks its chrome, controls become tap targets, `y`/`n`
   answer approvals, `\` before Enter adds a newline, and `/notify URL` sends
   push notifications. A phone reaches the launcher by SSH to the control plane
-  with a phone key (`jara cp keys add`).
+  with a phone key (`jara-cp keys add`).
 - Dragging with the mouse selects text, shown in reverse video, and releasing
   copies it to the clipboard ("Copied N characters" shows briefly). It goes
   through OSC 52, so it reaches the clipboard of the machine the terminal runs
@@ -284,7 +284,7 @@ Prompts typed while a window reconnects wait in that window until it is back.
   workspace again, or pick it in the launcher, to attach.
 - `/menu`, or Left on an empty input box, goes back to the launcher the
   conversation was opened from (`jara` on a client, in a project's folder or
-  not, or `jara cp connect` on the control plane), leaving the session running
+  not, or `jara-cp connect` on the control plane), leaving the session running
   as `/detach` does. In a window opened another way (`jara open`, `jara new`),
   Left opens the recent sessions instead.
 

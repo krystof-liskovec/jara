@@ -22,7 +22,7 @@ const InvitePrefix = "jara2."
 
 const inviteKeyLabel = "jara-invite-v2"
 
-// Invite is what `jara cp invite` prints and `jara join` takes. The secret
+// Invite is what `jara-cp invite` prints and `jara join` takes. The secret
 // derives the SSH key the control plane authorizes, until Expires, only for
 // `jara _join`; the code also pins the control plane's host keys.
 type Invite struct {

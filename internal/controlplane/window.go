@@ -29,7 +29,7 @@ func (s *Server) attach(ctx context.Context, name string) (net.Conn, error) {
 		lease, err = s.waitPrepared(ctx, lease)
 	}
 	if err != nil || !lease.Active() {
-		return nil, fmt.Errorf("%s is not running: jara cp open %s", w.Name, w.Name)
+		return nil, fmt.Errorf("%s is not running: jara-cp open %s", w.Name, w.Name)
 	}
 	holder := s.linkOf(lease.Machine)
 	if holder == nil {

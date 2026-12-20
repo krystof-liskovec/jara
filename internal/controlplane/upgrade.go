@@ -36,7 +36,7 @@ func (s *Server) upgradeAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 		return s.store.CopyTo(ctx, dir)
 	case "upgrade":
 		if os.Getenv(supervisedEnv) != "1" {
-			return fmt.Errorf("this control plane runs without its supervisor (jara cp run), so it cannot upgrade itself")
+			return fmt.Errorf("this control plane runs without its supervisor (jara-cp run), so it cannot upgrade itself")
 		}
 		if !cpstore.VersionRE.MatchString(r.Target) || r.Target == buildinfo.Version() {
 			return fmt.Errorf("invalid version %q", r.Target)
@@ -110,12 +110,12 @@ func (s *Server) publishSelf(ctx context.Context) {
 	}
 }
 
-// upgradeCommand is jara cp upgrade VERSION BINARY: it checks the binary
+// upgradeCommand is jara-cp upgrade VERSION BINARY: it checks the binary
 // and the store's migrations on a copy, installs it and has the supervisor
 // switch to it.
 func upgradeCommand(home string, args []string, out io.Writer) error {
 	if len(args) != 2 {
-		return termout.Usage("jara cp upgrade VERSION BINARY")
+		return termout.Usage("jara-cp upgrade VERSION BINARY")
 	}
 	version, binary := args[0], args[1]
 	if !cpstore.VersionRE.MatchString(version) {
@@ -175,7 +175,7 @@ func upgradeCommand(home string, args []string, out io.Writer) error {
 		switch {
 		case a.Value == version:
 			p.Success("The control plane runs %s", version)
-			p.Hint("Workers update to it one at a time; follow them with `jara cp release`.")
+			p.Hint("Workers update to it one at a time; follow them with `jara-cp release`.")
 			return nil
 		case readVersion(home, "current") != version:
 			return termout.Fail("Version "+version+" did not come up; the control plane went back to "+a.Value+" on the store as it was",
@@ -196,7 +196,7 @@ func checkCommand(args []string) error {
 
 // selfArtifacts are the binaries of the running version by architecture:
 // those in dir when this platform's there is the running binary, which
-// otherwise (after jara cp upgrade it runs from versions/, with the image's
+// otherwise (after jara-cp upgrade it runs from versions/, with the image's
 // old binaries in dir) is the only one.
 func selfArtifacts(self, dir, goarch string) map[string]string {
 	out := map[string]string{goarch: self}

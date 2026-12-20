@@ -97,7 +97,7 @@ func TestTheSupervisorRemovesOldVersionsAndBackups(t *testing.T) {
 }
 
 // The binaries beside the running one are published only when they are its
-// build: after jara cp upgrade the image's old ones are not.
+// build: after jara-cp upgrade the image's old ones are not.
 func TestTheControlPlanePublishesOnlyItsOwnBuild(t *testing.T) {
 	dir, other := t.TempDir(), "arm64"
 	if runtime.GOARCH == "arm64" {

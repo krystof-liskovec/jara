@@ -64,7 +64,7 @@ func (s *Server) releaseAdmin(ctx context.Context, r AdminRequest, a *AdminAnswe
 		}
 		artifact := cpstore.Artifact{Name: "jara-linux-" + arch, OS: "linux", Arch: arch}
 		var err error
-		// A version jara cp upgrade installed is linked, not copied.
+		// A version jara-cp upgrade installed is linked, not copied.
 		installed := strings.HasPrefix(filepath.Clean(r.Value), versionsDir(s.home)+string(filepath.Separator))
 		if artifact.SHA256, artifact.Size, err = copyArtifact(r.Value, filepath.Join(s.store.ReleaseDir(r.Target), artifact.Name), installed); err != nil {
 			return err

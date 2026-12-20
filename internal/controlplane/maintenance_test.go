@@ -38,7 +38,7 @@ func TestLeftoversOfInterruptedWritesAreSwept(t *testing.T) {
 	_ = os.Chtimes(filepath.Dir(check), old, old)
 	stale = append(stale, filepath.Dir(check))
 	kept := []string{
-		write("versions/1.2.4/jara.tmp", time.Now()), // jara cp upgrade copying it now
+		write("versions/1.2.4/jara.tmp", time.Now()), // jara-cp upgrade copying it now
 		write("releases/1.2.3/jara-linux-amd64", old),
 		write("events/th-1/000001.jsonl", old),
 	}

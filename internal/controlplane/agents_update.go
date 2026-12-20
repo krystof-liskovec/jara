@@ -14,10 +14,10 @@ import (
 )
 
 // Every machine runs the same agent CLI versions: the owner's pin
-// (jara cp config set codex-version), or else the version the control plane
+// (jara-cp config set codex-version), or else the version the control plane
 // last took, kept as "<agent>-auto". It looks at npm every hour for newer
 // ones, unless JARA_AUTO_UPDATE turns that off, and whenever someone asks
-// (/update, jara cp update, a client whose own agent is newer). A version is
+// (/update, jara-cp update, a client whose own agent is newer). A version is
 // taken once its packages for every platform the machines run are fetched;
 // every linked worker and client then installs it at once, without a
 // restart (agents_install.go): new sessions start on it, and running ones
@@ -178,7 +178,7 @@ func (s *Server) updateAgents(ctx context.Context, requested map[string]string, 
 			continue
 		case pinned != "":
 			if asked && want != pinned || !asked {
-				notes = append(notes, fmt.Sprintf("%s stays at %s: the owner pinned it (jara cp config set %s-version)", agentName(agent), pinned, agent))
+				notes = append(notes, fmt.Sprintf("%s stays at %s: the owner pinned it (jara-cp config set %s-version)", agentName(agent), pinned, agent))
 			}
 			continue
 		case !asked:

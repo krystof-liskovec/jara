@@ -22,7 +22,10 @@ import (
 	"krystof.liskovec/jara/internal/wire"
 )
 
-var jaraBinary string
+var (
+	jaraBinary string
+	jaraCP     string // jaraBinary started as jara-cp: the control plane's commands
+)
 
 func TestMain(m *testing.M) {
 	agentfake.ServeIfRequested() // as `codex app-server` for the worker's sessions
@@ -34,6 +37,10 @@ func TestMain(m *testing.M) {
 	build := exec.Command("go", "build", "-o", jaraBinary, "krystof.liskovec/jara/cmd/jara")
 	build.Stderr = os.Stderr
 	if err = build.Run(); err != nil {
+		panic(err)
+	}
+	jaraCP = filepath.Join(dir, "jara-cp")
+	if err = os.Symlink("jara", jaraCP); err != nil {
 		panic(err)
 	}
 	// After the build, which needs the user's Go caches: from here on

@@ -219,7 +219,7 @@ func (s *Server) collectMirror(ctx context.Context, workspace string, now bool) 
 	return note, nil
 }
 
-// collectAdmin is jara cp gc [WORKSPACE]: it collects the mirrors now.
+// collectAdmin is jara-cp gc [WORKSPACE]: it collects the mirrors now.
 func (s *Server) collectAdmin(ctx context.Context, r AdminRequest, a *AdminAnswer) error {
 	list := s.mirrorList()
 	if r.Key != "" {

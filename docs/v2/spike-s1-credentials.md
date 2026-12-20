@@ -34,7 +34,7 @@ v1 already accepts a `setup-token` token (`jara auth claude`).
 **Broker for Claude:** the CP stores the `setup-token` token (encrypted). A
 session's credential lease delivers it, and the machine starts `claude` with
 it on a file descriptor. Nothing refreshes it; the owner renews it
-(`jara cp auth claude`) before it expires, and the CP warns ahead of that.
+(`jara-cp auth claude`) before it expires, and the CP warns ahead of that.
 Jara drives the sign-in itself: it runs `claude setup-token` in a hidden
 terminal (on the CP, its PATH's Claude Code or the package it keeps for its
 platform), shows the sign-in link, passes on the code the page gives and
@@ -88,10 +88,10 @@ or briefing a fresh thread. Part 2 checks this.
 
 Run on 2026-12-16 with logins made only for the spike: a control plane from
 this repository (`jara cp serve` on a private home) signed in with
-`jara cp auth codex` (device code) and `jara cp auth claude`
+`jara-cp auth codex` (device code) and `jara-cp auth claude`
 (`claude setup-token`). Each "machine" was a fresh, empty `CODEX_HOME` or
 `CLAUDE_CONFIG_DIR` that never logged in; every token came from
-`jara cp auth lease`, the way a machine will lease it over its link. The
+`jara-cp auth lease`, the way a machine will lease it over its link. The
 owner's `~/.codex` and `~/.claude` were not used. The account was on the
 ChatGPT free plan.
 

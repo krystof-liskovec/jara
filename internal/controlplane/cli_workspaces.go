@@ -99,14 +99,14 @@ func workspacesCommand(home string, args []string) error {
 		w := a.Workspaces[0]
 		out := termout.Stdout()
 		out.Success("Made %s from %s's latest checkpoint, on the branch %s", w.Name, args[1], w.Branch)
-		out.Hint("Start it with `jara cp open " + w.Name + "`")
+		out.Hint("Start it with `jara-cp open " + w.Name + "`")
 		return nil
 	}
 	if len(args) >= 2 && args[0] == "delete" {
 		return deleteWorkspaceCommand(home, args[1:], os.Stdin)
 	}
 	if len(args) > 0 && args[0] == "add" {
-		f := flag.NewFlagSet("jara cp workspaces add", flag.ContinueOnError)
+		f := flag.NewFlagSet("jara-cp workspaces add", flag.ContinueOnError)
 		branch := f.String("branch", "", "the branch to work on (default: the origin's)")
 		labels := f.String("labels", "", "comma-separated labels a worker needs to run it")
 		var positional []string
@@ -121,7 +121,7 @@ func workspacesCommand(home string, args []string) error {
 			positional, rest = append(positional, f.Arg(0)), f.Args()[1:]
 		}
 		if len(positional) != 2 {
-			return termout.Usage("jara cp workspaces add NAME ORIGIN [--branch B] [--labels a,b]")
+			return termout.Usage("jara-cp workspaces add NAME ORIGIN [--branch B] [--labels a,b]")
 		}
 		a, err := Admin(home, AdminRequest{Command: "workspace-add", Name: positional[0], Origin: positional[1],
 			Branch: *branch, Labels: splitList(*labels)})
@@ -132,7 +132,7 @@ func workspacesCommand(home string, args []string) error {
 		return nil
 	}
 	if len(args) != 0 {
-		return termout.Usage("jara cp workspaces [add NAME ORIGIN | branch NAME [NEW] | delete NAME [--yes]]")
+		return termout.Usage("jara-cp workspaces [add NAME ORIGIN | branch NAME [NEW] | delete NAME [--yes]]")
 	}
 	a, err := Admin(home, AdminRequest{Command: "workspaces"})
 	if err != nil {
@@ -141,7 +141,7 @@ func workspacesCommand(home string, args []string) error {
 	out := termout.Stdout()
 	if len(a.Workspaces) == 0 {
 		out.Info("No workspaces yet.")
-		out.Hint("Add one with `jara cp workspaces add NAME ORIGIN`")
+		out.Hint("Add one with `jara-cp workspaces add NAME ORIGIN`")
 		return nil
 	}
 	table := out.Table("NAME", "ORIGIN", "LABELS", "MACHINE", "EPOCH", "LEASE", "SESSION")
@@ -160,7 +160,7 @@ func workspacesCommand(home string, args []string) error {
 }
 
 func openCommand(home string, args []string) error {
-	f := flag.NewFlagSet("jara cp open", flag.ContinueOnError)
+	f := flag.NewFlagSet("jara-cp open", flag.ContinueOnError)
 	on := f.String("on", "", "the worker to run it on (default: placement picks)")
 	prompt := f.String("prompt", "", "run one turn with this prompt and print the answer")
 	var name string
@@ -173,7 +173,7 @@ func openCommand(home string, args []string) error {
 	if name == "" && f.NArg() == 1 {
 		name = f.Arg(0)
 	} else if name == "" || f.NArg() != 0 {
-		return termout.Usage("jara cp open WORKSPACE [--on WORKER] [--prompt TEXT]")
+		return termout.Usage("jara-cp open WORKSPACE [--on WORKER] [--prompt TEXT]")
 	}
 	a, err := Admin(home, AdminRequest{Command: "open", Target: name, On: *on, Prompt: *prompt})
 	if len(a.Workspaces) == 1 && a.Workspaces[0].Lease != nil {
@@ -196,18 +196,18 @@ func dash(s string) string {
 	return s
 }
 
-// deleteWorkspaceCommand is jara cp workspaces delete NAME [--yes]: it asks
+// deleteWorkspaceCommand is jara-cp workspaces delete NAME [--yes]: it asks
 // first, as the workspace's conversations and checkpoints go with it.
 func deleteWorkspaceCommand(home string, args []string, in *os.File) error {
 	name, yes := args[0], len(args) == 2 && args[1] == "--yes"
 	if len(args) > 2 || (len(args) == 2 && !yes) {
-		return termout.Usage("jara cp workspaces delete NAME [--yes]")
+		return termout.Usage("jara-cp workspaces delete NAME [--yes]")
 	}
 	out := termout.Stdout()
 	if !yes {
 		if !term.IsTerminal(int(in.Fd())) {
 			return termout.Fail("Deleting "+name+" removes its conversations and checkpoints for good",
-				"Confirm with `jara cp workspaces delete "+name+" --yes`")
+				"Confirm with `jara-cp workspaces delete "+name+" --yes`")
 		}
 		out.Ask("Delete %s with its conversations and checkpoints? They cannot be recovered. [y/N]", name)
 		answer, _ := bufio.NewReader(in).ReadString('\n')

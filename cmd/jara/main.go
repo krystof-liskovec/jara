@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -34,7 +35,7 @@ func main() {
 		linkLatency := func() (time.Duration, error) { return machine.LinkLatency(machine.Dir()) }
 		return jara.RunLinkedWindow(conn, reconnect, conversation, newConversation, linkLatency)
 	}
-	if err := run(os.Args[1:]); err != nil {
+	if err := dispatch(os.Args); err != nil {
 		if errors.Is(err, jara.ErrUIQuit) {
 			os.Exit(130)
 		}
@@ -43,12 +44,22 @@ func main() {
 	}
 }
 
+// dispatch runs the control plane's commands when this binary is started as
+// jara-cp (a link to it), and jara's own otherwise.
+func dispatch(argv []string) error {
+	if filepath.Base(argv[0]) == "jara-cp" {
+		return controlplane.Main(argv[1:])
+	}
+	return run(argv[1:])
+}
+
 // run sends each command to the package that serves it.
 func run(args []string) error {
 	if len(args) > 0 {
+		if handled, err := controlplane.Internal(args); handled {
+			return err
+		}
 		switch args[0] {
-		case "cp", "_link", "_authorized-keys", "_join":
-			return controlplane.Main(args)
 		case "worker":
 			return machine.WorkerCommand(args[1:])
 		case "join":
@@ -84,7 +95,7 @@ func run(args []string) error {
 	}
 	if len(args) == 0 || machine.FolderCommands[args[0]] {
 		return termout.Fail("This machine has not joined a control plane yet",
-			"Get an invite code on the control plane's host:  `jara cp invite --client`",
+			"Get an invite code on the control plane's host:  `jara-cp invite --client`",
 			"Then join with it here:                          `jara join CODE`",
 			"",
 			"No control plane yet? deploy/README.md sets one up with Docker Compose.")
@@ -123,6 +134,6 @@ Any machine:
   jara version
 
 Setting up (deploy/README.md: Docker Compose or systemd on each host):
-  jara cp ...                             the control plane's own commands, on its host
+  jara-cp ...                             the control plane's own commands, on its host
   jara worker ...                         a worker's own commands
 `

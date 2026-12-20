@@ -9,7 +9,7 @@ import (
 
 // Claude Code only reports usage while it runs a turn, so the router passes
 // each report on to the control plane, which keeps the newest for
-// jara cp usage and /usage. Only a report made on the control plane's lent
+// jara-cp usage and /usage. Only a report made on the control plane's lent
 // token is its account's; one made on this machine's own login is not sent.
 
 // reportClaudeUsage sends a report to the control plane; tests replace it.

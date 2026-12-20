@@ -9,7 +9,7 @@ import (
 )
 
 // /mcp asks the agent which MCP servers this conversation has loaded. The
-// control plane defines them (jara cp mcp); a session loads them when it
+// control plane defines them (jara-cp mcp); a session loads them when it
 // starts.
 
 func isChatMCPCommand(line string) bool {
@@ -19,7 +19,7 @@ func isChatMCPCommand(line string) bool {
 const chatMCPStatusMethod = "mcpServerStatus/list"
 
 func (u *chatUI) runChatMCPCommand(string) error {
-	u.printRole("system", "MCP servers are defined on the control plane: jara cp mcp add|remove NAME [--workspace W]. Sessions load them when they start.\n")
+	u.printRole("system", "MCP servers are defined on the control plane: jara-cp mcp add|remove NAME [--workspace W]. Sessions load them when they start.\n")
 	if !u.threadReady || u.chatOffline() {
 		return nil
 	}

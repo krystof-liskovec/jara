@@ -1,6 +1,6 @@
 # A worker without Docker. As root on its host, with the binary at
 # /usr/local/bin/jara (scripts/build-release.sh builds it) and a code from
-# `jara cp invite --worker`:
+# `jara-cp invite --worker`:
 #
 #   useradd --system --create-home --home-dir /var/lib/jara-worker --shell /bin/bash jara-worker
 #   sudo -iu jara-worker jara join CODE --name build-1

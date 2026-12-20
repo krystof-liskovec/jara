@@ -1,4 +1,4 @@
-# The control plane: sshd plus `jara cp run`. It runs no agents; it keeps
+# The control plane: sshd plus `jara-cp run`. It runs no agents; it keeps
 # the agent packages and the Jara binaries for every platform, which it hands
 # to its machines. Build from the repository root (JARA_RELEASE optional):
 #   docker build -f deploy/cp/Dockerfile [--build-arg JARA_RELEASE=1.2.3] -t jara-cp .
@@ -41,7 +41,9 @@ RUN apt-get update \
  && echo 'JARA_CP_HOME=/var/lib/jara-cp' >> /etc/environment
 # The control plane's own binary is the one for this platform, not a copy.
 COPY --from=build /out/jara-linux-amd64 /out/jara-linux-arm64 /usr/local/lib/jara/
+# Started as jara-cp, the same binary runs the control plane's commands.
 RUN ln -s "/usr/local/lib/jara/jara-linux-$(dpkg --print-architecture)" /usr/local/bin/jara \
+ && ln -s jara /usr/local/bin/jara-cp \
  && /usr/local/bin/jara _version
 COPY deploy/cp/sshd.conf /etc/ssh/sshd_config.d/jara-cp.conf
 COPY deploy/cp/entrypoint.sh /usr/local/bin/jara-cp-entrypoint

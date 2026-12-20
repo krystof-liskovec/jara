@@ -20,7 +20,7 @@ they have.
 ```sh
 cp deploy/compose/control-plane.env.example deploy/compose/.env   # set the values
 docker compose -f deploy/compose/control-plane.yaml up -d --build
-docker exec jara-cp jara cp invite --client --name laptop
+docker exec jara-cp jara-cp invite --client --name laptop
 ```
 
 | Variable | Meaning |
@@ -28,7 +28,7 @@ docker exec jara-cp jara cp invite --client --name laptop
 | `JARA_RELEASE` | the version's name (default: the Git commit) |
 | `JARA_CP_ADDRESS` | the `host:port` machines reach the control plane's SSH at; several comma-separated (LAN, VPN), tried in turn. Joined machines pick up a change while one old address still works |
 | `JARA_CP_PORT` | the host port for its SSH (default 2222) |
-| `JARA_CP_AUTHORIZED_KEYS` | optional: a file with your SSH public key, to log in as `cp` and run `jara cp …` over SSH; without it, run them with `docker exec jara-cp jara cp …` |
+| `JARA_CP_AUTHORIZED_KEYS` | optional: a file with your SSH public key, to log in as `cp` and run `jara-cp …` over SSH; without it, run them with `docker exec jara-cp jara-cp …` |
 | `JARA_AUTO_UPDATE` | `off` stops the hourly look for new Codex and Claude Code versions |
 | `JARA_NPM_REGISTRY` | another npm registry for the agent packages |
 | `JARA_CP_BIND` | listen only on this address (default: every one), e.g. a LAN or VPN address |
@@ -45,11 +45,12 @@ them. The state (`/var/lib/jara-cp`) and the SSH host keys stay in volumes.
 scripts/build-release.sh 1.2.3                     # dist/jara-linux-amd64, dist/jara-linux-arm64
 sudo install -D -m 0755 -t /usr/local/lib/jara dist/jara-linux-*
 sudo ln -sf /usr/local/lib/jara/jara-linux-amd64 /usr/local/bin/jara   # this host's platform
+sudo ln -sf jara /usr/local/bin/jara-cp   # on the control plane's host: its commands
 ```
 
 Then follow the steps at the top of
 [systemd/jara-cp.service](systemd/jara-cp.service): a `jara-cp` user, the
-unit, and the sshd configuration `jara cp sshd-config` prints.
+unit, and the sshd configuration `jara-cp sshd-config` prints.
 
 Both containers have health checks: the control plane's daemon answers, a
 worker's link is up. `docker compose ps` shows them.
@@ -65,12 +66,12 @@ its store under `backups/`, runs the new binary, and publishes it:
 - clients are asked to install it when `jara` starts (`jara update` does it
   at once).
 
-`jara cp upgrade VERSION BINARY` still upgrades a running control plane
+`jara-cp upgrade VERSION BINARY` still upgrades a running control plane
 in place, with a check on a copy of the store and a rollback.
 
 ## Workers
 
-Get a code on the control plane first: `jara cp invite --worker --name build-1`.
+Get a code on the control plane first: `jara-cp invite --worker --name build-1`.
 
 ### Docker Compose
 
@@ -98,7 +99,7 @@ at the top of [systemd/jara-worker.service](systemd/jara-worker.service): a
 The control plane updates its workers itself: Jara when it runs a new
 version, each worker once its turns finish, and Codex and Claude Code when it
 takes new versions of them, installed at once beside the running ones. Rebuild a worker's image only when
-`jara cp machines` reports it as `image outdated`.
+`jara-cp machines` reports it as `image outdated`.
 
 ## Codex and Claude Code
 
@@ -108,16 +109,16 @@ Every machine runs the same versions, so a conversation can move between
 them.
 
 - It looks for new versions every hour, unless `JARA_AUTO_UPDATE=off`.
-- `/update` in a chat window, `jara update` on a client and `jara cp update`
-  on the control plane look now. `jara cp update codex 0.180.0` takes an
+- `/update` in a chat window, `jara update` on a client and `jara-cp update`
+  on the control plane look now. `jara-cp update codex 0.180.0` takes an
   exact version.
-- `jara cp config set codex-version 0.180.0` (or `claude-version`) pins a
+- `jara-cp config set codex-version 0.180.0` (or `claude-version`) pins a
   version; the newest then no longer replaces it.
 - Every linked worker and client installs a new version at once, busy or
   not, without restarting, once it checked that the version runs. New
   sessions start on it; running ones keep theirs, and a window on one shows
   `Codex 0.180.0 ready · /restart`. An idle session with no window attached
-  restarts onto it by itself. `jara cp machines` shows a machine whose
+  restarts onto it by itself. `jara-cp machines` shows a machine whose
   install failed. Your own `codex` and `claude` on a client stay as they
   are; when yours is newer, `jara` asks whether to move every machine to it.
 - A window opened while workers restart into a Jara update, or while the

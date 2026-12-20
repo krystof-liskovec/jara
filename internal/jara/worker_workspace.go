@@ -92,7 +92,7 @@ func cloneOriginWorkspace(id, name, origin string) (workerWorkspace, error) {
 		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("clone %s failed (%w); give the control plane a token for its host with jara cp auth git HOST", origin, err)
+			return fmt.Errorf("clone %s failed (%w); give the control plane a token for its host with jara-cp auth git HOST", origin, err)
 		}
 		return nil
 	})

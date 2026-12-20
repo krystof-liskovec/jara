@@ -12,7 +12,7 @@ jara                     # on a client, in a project's folder: a new conversatio
 jara open                # the current folder's workspace, its current conversation
 jara new                 # a new conversation there
 jara resume              # pick an earlier one
-jara cp connect          # the same launcher on the control plane, or from a
+jara-cp connect          # the same launcher on the control plane, or from a
                          # phone over SSH
 ```
 
@@ -34,7 +34,7 @@ If the session was stopped on purpose, with `/stop` from another window, the
 window exits instead.
 
 Machines never sign in to Codex or Claude Code themselves: the control plane
-holds the logins (`jara cp auth`) and lends them to each session; see
+holds the logins (`jara-cp auth`) and lends them to each session; see
 [the design](design.md#credentials-mcp-and-git-identity). Codex continues to own the agent runtime,
 sandbox, tools and saved conversations.
 

@@ -63,7 +63,7 @@ func TestLeavingWithoutTheControlPlaneNeedsForce(t *testing.T) {
 	if err = leave(context.Background(), w.dir, leaveOptions{yes: true, force: true, folders: []string{data}}, nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "jara cp machines revoke build-1") {
+	if !strings.Contains(out.String(), "jara-cp machines revoke build-1") {
 		t.Fatalf("did not say how to revoke it:\n%s", out.String())
 	}
 	if _, err = os.Stat(data); !os.IsNotExist(err) {

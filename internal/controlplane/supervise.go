@@ -19,13 +19,13 @@ import (
 	"krystof.liskovec/jara/internal/fsutil"
 )
 
-// The control plane runs under a supervisor (jara cp run), which starts
+// The control plane runs under a supervisor (jara-cp run), which starts
 // jara cp serve from the release installed in its directory, or itself:
 //
 //	versions/<version>/jara   an installed release
 //	versions/current          the version to run ("" or missing: itself)
 //	versions/previous         the version to go back to
-//	versions/pending          the version jara cp upgrade asked for
+//	versions/pending          the version jara-cp upgrade asked for
 //	backups/<time>-<version>/ the store as it was before an upgrade
 //
 // Of the installed releases it keeps those current, previous and pending
@@ -190,7 +190,7 @@ func Supervise(ctx context.Context, home string, logger *log.Logger) error {
 
 // adoptSelf makes the supervisor run its own binary when that changed since
 // it last started (a new image, or a new binary under systemd), instead of
-// a release jara cp upgrade installed before; the store is backed up first.
+// a release jara-cp upgrade installed before; the store is backed up first.
 func adoptSelf(home string, logger *log.Logger) error {
 	self := buildinfo.Version()
 	before := readVersion(home, "self")

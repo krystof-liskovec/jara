@@ -13,11 +13,11 @@ built binary under systemd (`deploy/systemd/`, binaries from
 `scripts/build-release.sh`). [deploy/README.md](../../deploy/README.md) has
 the steps.
 
-- The control plane's image (`deploy/cp/Dockerfile`) runs sshd and `jara cp
+- The control plane's image (`deploy/cp/Dockerfile`) runs sshd and `jara-cp
   run`, and carries the Jara binaries for amd64 and arm64
-  (`JARA_CP_ARTIFACTS`, `/usr/local/lib/jara`). Without Docker, run `jara cp
-  run` as a service user and install what `jara cp sshd-config` prints. Set
-  the address machines reach it at with `JARA_CP_ADDRESS` or `jara cp config
+  (`JARA_CP_ARTIFACTS`, `/usr/local/lib/jara`). Without Docker, run `jara-cp
+  run` as a service user and install what `jara-cp sshd-config` prints. Set
+  the address machines reach it at with `JARA_CP_ADDRESS` or `jara-cp config
   set address HOST:PORT[,HOST:PORT…]`. Joined machines follow a change: the
   control plane sends linked machines its addresses at once and in every
   welcome. To move it, add the new address, let the machines link once, then
@@ -37,8 +37,8 @@ the steps.
 v1's join flow is kept, with the CP as the only party.
 
 ```sh
-jara cp invite --worker --name build-1 --labels arm64   # on the CP or from a client
-jara cp invite --client --name laptop --ttl 15m
+jara-cp invite --worker --name build-1 --labels arm64   # on the CP or from a client
+jara-cp invite --client --name laptop --ttl 15m
 ```
 
 The code is `jara2.` followed by base64url JSON:
@@ -47,7 +47,7 @@ The code is `jara2.` followed by base64url JSON:
 |---|---|
 | `s` | 32-byte secret |
 | `a` | addresses the CP is reachable at (`host:port`, in order) |
-| `u` | the SSH user machines log in as (`jara cp config set ssh-user`, default the CP's user) |
+| `u` | the SSH user machines log in as (`jara-cp config set ssh-user`, default the CP's user) |
 | `k` | the CP's SSH host keys |
 | `r` | role: `worker` or `client` |
 | `n`, `l` | suggested name and labels (the CP's record decides) |
@@ -60,7 +60,7 @@ The code is `jara2.` followed by base64url JSON:
 - A client issuing an invite asks the CP over its `ui` stream. A
   worker cannot issue invites.
 - The code is a credential: anyone holding it can register a machine until it
-  is used or expires. `jara cp invites` lists live ones, `jara cp invite
+  is used or expires. `jara-cp invites` lists live ones, `jara-cp invite
   --cancel ID` removes one.
 
 ## Joining
@@ -111,20 +111,20 @@ Keeping the link:
 ## Managing machines
 
 ```sh
-jara cp machines                   # name, role, state, versions, sessions, last seen
-jara cp machines drain build-1     # workers: move sessions away, stop placing new ones
-jara cp machines undrain build-1
-jara cp machines revoke laptop     # stop and forget; busy sessions fail over to workers
+jara-cp machines                   # name, role, state, versions, sessions, last seen
+jara-cp machines drain build-1     # workers: move sessions away, stop placing new ones
+jara-cp machines undrain build-1
+jara-cp machines revoke laptop     # stop and forget; busy sessions fail over to workers
                                    # (on the machine itself: jara leave, which also deletes its data)
-jara cp machines label build-1 +gpu -arm64
+jara-cp machines label build-1 +gpu -arm64
 ```
 
 Revoking removes the key from `AuthorizedKeysCommand` output at once, closes
 the link, sends `revoked` if possible, and treats the machine as offline for
 failover. A revoked machine must join again with a new code.
 
-Phone keys work as in v1: `jara cp keys add FILE --connect-only` adds a phone
-key forced to `jara cp connect`, a window on a workspace chosen from a list.
+Phone keys work as in v1: `jara-cp keys add FILE --connect-only` adds a phone
+key forced to `jara-cp connect`, a window on a workspace chosen from a list.
 
 ## Releases
 
@@ -139,13 +139,13 @@ sources when they differ from it, so that changed code always has a new
 name.
 
 ```sh
-jara cp release publish VERSION BINARY [--arch amd64|arm64]
-jara cp release                  # releases, and each worker's update
-jara cp release retry            # resume a rollout a failed update stopped
+jara-cp release publish VERSION BINARY [--arch amd64|arm64]
+jara-cp release                  # releases, and each worker's update
+jara-cp release retry            # resume a rollout a failed update stopped
 ```
 
 - `publish` copies the binary to `releases/<version>/jara-linux-<arch>` and
-  records its SHA-256 and size; a version `jara cp upgrade` installed in the
+  records its SHA-256 and size; a version `jara-cp upgrade` installed in the
   CP's `versions/` is hard-linked there instead of copied. A binary for the control plane's own
   architecture must report VERSION (`jara _version`). The release published
   last is the newest.
@@ -168,10 +168,10 @@ of each agent is the owner's pin, or else the one the control plane took last
 (the `<agent>-auto` setting):
 
 ```sh
-jara cp update                               # look for newer versions on npm now
-jara cp update codex 0.180.0                 # take an exact version
-jara cp config set codex-version 0.180.0     # pin one; empty: the newest again
-jara cp config set claude-version 2.1.350
+jara-cp update                               # look for newer versions on npm now
+jara-cp update codex 0.180.0                 # take an exact version
+jara-cp config set codex-version 0.180.0     # pin one; empty: the newest again
+jara-cp config set claude-version 2.1.350
 ```
 
 - **Packages.** Both agents publish their native Linux binaries as one npm
@@ -189,7 +189,7 @@ jara cp config set claude-version 2.1.350
   it looks at npm every hour and takes a newer latest version of every agent
   the owner did not pin. It never goes back to an older one by itself.
 - **On request.** `/update` in a chat window, `jara update` on a client and
-  `jara cp update` look now (`agents.update`, through the asking machine's
+  `jara-cp update` look now (`agents.update`, through the asking machine's
   link). A client whose own `codex` or `claude` on `PATH` is newer than the
   control plane's asks at `jara`'s start whether to move every machine to
   it; "no" holds that version back for a day.
@@ -203,7 +203,7 @@ jara cp config set claude-version 2.1.350
   (`agents/selected.json`) it checks that they run: each reports its version,
   and a request goes through the agent router to the new Codex and back.
   A version that fails keeps the selection before, and the control plane
-  shows why in `jara cp machines`. `jara` on a client still installs what
+  shows why in `jara-cp machines`. `jara` on a client still installs what
   the control plane offers when it starts (`agents/offer.json`, from the
   welcome and `agents.available`), as a catch-up.
 - **New sessions** start on the selected versions: every session daemon a
@@ -232,13 +232,13 @@ jara cp config set claude-version 2.1.350
 ## Updating the control plane
 
 ```sh
-jara cp upgrade VERSION BINARY   # on the control plane, as its user
+jara-cp upgrade VERSION BINARY   # on the control plane, as its user
 ```
 
-`jara cp run` is the control plane's supervisor, like `jara worker run`: the
+`jara-cp run` is the control plane's supervisor, like `jara worker run`: the
 image's entrypoint runs it, and so does a service on a host without Docker
-(`jara cp serve` alone still works, without upgrades). It runs `jara cp
-serve` from the version installed under `versions/<version>/` in the control
+(it starts the daemon, `jara cp serve`, which only it runs). It runs the
+daemon from the version installed under `versions/<version>/` in the control
 plane's directory, or itself.
 
 1. **Check**: the binary must report VERSION, and it opens a consistent copy
@@ -250,13 +250,13 @@ plane's directory, or itself.
    and starts the new version.
 4. **Verify**: the new version must answer with VERSION within a minute.
    Otherwise the supervisor stops it, puts the backed-up store back and
-   starts the previous version; `jara cp upgrade` reports it.
+   starts the previous version; `jara-cp upgrade` reports it.
 5. **Publish**: the new version publishes itself as a release, so the
    workers update to it one at a time and clients are offered it.
 
 A control plane that starts on a different binary than before (a new image,
 or a new binary under systemd) backs up its store under `backups/`, runs that
-binary instead of a release `jara cp upgrade` installed earlier, and
+binary instead of a release `jara-cp upgrade` installed earlier, and
 publishes it with the binaries for the other platforms in
 `JARA_CP_ARTIFACTS` (default: beside its own). A build without a version
 (`dev`) is not published.
@@ -271,14 +271,14 @@ needs a new image, like a worker's (below).
 When the CP has a release newer than a worker, it updates it with no
 action from the owner (agent versions do not go this way; see above):
 
-1. **Pick a worker**, one at a time unless `jara cp config set
+1. **Pick a worker**, one at a time unless `jara-cp config set
    update-parallel N` allows more, preferring those with the fewest leases.
    Workers stay in the swarm while they wait.
 2. **Drain**: nothing new is placed on it. Busy sessions (a turn running, or
    queued, scheduled or `/crunch` work waiting) finish first; idle ones are
    stopped and their leases released, so their next open places them on
    another worker. Draining gives up after an hour and tries again later.
-   `jara cp release force WORKER` does not wait: busy sessions stop and
+   `jara-cp release force WORKER` does not wait: busy sessions stop and
    continue on other workers, as after a failover.
 3. **Install**: `worker.update`. The worker downloads the artifact (unless `versions/<version>/jara` already is that
    artifact), checks its size, its SHA-256 and that it reports
@@ -292,7 +292,7 @@ action from the owner (agent versions do not go this way; see above):
 6. **Done**, or **failed**: a version that fails its check or stops before
    it ever linked is rolled back by the supervisor to the previous one, which
    tells the CP why in its hello. The CP marks the update `failed` with that
-   reason and stops the rollout until `jara cp release retry`.
+   reason and stops the rollout until `jara-cp release retry`.
 
 `jara worker run` is the supervisor: it runs the installed version, or itself
 when none is installed (`versions/current`, `previous`, `confirmed`; other
@@ -309,7 +309,7 @@ packages, Node, the launchers, Codex's seccomp profile) changes rarely, and
 not by itself. Every binary carries a fingerprint of the worker image recipe
 it belongs with (`deploy/recipe.go`, `jara _worker-image`), and the image
 is stamped at build with the one it was built from
-(`/etc/jara/worker-image`). A worker reports both, and `jara cp machines`
+(`/etc/jara/worker-image`). A worker reports both, and `jara-cp machines`
 shows a worker whose image is older than its Jara as `image outdated`.
 
 The owner rebuilds the image on the worker's host, from a checkout of the
@@ -346,7 +346,7 @@ machine of its own.
 - A window waits while a release update restarts the swarm: while workers
   install a release (`update.status`), or for up to three minutes after the control
   plane said it stops to upgrade itself (`cp.upgrading`) until the link is
-  back. A phone's `jara cp connect` waits the same way. Esc opens the window
+  back. A phone's `jara-cp connect` waits the same way. Esc opens the window
   anyway.
 - The CP accepts link versions `MinLinkVersion`–`LinkVersion`; when the
   link version goes up, the previous one stays accepted for at least one

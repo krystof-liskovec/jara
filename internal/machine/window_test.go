@@ -122,12 +122,12 @@ func startThread(t *testing.T, conn interface {
 }
 
 // TestThePhoneChatsThroughTheControlPlane runs Jara's real chat interface
-// as a phone key does: jara cp connect on the control plane.
+// as a phone key does: jara _connect on the control plane.
 func TestThePhoneChatsThroughTheControlPlane(t *testing.T) {
 	cpHome, _ := setup(t)
 	w := startWorker(t, cpHome, "build-1")
 	admin(t, cpHome, controlplane.AdminRequest{Command: "workspace-add", Name: "demo", Origin: originRepo(t)})
-	cmd := exec.Command(jaraBinary, "cp", "connect", "--home", cpHome, "demo")
+	cmd := exec.Command(jaraBinary, "_connect", "--home", cpHome, "demo")
 	cmd.Env = append(os.Environ(), "JARA_CHAT_PLAIN=1", "HOME="+t.TempDir(), "JARA_DATA="+t.TempDir())
 	var out syncBuffer
 	cmd.Stdout, cmd.Stderr = &out, &out
