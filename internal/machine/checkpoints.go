@@ -98,6 +98,12 @@ func (c *checkpointer) nativePath(workspace string) string {
 // conversations' native sessions.
 func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo checkpoint.Repo) error {
 	root := repo.Root
+	c.mu.Lock()
+	var handedOver checkpoint.Snapshot // the last checkpoint the control plane took from here
+	if prev := c.spaces[p.Workspace]; prev != nil && prev.Root == root {
+		handedOver = prev.Last
+	}
+	c.mu.Unlock()
 	sp := &space{Root: root, GitDir: repo.GitDir, Epoch: p.Epoch, lastAt: time.Now(), mark: journal.Size(journal.Root(), p.Workspace)}
 	if from := p.Checkpoint; from != nil {
 		if err := fetchCheckpoint(repo, p.Workspace, p.Epoch, from.Ref); err != nil {
@@ -113,7 +119,9 @@ func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo c
 		if err != nil {
 			return err
 		}
-		if stale {
+		// Work the control plane already has, as this folder's last
+		// checkpoint, is not lost: the line continued from it.
+		if stale && (handedOver.Commit == "" || !now.Same(handedOver)) {
 			if err = c.setAside(ctx, p.Workspace, p.Epoch, repo, from.Seq, now); err != nil {
 				return err
 			}
