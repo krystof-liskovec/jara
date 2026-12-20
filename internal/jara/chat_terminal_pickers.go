@@ -64,7 +64,9 @@ func (p *chatTerminalPicker) sync(u *chatUI) {
 	}
 }
 
-func (p *chatTerminalPicker) close() { p.kind, p.selected, p.provider, p.filter, p.prompt = "", 0, "", "", 0 }
+func (p *chatTerminalPicker) close() {
+	p.kind, p.selected, p.provider, p.filter, p.prompt = "", 0, "", "", 0
+}
 
 func (p *chatTerminalPicker) active() bool { return p.kind != "" }
 

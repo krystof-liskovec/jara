@@ -6,6 +6,9 @@ import (
 )
 
 func (u *chatUI) line(line string) (bool, error) {
+	if strings.TrimSpace(line) == "/clear" && !u.composing {
+		line = "/new" // the same: the new conversation's transcript replaces this one
+	}
 	if u.composing {
 		trimmed := strings.TrimSpace(line)
 		if name, args := splitChatCommand(trimmed); name == "/vim" {

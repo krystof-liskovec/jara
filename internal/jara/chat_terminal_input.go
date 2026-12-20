@@ -290,6 +290,9 @@ func (t *chatTerminal) submit(value string) (done bool, err error) {
 		isCommand := strings.HasPrefix(line, "/") && !strings.HasPrefix(line, "//")
 		wasBusy, wasReady, queuedOffline := u.busy, u.threadReady, u.chatOffline() && !isCommand
 		busyControl := wasBusy && (line == "/new" || strings.HasPrefix(line, "/resume ") || line == "/compose")
+		if line == "/clear" {
+			line, value = "/new", "/new"
+		}
 		if name, query := splitChatCommand(line); name == "/sessions" {
 			// The same panel, searching for the query.
 			line, value = "/resume", "/resume"

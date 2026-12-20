@@ -23,13 +23,11 @@ var chatHelpSections = []struct {
 	entries []chatHelpEntry
 }{
 	{"Conversations", []chatHelpEntry{
-		{"/new", "", "Start a new conversation"},
-		{"/clear", "", "Start a new conversation with an empty transcript"},
+		{"/new", "", "Start a new conversation; its transcript replaces this one (/clear does the same)"},
 		{"/sessions", "[query]", "Search the saved conversations in this folder"},
 		{"/resume", "[N or ID]", "Search the saved conversations and open one, or open one by ID"},
 		{"/rewind", "[N]", "Go back to before a prompt: the conversation, the files, or both, from a menu"},
-		{"/export", "[PATH]", "Save the conversation as Markdown"},
-		{"/share", "[PATH]", "Save the conversation as one HTML page to open in a browser or send as a file"},
+		{"/export", "[md or html] [PATH]", "Save the conversation as Markdown, or as one web page to open or send; bare, it asks"},
 		{"/copy", "[code [N]]", "Copy the last answer to the clipboard; /copy code picks one of its code blocks"},
 		{"/find", "TEXT", "Search the conversation (Ctrl+F); Enter goes to older matches"},
 		{"/compose", "", "Write a long message in your editor (Ctrl+G); line by line outside the terminal"},

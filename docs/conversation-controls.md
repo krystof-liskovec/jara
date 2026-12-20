@@ -108,7 +108,8 @@ Prompts typed while a window reconnects wait in that window until it is back.
   label. A conversation using half its context window is compacted after it
   idles (Codex 25m, Claude Code 55m), before the prompt cache expires, even
   while detached; `/compact idle DURATION` sets the current agent's delay and
-  `/compact idle off` disables it. `/clear` starts a new conversation.
+  `/compact idle off` disables it. `/new` (or `/clear`) starts a new
+  conversation, whose transcript replaces this one.
 - `/context` shows what fills the context window as far as the agent reports
   it: the tokens used of the window, and for the latest model call the prompt
   (with the share reused from the prompt cache) and the answer (with its
@@ -212,10 +213,12 @@ Prompts typed while a window reconnects wait in that window until it is back.
 - `/diff` shows or hides the changes pane. In plain output, which has no
   pane, it lists the uncommitted changes (or, outside Git, the conversation's
   file changes, oldest first).
-  `/export [PATH]` saves the conversation as
-  Markdown, by default as `jara-conversation-DATE-TIME.md` in the workspace.
-- `/share [PATH]` saves the conversation as a single HTML page, by default as
-  `jara-conversation-DATE-TIME.html` in the workspace, and prints its path.
+  `/export` saves the conversation, asking whether as Markdown or as a web
+  page; `/export md [PATH]` and `/export html [PATH]` choose directly, and a
+  PATH ending in `.html` means the page. By default the file is
+  `jara-conversation-DATE-TIME.md` or `.html` in the workspace.
+- The web page (`/export html`, or `/share`) is a single HTML file, and
+  Jara prints its path.
   The page needs nothing else: styles are inline, it follows the reader's
   light or dark theme, prompts and replies show with their times, Markdown is
   rendered, code is highlighted, and tool calls fold behind a click. It has no

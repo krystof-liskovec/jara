@@ -11,8 +11,39 @@ import (
 	"krystof.liskovec/jara/internal/textutil"
 )
 
-// /export saves the conversation as Markdown; /diff lists the file changes
-// this conversation made and brings back the changes pane.
+// /diff lists the file changes this conversation made and brings back the
+// changes pane.
+
+// /export saves the conversation as Markdown or as a web page
+// (chat_share.go): /export md|html [PATH], or a PATH ending in .html; bare
+// in the terminal, it asks which. /share is /export html.
+
+var chatExportMenu = chatActionMenu{"Save the conversation", "in the workspace, named by the date and time", []chatAction{
+	{"Markdown", "a .md file to read or keep with the project", "/export md"},
+	{"Web page", "one .html file that opens in any browser; send it as it is", "/export html"},
+}}
+
+func (u *chatUI) runChatSaveCommand(args string) {
+	format, rest, _ := strings.Cut(strings.TrimSpace(args), " ")
+	switch strings.ToLower(format) {
+	case "md", "markdown":
+		u.runChatExportCommand(strings.TrimSpace(rest))
+	case "html", "web", "page":
+		u.runChatShareCommand(strings.TrimSpace(rest))
+	case "":
+		if chatUIIsInteractive(u) {
+			u.openActionMenu(chatExportMenu)
+			return
+		}
+		u.runChatExportCommand("")
+	default: // a path: its extension decides
+		if ext := strings.ToLower(filepath.Ext(args)); ext == ".html" || ext == ".htm" {
+			u.runChatShareCommand(args)
+		} else {
+			u.runChatExportCommand(args)
+		}
+	}
+}
 
 func (u *chatUI) runChatExportCommand(args string) {
 	transcript, ok := u.out.(interface{ ChatMarkdown() string })

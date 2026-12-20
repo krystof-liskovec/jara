@@ -38,7 +38,10 @@ var chatSettings = []chatSetting{
 		}},
 	{"Animations", "the thinking shimmer, the welcome mark and the changes' wipe",
 		func(u *chatUI) string { return chatOnOff(!u.prefs.ReducedMotion) },
-		func(u *chatUI) error { u.prefs.ReducedMotion, u.prefsChanged = !u.prefs.ReducedMotion, true; return nil }},
+		func(u *chatUI) error {
+			u.prefs.ReducedMotion, u.prefsChanged = !u.prefs.ReducedMotion, true
+			return nil
+		}},
 	{"Vim editing", "Vim keys in the input box (F7)",
 		func(u *chatUI) string {
 			if u.vimOn == nil {

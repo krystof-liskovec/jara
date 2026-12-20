@@ -105,16 +105,6 @@ func (u *chatUI) failChatCompact(message string) {
 	u.printRole("system", "Could not compact the conversation: "+chatText(message)+"\n")
 }
 
-// runChatClearCommand starts a new conversation with an empty transcript.
-func (u *chatUI) runChatClearCommand() error {
-	if u.busy {
-		u.print("A turn is running. Use /cancel or wait for it to finish.\n")
-		return nil
-	}
-	u.clearChatTranscript()
-	return u.open("")
-}
-
 func (u *chatUI) clearChatTranscript() {
 	if transcript, ok := u.out.(interface{ ClearChat() }); ok {
 		transcript.ClearChat()
@@ -125,12 +115,11 @@ func (u *chatUI) clearChatTranscript() {
 // Extra commands share one dispatcher so the main command switch stays short.
 var chatExtraCommands = map[string]func(u *chatUI, args string) error{
 	"/compact":    func(u *chatUI, args string) error { return u.runChatCompactCommand(args) },
-	"/clear":      func(u *chatUI, _ string) error { return u.runChatClearCommand() },
 	"/rewind":     func(u *chatUI, args string) error { return u.runChatRewindCommand(args) },
 	"/alerts":     func(u *chatUI, args string) error { u.runChatAlertsCommand(args); return nil },
 	"/image":      func(u *chatUI, args string) error { u.runChatImageCommand(args); return nil },
-	"/export":     func(u *chatUI, args string) error { u.runChatExportCommand(args); return nil },
-	"/share":      func(u *chatUI, args string) error { u.runChatShareCommand(args); return nil },
+	"/export":     func(u *chatUI, args string) error { u.runChatSaveCommand(args); return nil },
+	"/share":      func(u *chatUI, args string) error { u.runChatShareCommand(args); return nil }, // /export html
 	"/diff":       func(u *chatUI, _ string) error { u.runChatDiffCommand(); return nil },
 	"/notify":     func(u *chatUI, args string) error { return u.runChatNotifyCommand(args) },
 	"/vim":        (*chatUI).runChatVimCommand,
