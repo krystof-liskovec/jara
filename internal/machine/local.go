@@ -51,7 +51,7 @@ type localRequest struct {
 
 // serveLocal lets this client's interfaces reach the control plane through
 // the link: each request becomes a ui stream.
-func serveLocal(ctx context.Context, dir string, current *atomic.Pointer[wire.Session], sess *sessions, logger *log.Logger) {
+func serveLocal(ctx context.Context, dir, machineID string, current *atomic.Pointer[wire.Session], sess *sessions, logger *log.Logger) {
 	path := socketPath(dir)
 	_ = os.Remove(path)
 	listener, err := net.Listen("unix", path)
@@ -70,11 +70,11 @@ func serveLocal(ctx context.Context, dir string, current *atomic.Pointer[wire.Se
 		if err != nil {
 			return
 		}
-		go serveLocalConn(ctx, conn, current, sess)
+		go serveLocalConn(ctx, conn, machineID, current, sess)
 	}
 }
 
-func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[wire.Session], sess *sessions) {
+func serveLocalConn(ctx context.Context, conn net.Conn, machineID string, current *atomic.Pointer[wire.Session], sess *sessions) {
 	defer conn.Close()
 	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
 	line, err := wire.ReadLine(conn)
@@ -85,6 +85,10 @@ func serveLocalConn(ctx context.Context, conn net.Conn, current *atomic.Pointer[
 	}
 	fail := func(err error) {
 		_ = wire.WriteJSONLine(conn, map[string]any{"method": "jara/error", "params": map[string]string{"message": err.Error()}})
+	}
+	if r.Action == localLinkedAs {
+		answerLinkedAs(conn, machineID)
+		return
 	}
 	session := current.Load()
 	if r.Action == wire.StreamGitUpload || r.Action == wire.StreamGitReceive {

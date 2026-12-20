@@ -69,7 +69,7 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	// down still sends its final checkpoints through it.
 	local, stopLocal := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopLocal()
-	go serveLocal(local, dir, current, sess, logger)
+	go serveLocal(local, dir, c.MachineID, current, sess, logger)
 	go sess.housekeep(ctx)
 	delay := backoffFirst
 	for attempt := 0; ; attempt++ {

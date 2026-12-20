@@ -47,12 +47,17 @@ func JoinCommand(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	c, err := Join(ctx, Dir(), code, *name, *replace)
+	c, err := join(ctx, Dir(), code, *name, *replace, func(s string) { termout.Stdout().Info("%s", s) })
 	if err != nil {
 		return err
 	}
 	out := termout.Stdout()
 	out.Success("Joined the control plane as %s, a %s", c.Name, c.Role)
+	if c.HandedOver {
+		out.Success("The Jara daemon handed this client's sessions over")
+	} else if c.HandoverTimedOut {
+		termout.Stderr().Warn("The Jara daemon was still handing this client's sessions over; leaving anyway")
+	}
 	if old := c.Previous; old != nil && c.LeaveError == nil {
 		out.Success("Left the control plane at %s, where this machine was %s", old.Addresses[0], old.Name)
 	} else if old != nil {
