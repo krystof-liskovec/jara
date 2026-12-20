@@ -8,7 +8,7 @@ import (
 	"unicode"
 )
 
-const chatScheduleUsage = "Usage: /schedule in DURATION PROMPT | /schedule at RFC3339 PROMPT | /schedule list | /schedule cancel ID\nExamples: /schedule in 30m summarize the open issues; /schedule at 2026-11-06T09:00:00Z check the deployment\n"
+const chatScheduleUsage = "Usage: /schedule in DURATION PROMPT | /schedule at TIME PROMPT | /schedule (the menu) | /schedule cancel ID\nExamples: /schedule in 30m summarize the open issues; /schedule at 9:00 check the deployment; /schedule at tomorrow 2pm …\n"
 
 func isChatScheduleCommand(line string) bool {
 	return line == "/schedule" || strings.HasPrefix(line, "/schedule ") || strings.HasPrefix(line, "/schedule\t")
@@ -29,6 +29,9 @@ func (u *chatUI) runChatScheduleCommand(line string) error {
 		return nil
 	}
 	args := strings.TrimSpace(strings.TrimPrefix(line, "/schedule"))
+	if args == "" && chatUIIsInteractive(u) {
+		return u.requestWithAction("jara/schedule/list", map[string]any{}, "menu")
+	}
 	if args == "" || args == "list" {
 		return u.requestWithAction("jara/schedule/list", map[string]any{}, "list")
 	}
@@ -45,33 +48,34 @@ func (u *chatUI) runChatScheduleCommand(line string) error {
 		u.print(chatScheduleUsage + u.schedulePrompt())
 		return nil
 	}
-	value, prompt, ok := takeChatScheduleToken(rest)
-	if !ok || prompt == "" {
-		u.print(chatScheduleUsage + u.schedulePrompt())
-		return nil
-	}
-	if !u.threadReady || u.thread == "" {
-		u.print("No conversation is open. Use /resume ID or /new first.\n" + u.schedulePrompt())
-		return nil
-	}
 	var runAt time.Time
+	var prompt string
 	switch mode {
 	case "in":
-		duration, err := time.ParseDuration(value)
-		if err != nil || duration <= 0 || duration > 365*24*time.Hour {
-			u.print("Schedule duration must be positive and no longer than one year.\n" + chatScheduleUsage + u.schedulePrompt())
+		var value string
+		value, prompt, _ = takeChatScheduleToken(rest)
+		duration, valid := parseChatScheduleIn(value)
+		if !valid || duration > 365*24*time.Hour {
+			u.print("Give a positive duration up to a year, such as 30m, 1h30m or 2d.\n" + chatScheduleUsage + u.schedulePrompt())
 			return nil
 		}
 		runAt = time.Now().Add(duration)
 	case "at":
-		var err error
-		runAt, err = time.Parse(time.RFC3339, value)
-		if err != nil {
-			u.print("Schedule time must use RFC3339, for example 2026-11-06T09:00:00Z.\n" + u.schedulePrompt())
+		var valid bool
+		if runAt, prompt, valid = parseChatScheduleAt(rest, time.Now()); !valid {
+			u.print("Give a time such as 9:00, 2pm, tomorrow 9am or 2026-11-06 09:00.\n" + u.schedulePrompt())
 			return nil
 		}
 	default:
 		u.print(chatScheduleUsage + u.schedulePrompt())
+		return nil
+	}
+	if prompt = strings.TrimSpace(prompt); prompt == "" {
+		u.print("Add the prompt to send after the time.\n" + chatScheduleUsage + u.schedulePrompt())
+		return nil
+	}
+	if !u.threadReady || u.thread == "" {
+		u.print("No conversation is open. Use /resume ID or /new first.\n" + u.schedulePrompt())
 		return nil
 	}
 	if len(prompt) > maxBackgroundPrompt {
@@ -115,6 +119,14 @@ func (u *chatUI) acceptChatScheduleResponse(message appMessage, action string) e
 	}
 	var output string
 	switch action {
+	case "menu", "menu-refresh":
+		u.scheduled = response.Schedules
+		if action == "menu" {
+			u.pickerRequested = "schedule"
+		}
+		return nil
+	case "menu-cancel": // the menu shows the list without it
+		return u.requestWithAction("jara/schedule/list", map[string]any{}, "menu-refresh")
 	case "create":
 		output = fmt.Sprintf("Scheduled %s for %s.\nPrompt: %s\n", response.Schedule.ID, response.Schedule.RunAt.Local().Format("2006-01-02 15:04 MST"), compactScheduledPrompt(response.Schedule.Prompt))
 	case "cancel":

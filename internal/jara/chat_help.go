@@ -53,7 +53,7 @@ var chatHelpSections = []struct {
 		{"/compact", "[idle ...]", "Compact now; /compact idle on, off or DURATION sets idle compaction"},
 		{"/crunch", "PROMPT", "Work until done, waiting out usage limits; /crunch status or stop manages it"},
 		{"/goalcrunch", "OBJECTIVE", "Like /crunch, until the goal is marked complete"},
-		{"/schedule", "in 30m PROMPT", "Run a prompt later, also when you are away; /schedule list or cancel ID manages them"},
+		{"/schedule", "[in 30m or at 9:00] PROMPT", "Run a prompt later, also when you are away; bare /schedule lists them, Delete cancels"},
 		{"/compare", "PROMPT", "Run a prompt with Codex and Claude Code in two new worktrees; /compare status, /compare pick A|B"},
 	}},
 	{"Workspace", []chatHelpEntry{

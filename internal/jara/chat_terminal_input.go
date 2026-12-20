@@ -217,7 +217,7 @@ func (t *chatTerminal) handlePickerKey(input chatEditorInput) bool {
 		return false
 	}
 	input = chatMenuArrow(input)
-	if input.Key == chatEditorDelete && t.picker.deleteListEntry(t.u) {
+	if input.Key == chatEditorDelete && (t.picker.deleteListEntry(t.u) || t.picker.cancelScheduledEntry(t.u)) {
 		return true
 	}
 	used, pick := t.picker.searchKey(t.u, input)

@@ -123,6 +123,7 @@ type chatBrowserState struct {
 	diff                   chatDiffState
 	infoPanel              bool              // the /status panel is open: reports go to it
 	infoReports            map[string]string // its reports that took a round trip, by tab
+	scheduled              []chatSchedule    // what the /schedule menu lists
 }
 
 // chatExtras holds the conveniences around the conversation.

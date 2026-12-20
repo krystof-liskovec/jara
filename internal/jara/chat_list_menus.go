@@ -11,10 +11,11 @@ import (
 // removes it, and the agents, where Enter shows one's transcript.
 
 // chatLocalPicker reports whether a picker of kind lists what the window
-// already has, so it opens without the model list.
+// already has, or (the schedule) what a reply brought, so it opens without
+// the model list.
 func chatLocalPicker(kind string) bool {
 	switch kind {
-	case "rewind", "statusline", "queue", "agents":
+	case "rewind", "statusline", "queue", "agents", "schedule":
 		return true
 	}
 	return false
