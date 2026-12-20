@@ -208,10 +208,13 @@ running:
 			clients.detach(event.client)
 			setAttachedCount()
 			if event.handoff {
+				// The session moves to another machine: the windows still
+				// attached (a phone, say) reconnect and follow it there.
 				stateMu.Lock()
 				idle := !state.ActiveTurn
 				stateMu.Unlock()
-				if idle && clients.count() == 0 && !schedules.hasPending() && !crunch.hasPending() {
+				if idle && clients.count() <= clients.reconnecting() && !schedules.hasPending() && !crunch.hasPending() {
+					reconnect = true
 					shutdown.Store(true)
 					break running
 				}
