@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/sshkey"
 	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
@@ -29,41 +30,60 @@ type JoinAnswer struct {
 	Error     string `json:"error,omitempty"`
 }
 
+// Joined is what Join did: the configuration it wrote and, with --replace,
+// the machine this one was before and whether its control plane heard that
+// it left.
+type Joined struct {
+	Config
+	Previous   *Config // the join it replaced
+	LeaveError error   // why the previous control plane did not hear it
+}
+
 // Join redeems an invite code: it logs in with the code's key, which may
-// only run `jara _join`, sends this machine's name and public key, and
-// writes the configuration the link needs.
-func Join(ctx context.Context, dir, code, name string, replace bool) (Config, error) {
+// only run `jara _join`, sends this machine's name and a new public key, and
+// writes the configuration the link needs. Every join has its own key: the
+// control plane keeps a revoked machine's key, so an old one cannot join it
+// again. Replacing a join tells the control plane left that this machine
+// left, once the new join is saved: until then the old one stays as it was.
+func Join(ctx context.Context, dir, code, name string, replace bool) (Joined, error) {
 	invite, err := wire.DecodeInvite(code)
 	if err != nil {
-		return Config{}, termout.Fail(err.Error(), newCode)
+		return Joined{}, termout.Fail(err.Error(), newCode)
 	}
 	if invite.Expired(time.Now()) {
-		return Config{}, termout.Fail("The invite code expired", newCode)
+		return Joined{}, termout.Fail("The invite code expired", newCode)
 	}
+	var previous *Config
 	if existing, err := Load(dir); err == nil && !replace {
-		return Config{}, termout.Fail(fmt.Sprintf("This machine already joined a control plane as %s, a %s", existing.Name, existing.Role),
+		return Joined{}, termout.Fail(fmt.Sprintf("This machine already joined a control plane as %s, a %s", existing.Name, existing.Role),
 			"Join another one instead with `jara join CODE --replace`")
-	} else if err != nil && !errors.Is(err, ErrNotJoined) && !replace {
-		return Config{}, err
+	} else if err == nil {
+		previous = &existing
+	} else if !errors.Is(err, ErrNotJoined) && !replace {
+		return Joined{}, err
 	}
 	if name == "" {
 		name = defaultName()
 	}
-	public, err := ensureKey(dir)
-	if err != nil {
-		return Config{}, err
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		return Joined{}, err
 	}
+	key, err := sshkey.Generate()
+	if err != nil {
+		return Joined{}, err
+	}
+	public := sshkey.Public(key)
 	scratch, err := os.MkdirTemp("", "jara-join-")
 	if err != nil {
-		return Config{}, err
+		return Joined{}, err
 	}
 	defer os.RemoveAll(scratch)
 	inviteKey, known := filepath.Join(scratch, "key"), filepath.Join(scratch, "known_hosts")
 	if err = os.WriteFile(inviteKey, sshkey.PrivatePEM(invite.Key(), "jara-invite"), 0600); err != nil {
-		return Config{}, err
+		return Joined{}, err
 	}
 	if err = os.WriteFile(known, []byte(wire.KnownHosts(invite.Addresses, invite.HostKeys)), 0600); err != nil {
-		return Config{}, err
+		return Joined{}, err
 	}
 	request, _ := json.Marshal(cpstore.JoinRequest{Name: name, PublicKey: public, OS: runtime.GOOS, Arch: runtime.GOARCH})
 	var answer JoinAnswer
@@ -83,17 +103,52 @@ func Join(ctx context.Context, dir, code, name string, replace bool) (Config, er
 		if answer.Error != "" || strings.Contains(strings.Join(failures, " "), "refused the code") {
 			hints = append(hints, "", newCode)
 		}
-		return Config{}, termout.Fail("Could not join the control plane", hints...)
+		return Joined{}, termout.Fail("Could not join the control plane", hints...)
 	}
 	c := Config{MachineID: answer.MachineID, Name: answer.Name, Role: answer.Role,
 		Addresses: invite.Addresses, User: invite.User, HostKeys: invite.HostKeys}
+	joined := Joined{Config: c, Previous: previous}
+	// The previous join as it was, to leave from once the new one is in its
+	// place.
+	previousDir := filepath.Join(scratch, "previous")
+	if previous != nil {
+		if err = snapshotJoin(dir, previousDir, *previous); err != nil {
+			joined.LeaveError = err
+			previous = nil
+		}
+	}
+	if err = fsutil.WritePrivateFile(keyPath(dir), sshkey.PrivatePEM(key, "jara-machine")); err != nil {
+		return Joined{}, err
+	}
 	if err = os.WriteFile(knownHostsPath(dir), []byte(wire.KnownHosts(c.Addresses, c.HostKeys)), 0600); err != nil {
-		return Config{}, err
+		return Joined{}, err
 	}
 	if err = save(dir, c); err != nil {
-		return Config{}, err
+		return Joined{}, err
 	}
-	return c, nil
+	if previous != nil {
+		joined.LeaveError = revokeSelf(ctx, previousDir, *previous)
+	}
+	return joined, nil
+}
+
+// snapshotJoin copies the join c in dir, its key, known hosts and
+// configuration, to another folder.
+func snapshotJoin(dir, to string, c Config) error {
+	key, err := os.ReadFile(keyPath(dir))
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(to, 0700); err != nil {
+		return err
+	}
+	if err = fsutil.WritePrivateFile(keyPath(to), key); err != nil {
+		return err
+	}
+	if err = fsutil.WritePrivateFile(knownHostsPath(to), []byte(wire.KnownHosts(c.Addresses, c.HostKeys))); err != nil {
+		return err
+	}
+	return save(to, c)
 }
 
 // newCode is where a new invite code comes from.

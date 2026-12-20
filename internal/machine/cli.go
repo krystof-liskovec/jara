@@ -53,7 +53,14 @@ func JoinCommand(args []string) error {
 	}
 	out := termout.Stdout()
 	out.Success("Joined the control plane as %s, a %s", c.Name, c.Role)
-	if err = checkLink(ctx, c); err != nil {
+	if old := c.Previous; old != nil && c.LeaveError == nil {
+		out.Success("Left the control plane at %s, where this machine was %s", old.Addresses[0], old.Name)
+	} else if old != nil {
+		errOut := termout.Stderr()
+		errOut.Warn("The control plane at %s did not hear that %s left: %v", old.Addresses[0], old.Name, c.LeaveError)
+		errOut.Hint("Run `jara-cp machines revoke " + old.Name + "` on its host.")
+	}
+	if err = checkLink(ctx, c.Config); err != nil {
 		return termout.Wrap(err, "Joined, but the link to the control plane does not come up",
 			"Check that this machine reaches "+strings.Join(c.Addresses, " or ")+", then try `jara status`")
 	}

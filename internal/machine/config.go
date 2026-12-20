@@ -6,12 +6,10 @@ package machine
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 
 	"krystof.liskovec/jara/internal/fsutil"
-	"krystof.liskovec/jara/internal/sshkey"
 	"krystof.liskovec/jara/internal/termout"
 )
 
@@ -72,30 +70,4 @@ func ignoreMissing(err error) error {
 		return nil
 	}
 	return err
-}
-
-// ensureKey returns the machine's public key, creating the key pair.
-func ensureKey(dir string) (string, error) {
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return "", err
-	}
-	data, err := os.ReadFile(keyPath(dir))
-	if errors.Is(err, os.ErrNotExist) {
-		key, err := sshkey.Generate()
-		if err != nil {
-			return "", err
-		}
-		if err = fsutil.WritePrivateFile(keyPath(dir), sshkey.PrivatePEM(key, "jara-machine")); err != nil {
-			return "", err
-		}
-		return sshkey.Public(key), nil
-	}
-	if err != nil {
-		return "", err
-	}
-	key, err := sshkey.ParsePrivatePEM(data)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", keyPath(dir), err)
-	}
-	return sshkey.Public(key), nil
 }
