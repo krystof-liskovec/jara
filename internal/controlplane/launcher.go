@@ -28,14 +28,15 @@ type launcherData struct {
 	Conversations map[string][]cpstore.Conversation // by workspace ID
 	Machines      []MachineStatus
 	Folders       map[string][]wire.FolderInfo // what each serving client offers, by name
+	Self          string                       // the machine running the launcher; "" on the control plane's host
 }
 
 // LauncherAction is what choosing a row (and answering its question) does.
 type LauncherAction struct {
-	Kind         string // open, new, worktree, folder, move, stop, delete, refresh
+	Kind         string // open, new, worktree, folder, move, stop, delete, shell, refresh
 	Workspace    string // its name
 	Conversation string
-	On           string // the machine to start it on; "" lets the CP place it
+	On           string // the machine to start it on, or shell's; "" lets the CP place it
 	Path         string // folder: the serving client's folder to add
 }
 
@@ -311,6 +312,10 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 				p.Rows = append(p.Rows, tui.Item{Icon: "◆", Title: ws.Name, Detail: ws.Session})
 				rows = append(rows, []LauncherAction{{Kind: "open", Workspace: ws.Name}})
 			}
+		}
+		if m.Linked && (m.Role == cpstore.RoleWorker || m.Serves) && m.Name != d.Self {
+			p.Rows = append(p.Rows, tui.Item{Icon: "$", Title: "Open a shell", Detail: "a login shell on " + m.Name})
+			rows = append(rows, []LauncherAction{{Kind: "shell", On: m.Name}})
 		}
 		l.Projects = append(l.Projects, p)
 		actions = append(actions, rows)

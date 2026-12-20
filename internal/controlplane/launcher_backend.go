@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"sync/atomic"
 	"time"
 
+	"krystof.liskovec/jara/internal/access"
 	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/tui"
 	"krystof.liskovec/jara/internal/wire"
@@ -29,6 +31,8 @@ type LauncherBackend struct {
 	Select string
 	// RunWindow runs a window; nil runs RunWindow.
 	RunWindow func(conn net.Conn, reconnect func() (net.Conn, error), conversation string, newConversation bool) error
+	// Shell runs a login shell on the machine named machine until it ends.
+	Shell func(machine string) error
 }
 
 // HostBackend is the launcher on the control plane's host.
@@ -41,6 +45,14 @@ func HostBackend(home string) LauncherBackend {
 				return WindowOn(home, workspace, on)
 			}
 			return Window(home, workspace, false)
+		},
+		Shell: func(machine string) error {
+			conn, err := DialAccess(home, access.Header(machine))
+			if err != nil {
+				return err
+			}
+			defer conn.Close()
+			return access.Terminal(conn)
 		},
 	}
 }
@@ -55,7 +67,7 @@ var LauncherCommands = map[string]bool{
 
 // loadLauncher reads what the launcher shows.
 func loadLauncher(b LauncherBackend) (launcherData, error) {
-	d := launcherData{Conversations: map[string][]cpstore.Conversation{}}
+	d := launcherData{Conversations: map[string][]cpstore.Conversation{}, Self: b.Self}
 	a, err := b.Admin(AdminRequest{Command: "workspaces"})
 	if err != nil {
 		return d, err
@@ -182,6 +194,14 @@ func (a LauncherAction) Do(b LauncherBackend) (string, error) {
 			return "", err
 		}
 		return "Deleted " + a.Workspace + " with its conversations and checkpoints.", nil
+	case "shell":
+		if b.Shell == nil {
+			return "", errors.New("this launcher cannot open a shell")
+		}
+		if err := b.Shell(a.On); err != nil {
+			return "", fmt.Errorf("the shell on %s: %w", a.On, err)
+		}
+		return "Left the shell on " + a.On + ".", nil
 	case "move":
 		if _, err := b.Admin(AdminRequest{Command: "stop", Target: a.Workspace}); err != nil {
 			return "", err

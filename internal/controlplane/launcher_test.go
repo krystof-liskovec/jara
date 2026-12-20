@@ -74,7 +74,7 @@ func TestTheLauncherShowsWhereWorkRunsAndWhereItCanGo(t *testing.T) {
 		t.Fatalf("web starts on %v", on)
 	}
 
-	if got := titles(2); len(got) != 1 || got[0] != "api" || actions[2][0][0].Kind != "open" {
+	if got := titles(2); len(got) != 2 || got[0] != "api" || got[1] != "Open a shell" || actions[2][0][0].Kind != "open" {
 		t.Fatalf("build-1 runs %v", got)
 	}
 	if l.Projects[6].Title != "desk" || len(l.Projects[6].Rows) != 0 {
@@ -175,5 +175,32 @@ func TestTheLauncherSidebarShowsEachWorkspacesState(t *testing.T) {
 	}
 	if l.Projects[0].StatusTone != tui.ToneBusy {
 		t.Fatalf("a working workspace's state is not drawn as busy: %v", l.Projects[0].StatusTone)
+	}
+}
+
+// A machine that takes work offers its shell, so a worker with nothing
+// running on it still has something to choose.
+func TestTheLauncherOffersAShellOnMachinesThatTakeWork(t *testing.T) {
+	d := launcherData{Self: "pc", Machines: []MachineStatus{
+		{Machine: cpstore.Machine{ID: "m1", Name: "jellyfish", Role: cpstore.RoleWorker}, Linked: true},
+		{Machine: cpstore.Machine{ID: "m2", Name: "old", Role: cpstore.RoleWorker}},
+		{Machine: cpstore.Machine{ID: "m3", Name: "pc", Role: cpstore.RoleClient}, Linked: true, Serves: true},
+		{Machine: cpstore.Machine{ID: "m4", Name: "desk", Role: cpstore.RoleClient}, Linked: true, Serves: true},
+		{Machine: cpstore.Machine{ID: "m5", Name: "laptop", Role: cpstore.RoleClient}, Linked: true},
+	}}
+	l, actions := buildLauncher(d, time.Unix(1_800_000_000, 0))
+	shells := map[string]bool{}
+	for i, p := range l.Projects {
+		for j, row := range p.Rows {
+			if row.Title == "Open a shell" {
+				if got := actions[i][j]; len(got) != 1 || got[0] != (LauncherAction{Kind: "shell", On: p.Title}) {
+					t.Fatalf("%s's shell action: %+v", p.Title, got)
+				}
+				shells[p.Title] = true
+			}
+		}
+	}
+	if !shells["jellyfish"] || !shells["desk"] || len(shells) != 2 {
+		t.Fatalf("shells offered on %v; want jellyfish and desk", shells)
 	}
 }

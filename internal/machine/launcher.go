@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/term"
 
+	"krystof.liskovec/jara/internal/access"
 	"krystof.liskovec/jara/internal/checkpoint"
 	"krystof.liskovec/jara/internal/controlplane"
 	"krystof.liskovec/jara/internal/cpstore"
@@ -95,6 +96,14 @@ func clientBackend(dir, self string) controlplane.LauncherBackend {
 			return OpenWindow(dir, workspace, on)
 		},
 		RunWindow: RunWindow,
+		Shell: func(machine string) error {
+			conn, err := dialAccess(dir, access.Header(machine))
+			if err != nil {
+				return err
+			}
+			defer conn.Close()
+			return access.Terminal(conn)
+		},
 	}
 }
 
