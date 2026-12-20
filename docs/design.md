@@ -173,7 +173,10 @@ else is placed on a worker. Hard filters: online, not draining or updating,
 provider CLI present, credential available, labels the workspace requires.
 Then prefer a worker with the repository cached, then the least loaded one.
 The CP places a workspace on a client only when that client's user opens it
-there or it returns home.
+there, when it returns home, or when it is opened (from a phone, say) without
+a machine named while its home client is linked: it then runs in the home
+client's folder, where a return home would bring it anyway. A session
+continued without its owner (a failover, an update) never goes to a client.
 
 ## Failover and returning home
 
@@ -190,7 +193,10 @@ there or it returns home.
   work is set aside (v1's stash, branch and folder rules) and it catches up.
 - **Return home.** When a workspace's home client is back online and the
   workspace is idle, the CP moves it back at the next turn boundary. An
-  explicit move by the user changes or clears home.
+  explicit move by the user changes or clears home. Windows still attached
+  (a phone) are told to reconnect and follow it; notices the session's
+  windows were given lately are given again where it starts. A home folder
+  that is exactly the last checkpoint it handed over is not set aside.
 
 ## Offline clients
 

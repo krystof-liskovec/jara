@@ -95,6 +95,23 @@ type openOptions struct {
 	// Note is the first prompt of a session started anew, to continue an
 	// interrupted turn.
 	Note string
+	// awayFromHome places it on a worker even when its home client is
+	// linked: that client could not start it.
+	awayFromHome bool
+}
+
+// atHome is the link of w's home client when an open that names no machine
+// should run w there: in that client's folder, where a return home would
+// bring it anyway. A session continued without its owner (a failover, an
+// update) never goes to a client.
+func (s *Server) atHome(w cpstore.Workspace, o openOptions) *link {
+	if w.HomeClient == "" || o.On != "" || o.Note != "" || o.awayFromHome {
+		return nil
+	}
+	if home := s.linkOf(w.HomeClient); home != nil && home.placeable() {
+		return home
+	}
+	return nil
 }
 
 // open makes workspace run: on its current holder when that is linked and
@@ -122,6 +139,11 @@ func (s *Server) open(ctx context.Context, name string, o openOptions) (Workspac
 		}
 	}
 	target := o.Client
+	home := false
+	if target == nil {
+		target = s.atHome(w, o)
+		home = target != nil
+	}
 	if target == nil {
 		if target, err = s.place(ctx, w, o.On); err != nil {
 			return WorkspaceStatus{}, err
@@ -137,6 +159,11 @@ func (s *Server) open(ctx context.Context, name string, o openOptions) (Workspac
 	}
 	fail := func(step string, err error) (WorkspaceStatus, error) {
 		_ = s.store.SetLeaseState(context.WithoutCancel(ctx), w.ID, target.machine.ID, lease.Epoch, cpstore.LeaseReleased, step+": "+err.Error())
+		if home { // a worker, then
+			s.log.Printf("%s: %s on its home %s: %v", w.Name, step, target.machine.Name, err)
+			o.awayFromHome = true
+			return s.open(ctx, name, o)
+		}
 		return WorkspaceStatus{}, fmt.Errorf("%s on %s: %w", step, target.machine.Name, err)
 	}
 	paths, _ := s.store.WorkspacePaths(ctx, w.ID)
