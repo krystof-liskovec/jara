@@ -38,12 +38,13 @@ type chatViewModel struct {
 	QueueEditNumber   int
 	ControlModel      string
 	ControlReasoning  string
-	ControlContext    string // context meter, "" when unknown
-	ControlAutoOff    bool   // auto mode is off: approvals ask the user
-	ControlHost       string // the machine running the session
-	ControlNotice     string // newer agents ready: "Codex 0.180.0 ready · /restart"
-	ApprovalPending   bool   // show the Allow/Deny row
-	ApprovalCountdown string // auto mode's "Auto-allow in 2:59", if any
+	ControlContext    string           // context meter, "" when unknown
+	ControlAutoOff    bool             // auto mode is off: approvals ask the user
+	ControlHost       string           // the machine running the session
+	ControlNotice     string           // newer agents ready: "Codex 0.180.0 ready · /restart"
+	StatusHidden      chatStatusHidden // bottom bar items turned off
+	ApprovalPending   bool             // show the Allow/Deny row
+	ApprovalCountdown string           // auto mode's "Auto-allow in 2:59", if any
 	ScrollOffset      int
 	Motion            bool   // animations enabled
 	Tick              int    // shimmer frame
@@ -56,6 +57,7 @@ type chatViewModel struct {
 	SuggestionCount   string           // "3/45" in the input border while commands match
 	Search            chatSearchView   // the transcript search
 	Help              *chatHelpView    // the help panel over the transcript, when open
+	Resume            *chatResumeView  // the saved conversations over the transcript, when open
 	Chrome            *chatChromeCache // keeps the header and controls painted; may be nil
 }
 
@@ -171,6 +173,8 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 	}
 	if model.Help != nil {
 		paintChatHelpOverlay(&frame, transcriptTop, transcriptRows, *model.Help, width, palette, color)
+	} else if model.Resume != nil {
+		paintChatResumeOverlay(&frame, transcriptTop, transcriptRows, *model.Resume, width, palette, color)
 	}
 	row += separatorRows
 	if activityRows > 0 {
@@ -260,7 +264,7 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 	row++
 	model.Chrome.paintControls(&frame, row, controls, width, palette, color)
 
-	if cursorLine >= visibleStart && cursorLine < visibleStart+inputRows && (model.Help == nil || model.Search.Active) {
+	if cursorLine >= visibleStart && cursorLine < visibleStart+inputRows && (model.Help == nil && model.Resume == nil || model.Search.Active) {
 		frame.CursorRow = composerStart + 1 + cursorLine - visibleStart
 		frame.CursorCol = min(width-1, 2+max(0, cursorColumn))
 	}
@@ -318,9 +322,16 @@ func chatCompletionWindow(choices []chatCompletionChoice, rows int) int {
 }
 
 // chatModelControl joins the model and its reasoning into one control, such
-// as "◈ Opus 5.5 · High", and returns the model's text as shown.
-func chatModelControl(model, reasoning string) (modelText, control string) {
-	return model, "◈ " + model + " · " + reasoning
+// as "◈ Opus 5.5 · High"; either may be turned off, and with both off there
+// is no control.
+func chatModelControl(model, reasoning string) string {
+	switch {
+	case model == "" && reasoning == "":
+		return ""
+	case model == "" || reasoning == "":
+		return "◈ " + model + reasoning
+	}
+	return "◈ " + model + " · " + reasoning
 }
 
 // chatComposerBorder draws a border of the input box, with label and an

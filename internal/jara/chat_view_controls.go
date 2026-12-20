@@ -39,6 +39,15 @@ func layoutChatControls(model chatViewModel, width int, short, narrow bool) chat
 	} else if model.Header.Link != "" && model.Header.Link != chatLinkConnected {
 		c.place = chatHeaderDot + " " + model.Header.Link
 	}
+	shown := model.StatusHidden.shows
+	for _, item := range []struct {
+		key  string
+		text *string
+	}{{"model", &c.model}, {"reasoning", &c.reasoning}, {"context", &c.meter}, {"auto", &c.auto}, {"machine", &c.place}} {
+		if !shown(item.key) {
+			*item.text = ""
+		}
+	}
 	if short {
 		return c
 	}
@@ -47,21 +56,25 @@ func layoutChatControls(model chatViewModel, width int, short, narrow bool) chat
 		extras = "  ◔ Context " + c.meter
 	}
 	build := func(labels bool) (modelControl, autoControl string) {
-		_, modelControl = chatModelControl(c.model, c.reasoning)
-		autoControl = "  " + c.auto
-		if labels {
+		modelControl = chatModelControl(c.model, c.reasoning)
+		if c.auto != "" {
+			autoControl = "  " + c.auto
+		}
+		if labels && modelControl != "" {
 			modelControl += " (F2/F3)"
+		}
+		if labels && c.auto != "" {
 			autoControl += " (Shift+Tab)"
 		}
 		return modelControl, autoControl
 	}
-	labels := !narrow
+	labels := !narrow && shown("labels")
 	modelControl, autoControl := build(labels)
 	if labels && uniseg.StringWidth(" "+modelControl+extras+autoControl) > width-1 {
 		labels = false // drop the key labels before anything else is cut
 		modelControl, autoControl = build(false)
 	}
-	controls := modelControl + extras + autoControl
+	controls := strings.TrimLeft(modelControl+extras+autoControl, " ")
 	c.lines = []string{controls}
 	if uniseg.StringWidth(" "+controls) > width-1 {
 		// Shorten the model so the auto-mode control stays on screen.
@@ -69,7 +82,7 @@ func layoutChatControls(model chatViewModel, width int, short, narrow bool) chat
 			c.model = fitChatView(c.model, uniseg.StringWidth(c.model)-over)
 			modelControl, autoControl = build(false)
 		}
-		c.lines = []string{modelControl + autoControl}
+		c.lines = []string{strings.TrimLeft(modelControl+autoControl, " ")}
 		if extras != "" {
 			c.lines = append(c.lines, strings.TrimSpace(extras))
 		}
@@ -90,7 +103,7 @@ func layoutChatControls(model chatViewModel, width int, short, narrow bool) chat
 			c.noticeRow = len(c.lines) - 1
 		}
 	}
-	if badge := textutil.SanitizeText(model.ChangesBadge); badge != "" {
+	if badge := textutil.SanitizeText(model.ChangesBadge); badge != "" && shown("changes") {
 		if labels && uniseg.StringWidth(badge+" (F4)") <= room {
 			badge += " (F4)"
 		}
@@ -102,7 +115,12 @@ func layoutChatControls(model chatViewModel, width int, short, narrow bool) chat
 		if narrow {
 			hints = chatPhoneHints
 		}
-		c.keys = chatHintText(hints, room)
+		if shown("keys") {
+			c.keys = chatHintText(hints, room)
+		}
+	}
+	if strings.TrimSpace(c.lines[0]+c.notice+c.badge+c.keys) == "" {
+		c.lines = nil // everything is turned off: the row goes too
 	}
 	return c
 }
@@ -124,7 +142,9 @@ func paintChatControls(frame *chatFrame, row int, c chatControls, width int, pal
 			frame.Lines[row] = colorChatNotice(frame.Lines[row], c.notice, palette, color)
 			frame.addTarget(row, line, c.notice, "restart")
 		}
-		frame.addTarget(row, line, "◈ "+c.model, "model")
+		if c.model != "" {
+			frame.addTarget(row, line, "◈ "+c.model, "model")
+		}
 		frame.addTargetAfter(row, line, "◈ "+c.model, c.reasoning, "reasoning")
 		frame.addTarget(row, line, c.auto, "auto")
 		if index == 0 && c.badge != "" {
@@ -153,6 +173,7 @@ type chatChromeKey struct {
 	model, reasoning, context, host, badge, notice string
 	header                                         chatHeader
 	autoOff, short, narrow, color                  bool
+	hidden                                         chatStatusHidden
 	width                                          int
 	palette                                        menuPalette
 }
@@ -160,7 +181,7 @@ type chatChromeKey struct {
 func chatChromeKeyFor(model chatViewModel, width int, short, narrow bool, palette menuPalette, color bool) chatChromeKey {
 	return chatChromeKey{model: model.ControlModel, reasoning: model.ControlReasoning, context: model.ControlContext,
 		host: model.ControlHost, badge: model.ChangesBadge, notice: model.ControlNotice, header: model.Header, autoOff: model.ControlAutoOff,
-		short: short, narrow: narrow, color: color, width: width, palette: palette}
+		hidden: model.StatusHidden, short: short, narrow: narrow, color: color, width: width, palette: palette}
 }
 
 // layout returns the controls laid out, from the cache when nothing changed.

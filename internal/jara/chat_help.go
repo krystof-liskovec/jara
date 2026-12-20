@@ -16,8 +16,8 @@ var chatHelpSections = []struct {
 	{"Conversations", []chatHelpEntry{
 		{"/new", "", "Start a new conversation"},
 		{"/clear", "", "Start a new conversation with an empty transcript"},
-		{"/sessions", "[query]", "Browse saved sessions in this folder"},
-		{"/resume", "[N or ID]", "Browse recent sessions or resume one"},
+		{"/sessions", "[query]", "Search the saved conversations in this folder"},
+		{"/resume", "[N or ID]", "Search the saved conversations and open one, or open one by ID"},
 		{"/rewind", "[N]", "Go back to before prompt N and edit it; files stay (/undo restores them)"},
 		{"/export", "[PATH]", "Save the conversation as Markdown"},
 		{"/share", "[PATH]", "Save the conversation as one HTML page to open in a browser or send as a file"},
@@ -27,6 +27,7 @@ var chatHelpSections = []struct {
 		{"/send", "", "Send the composed message"},
 		{"/discard", "", "Discard the composed message"},
 		{"/vim", "[on or off or status]", "Toggle Vim editing in this terminal's composer (F7)"},
+		{"/statusline", "[ITEMS or all]", "Choose what the bar below the input and the project row show"},
 	}},
 	{"Models", []chatHelpEntry{
 		{"/model", "[ID or N]", "Select a model for this conversation, from the menu or directly"},

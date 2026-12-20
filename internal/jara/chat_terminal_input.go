@@ -1,7 +1,6 @@
 package jara
 
 import (
-	"strconv"
 	"strings"
 )
 
@@ -102,7 +101,7 @@ func (t *chatTerminal) handleKey(event chatTerminalKeyEvent) (done bool, err err
 			return false, err
 		}
 	}
-	if t.handlePickerKey(*input) || t.handleSessionPickerKey(*input) {
+	if t.handlePickerKey(*input) {
 		t.dirty = true
 		if line := u.pendingLine; line != "" { // a menu choice that runs a command
 			u.pendingLine = ""
@@ -164,7 +163,7 @@ func (t *chatTerminal) handleEscape(input chatEditorInput, stops bool) error {
 	case u.diff.fullScreen():
 		u.diff.hideOnScreen()
 		return nil
-	case t.handlePickerKey(input) || t.handleSessionPickerKey(input):
+	case t.handlePickerKey(input):
 		return nil
 	case t.editor.vimEscape():
 		u.noteChatComposer(t.editor.Text(), t.editor.CursorByte())
@@ -251,37 +250,6 @@ func (t *chatTerminal) handlePickerKey(input chatEditorInput) bool {
 	return true
 }
 
-func (t *chatTerminal) handleSessionPickerKey(input chatEditorInput) bool {
-	if !t.sessionPicker {
-		return false
-	}
-	u := t.u
-	input = chatMenuArrow(input)
-	switch input.Key {
-	case chatEditorUp:
-		t.sessionSelection = max(0, t.sessionSelection-1)
-	case chatEditorDown:
-		if u.sessions != nil && len(u.sessions.matches) > 0 {
-			t.sessionSelection = min(len(u.sessions.matches)-1, t.sessionSelection+1)
-		}
-	case chatEditorEscape:
-		t.sessionPicker, t.resumePickerPending = false, false
-	case chatEditorEnter:
-		if u.busy {
-			t.transcript.append("system", "A turn is running. Cancel or wait before opening a saved session.\n")
-		} else if u.sessions != nil && u.sessions.complete && len(u.sessions.matches) > 0 {
-			t.sessionPicker = false
-			if err := u.resumeChatSessionChoice(strconv.Itoa(t.sessionSelection + 1)); err != nil {
-				t.transcript.append("system", err.Error()+"\n")
-			}
-		}
-	default:
-		t.sessionPicker, t.resumePickerPending = false, false
-		return false
-	}
-	return true
-}
-
 // queueOnTab queues the typed prompt with Tab while a turn runs.
 func (t *chatTerminal) queueOnTab(input chatEditorInput) bool {
 	u, editor := t.u, t.editor
@@ -315,11 +283,14 @@ func (t *chatTerminal) submit(value string) (done bool, err error) {
 		isCommand := strings.HasPrefix(line, "/") && !strings.HasPrefix(line, "//")
 		wasBusy, wasReady, queuedOffline := u.busy, u.threadReady, u.chatOffline() && !isCommand
 		busyControl := wasBusy && (line == "/new" || strings.HasPrefix(line, "/resume ") || line == "/compose")
+		if name, query := splitChatCommand(line); name == "/sessions" {
+			// The same panel, searching for the query.
+			line, value = "/resume", "/resume"
+			defer func() { t.sessionFilter = query }()
+		}
 		if line == "/resume" {
-			t.picker.close()
-			t.resumePickerPending, t.sessionPicker, t.sessionSelection = true, true, 0
-		} else if strings.HasPrefix(line, "/sessions") {
-			t.resumePickerPending, t.sessionPicker = false, false
+			t.openResumePanel()
+			t.resumePickerPending = true
 		}
 		previousSessions := u.sessions
 		quit, err := u.line(value)

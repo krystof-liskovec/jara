@@ -124,16 +124,17 @@ func (u *chatUI) clearChatTranscript() {
 
 // Extra commands share one dispatcher so the main command switch stays short.
 var chatExtraCommands = map[string]func(u *chatUI, args string) error{
-	"/compact": func(u *chatUI, args string) error { return u.runChatCompactCommand(args) },
-	"/clear":   func(u *chatUI, _ string) error { return u.runChatClearCommand() },
-	"/rewind":  func(u *chatUI, args string) error { return u.runChatRewindCommand(args) },
-	"/alerts":  func(u *chatUI, args string) error { u.runChatAlertsCommand(args); return nil },
-	"/image":   func(u *chatUI, args string) error { u.runChatImageCommand(args); return nil },
-	"/export":  func(u *chatUI, args string) error { u.runChatExportCommand(args); return nil },
-	"/share":   func(u *chatUI, args string) error { u.runChatShareCommand(args); return nil },
-	"/diff":    func(u *chatUI, _ string) error { u.runChatDiffCommand(); return nil },
-	"/notify":  func(u *chatUI, args string) error { return u.runChatNotifyCommand(args) },
-	"/vim":     (*chatUI).runChatVimCommand,
+	"/compact":    func(u *chatUI, args string) error { return u.runChatCompactCommand(args) },
+	"/clear":      func(u *chatUI, _ string) error { return u.runChatClearCommand() },
+	"/rewind":     func(u *chatUI, args string) error { return u.runChatRewindCommand(args) },
+	"/alerts":     func(u *chatUI, args string) error { u.runChatAlertsCommand(args); return nil },
+	"/image":      func(u *chatUI, args string) error { u.runChatImageCommand(args); return nil },
+	"/export":     func(u *chatUI, args string) error { u.runChatExportCommand(args); return nil },
+	"/share":      func(u *chatUI, args string) error { u.runChatShareCommand(args); return nil },
+	"/diff":       func(u *chatUI, _ string) error { u.runChatDiffCommand(); return nil },
+	"/notify":     func(u *chatUI, args string) error { return u.runChatNotifyCommand(args) },
+	"/vim":        (*chatUI).runChatVimCommand,
+	"/statusline": (*chatUI).runChatStatusLineCommand,
 	"/find": func(u *chatUI, _ string) error {
 		u.printRole("system", "Search works in the interactive window: Ctrl+F or /find TEXT there.\n")
 		return nil

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +21,12 @@ const (
 type chatProjectLocation struct {
 	Path   string `json:"path"`
 	Branch string `json:"branch,omitempty"`
+	// The working tree against HEAD: files changed, added or removed (new
+	// files included), and the lines tracked files gained and lost.
+	Git     bool `json:"git,omitempty"`
+	Files   int  `json:"files,omitempty"`
+	Added   int  `json:"added,omitempty"`
+	Removed int  `json:"removed,omitempty"`
 }
 
 type chatProjectStatus struct {
@@ -57,7 +64,41 @@ func collectChatProjectLocation(cwd string) chatProjectLocation {
 			location.Branch = branch
 		}
 	}
+	status, err := chatGit(ctx, cwd, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
+	if err != nil {
+		return location
+	}
+	location.Git, location.Files = true, chatGitStatusFiles(status)
+	if numstat, err := chatGit(ctx, cwd, "diff", "--numstat", "HEAD"); err == nil {
+		for _, line := range strings.Split(string(numstat), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) < 3 {
+				continue
+			}
+			added, _ := strconv.Atoi(fields[0]) // "-" for binary files
+			removed, _ := strconv.Atoi(fields[1])
+			location.Added += added
+			location.Removed += removed
+		}
+	}
 	return location
+}
+
+// chatGitStatusFiles counts the files in `git status --porcelain=v1 -z`
+// output, where a rename or copy carries its old path as the next entry.
+func chatGitStatusFiles(status []byte) int {
+	entries := strings.Split(string(status), "\x00")
+	files := 0
+	for index := 0; index < len(entries); index++ {
+		if len(entries[index]) < 4 {
+			continue
+		}
+		files++
+		if entries[index][0] == 'R' || entries[index][0] == 'C' {
+			index++
+		}
+	}
+	return files
 }
 
 func handleChatProjectLocationRequest(id json.RawMessage, cwd string, client *chatDaemonClient) {
@@ -67,6 +108,19 @@ func handleChatProjectLocationRequest(id json.RawMessage, cwd string, client *ch
 			_ = client.write(line)
 		}
 	}()
+}
+
+// shownProjectLocation is the project row as /statusline leaves it: none,
+// or without the working tree's changes.
+func (u *chatUI) shownProjectLocation() chatProjectLocation {
+	if !u.statusHidden.shows("project") {
+		return chatProjectLocation{}
+	}
+	location := u.chatProjectLocation()
+	if !u.statusHidden.shows("git") {
+		location.Git = false
+	}
+	return location
 }
 
 func (u *chatUI) chatProjectLocation() chatProjectLocation {
@@ -122,7 +176,40 @@ func (u *chatUI) acceptChatProjectLocation(m appMessage) {
 	}
 }
 
+// label lays the row out: the path, the branch and the working tree's
+// changes, which go first when the row is too narrow.
 func (p chatProjectLocation) label(width int) string {
+	if changes := p.changesLabel(); changes != "" && width-uniseg.StringWidth(changes) >= 16 {
+		if place := p.placeLabel(width - uniseg.StringWidth(changes)); place != "" {
+			return place + changes
+		}
+	}
+	return p.placeLabel(width)
+}
+
+// changesLabel summarizes the working tree, as " · clean" or
+// " · 3 files +12 −4"; "" outside a Git repository.
+func (p chatProjectLocation) changesLabel() string {
+	switch {
+	case !p.Git:
+		return ""
+	case p.Files == 0:
+		return " · clean"
+	}
+	label := " · " + strconv.Itoa(p.Files) + " file"
+	if p.Files != 1 {
+		label += "s"
+	}
+	if p.Added > 0 {
+		label += " +" + strconv.Itoa(p.Added)
+	}
+	if p.Removed > 0 {
+		label += " −" + strconv.Itoa(p.Removed)
+	}
+	return label
+}
+
+func (p chatProjectLocation) placeLabel(width int) string {
 	path, branch := textutil.SanitizeText(p.Path), textutil.SanitizeText(p.Branch)
 	if path == "" {
 		return ""

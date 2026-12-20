@@ -38,6 +38,7 @@ func chatLoopWithOptions(c *appConnection, input io.Reader, output io.Writer, op
 		resumeAtStart:       options.resumeAtStart, resumeLatest: options.resumeLatest,
 		pending: map[string]chatPending{}, pendingTurnModels: map[string]chatTurnRequest{},
 		items: map[string]json.RawMessage{}, windowLinkLatency: options.linkLatency,
+		statusHidden: loadChatStatusLine(),
 	}
 	if options.attachedTurnActive {
 		u.turn = options.attachedTurn // so /cancel and steering reach it

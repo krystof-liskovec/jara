@@ -45,7 +45,8 @@ type chatTerminal struct {
 	scrollOffset        int
 	resumePickerPending bool // open the session picker once sessions load
 	sessionPicker       bool
-	sessionSelection    int
+	sessionSelection    int    // the chosen row of the resume panel
+	sessionFilter       string // what is typed to search the resume panel
 
 	agents                chatTerminalAgents
 	dirty                 bool

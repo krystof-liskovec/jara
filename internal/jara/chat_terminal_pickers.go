@@ -3,7 +3,6 @@ package jara
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -15,45 +14,6 @@ type chatTerminalPicker struct {
 	selected int
 	provider string // the model picker's chosen provider; "" lists the providers
 	filter   string // typed to search the rows shown
-}
-
-func chatSessionPickerChoices(browser *chatSessionBrowser, selected int) []chatCompletionChoice {
-	if browser == nil {
-		return nil
-	}
-	if !browser.complete {
-		description := ""
-		if len(browser.matches) > 0 {
-			description = strconv.Itoa(len(browser.matches)) + " found"
-		}
-		return []chatCompletionChoice{{Value: "Loading recent sessions…", Description: description}}
-	}
-	if len(browser.matches) == 0 {
-		return []chatCompletionChoice{{Value: "No recent sessions found", Description: "Esc closes"}}
-	}
-	choices := make([]chatCompletionChoice, 0, len(browser.matches)+1)
-	description := "newest first"
-	if browser.more {
-		description = "newest 8 · /sessions query for more"
-	}
-	choices = append(choices, chatCompletionChoice{Value: "Recent sessions", Description: description})
-	for index, session := range browser.matches {
-		title := session.Name
-		if strings.TrimSpace(title) == "" {
-			title = session.Preview
-		}
-		if strings.TrimSpace(title) == "" {
-			title = session.ID
-		}
-		choices = append(choices, chatCompletionChoice{
-			Value:       strconv.Itoa(index+1) + ". " + compactChatSessionText(title, chatSessionTitleRunes),
-			Description: "updated " + chatConversationAge(max(session.Updated, session.Created)),
-			Selected:    index == selected,
-			Index:       index,
-			Total:       len(browser.matches),
-		})
-	}
-	return choices
 }
 
 func (p *chatTerminalPicker) request(u *chatUI, kind string) error {
@@ -71,11 +31,15 @@ func (p *chatTerminalPicker) request(u *chatUI, kind string) error {
 }
 
 func (p *chatTerminalPicker) sync(u *chatUI) {
-	if u.pickerRequested == "rewind" { // lists this conversation's prompts, no model list needed
+	switch u.pickerRequested { // these need no model list
+	case "rewind": // lists this conversation's prompts
 		p.kind, p.selected, u.pickerRequested = "rewind", max(0, len(u.promptLog)-1), ""
 		return
+	case "statusline":
+		p.kind, p.selected, p.filter, u.pickerRequested = "statusline", 0, "", ""
+		return
 	}
-	if p.kind == "rewind" {
+	if p.kind == "rewind" || p.kind == "statusline" {
 		return
 	}
 	if u.pickerRequested != "" {
@@ -136,6 +100,8 @@ func (p *chatTerminalPicker) listChoices(u *chatUI) []chatCompletionChoice {
 		return chatReasoningPickerChoices(u, p.selected)
 	case "rewind":
 		return chatRewindPickerChoices(u, p.selected)
+	case "statusline":
+		return chatStatusLinePickerChoices(u, p.selected)
 	default:
 		return nil
 	}
@@ -160,6 +126,8 @@ func (p *chatTerminalPicker) choose(u *chatUI) error {
 		return u.rewindTo(index)
 	case "model", "default", "fallback":
 		return p.chooseModel(u)
+	case "statusline": // toggles and stays open
+		return u.toggleStatusLineItem(p.selected)
 	case "reasoning":
 		model := u.reasoningModel()
 		if model == nil || p.selected >= len(model.SupportedReasoningEfforts) {

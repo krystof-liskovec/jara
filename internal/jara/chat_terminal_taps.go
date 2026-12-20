@@ -15,6 +15,10 @@ func (t *chatTerminal) tap(column, row int) (done bool, err error) {
 		t.tapHelp(action) // the panel is modal: a tap outside closes it
 		return false, nil
 	}
+	if t.sessionPicker {
+		t.tapResume(action) // so is the resume panel
+		return false, nil
+	}
 	if action == "" {
 		return false, nil
 	}
@@ -111,9 +115,6 @@ func (t *chatTerminal) tapSuggestion(index int) (done bool, err error) {
 	}
 	choice := choices[index]
 	switch {
-	case t.sessionPicker:
-		t.sessionSelection = choice.Index
-		t.handleSessionPickerKey(chatEditorInput{Key: chatEditorEnter})
 	case t.picker.active():
 		t.picker.selected = choice.Index
 		t.handlePickerKey(chatEditorInput{Key: chatEditorEnter})

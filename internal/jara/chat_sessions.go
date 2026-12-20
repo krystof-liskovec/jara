@@ -22,6 +22,7 @@ type chatSessionBrowser struct {
 	query, cwd, provider string
 	cursor               string
 	pages                int
+	limit                int // the most matches kept
 	matches              []Conversation
 	seen                 map[string]struct{}
 	complete             bool
@@ -46,6 +47,7 @@ func newChatSessionBrowser(query, cwd, provider string) (*chatSessionBrowser, er
 		query:    query,
 		cwd:      cwd,
 		provider: runtime.name,
+		limit:    chatSessionMaxShown,
 		seen:     map[string]struct{}{},
 	}, nil
 }
@@ -80,6 +82,9 @@ func (u *chatUI) startChatSessionSearch(query string) error {
 	}
 	if u.pending == nil {
 		u.pending = map[string]chatPending{}
+	}
+	if u.sessionPickerRequested && chatUIIsInteractive(u) {
+		browser.limit = chatSessionPageSize * chatSessionMaxPages // the panel searches them all
 	}
 	u.sessions = browser
 	if err := u.request("thread/list", browser.requestParams()); err != nil {
@@ -222,7 +227,7 @@ func (b *chatSessionBrowser) acceptPage(raw json.RawMessage) (bool, error) {
 		if !b.matchesQuery(conversation) {
 			continue
 		}
-		if len(b.matches) < chatSessionMaxShown {
+		if len(b.matches) < b.limit {
 			b.matches = append(b.matches, conversation)
 		} else {
 			matchedBeyondLimit = true
@@ -241,7 +246,7 @@ func (b *chatSessionBrowser) acceptPage(raw json.RawMessage) (bool, error) {
 		b.more = matchedBeyondLimit
 		return false, nil
 	}
-	if matchedBeyondLimit || len(b.matches) >= chatSessionMaxShown {
+	if matchedBeyondLimit || len(b.matches) >= b.limit {
 		b.more = true
 		b.complete = true
 		return false, nil
@@ -320,7 +325,7 @@ func (b *chatSessionBrowser) render() string {
 		}
 	}
 	if b.more {
-		out.WriteString("Showing the first 8 matches. Add a query to narrow results.\n")
+		fmt.Fprintf(&out, "Showing the first %d matches. Add a query to narrow results.\n", b.limit)
 	}
 	if b.incomplete {
 		out.WriteString("History search is incomplete; add a query and try again.\n")

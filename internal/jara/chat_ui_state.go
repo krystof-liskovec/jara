@@ -68,6 +68,7 @@ type chatTurnState struct {
 	approvalDeadline      time.Time // auto mode approves approvals[0] then
 	approvalShownAt       time.Time // when approvals[0] reached the front
 	questionRequests      []chatQuestionRequest
+	statusHidden          chatStatusHidden // bottom bar items turned off with /statusline
 }
 
 // chatConversationState belongs to the open conversation and is reset when

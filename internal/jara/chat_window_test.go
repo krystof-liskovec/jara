@@ -271,7 +271,7 @@ func TestSlashMenuRanksFuzzyMatchesAndCountsThem(t *testing.T) {
 	// Descriptions line up in one column.
 	column := -1
 	for _, line := range frame.Lines {
-		if index := strings.Index(line, "Browse recent sessions"); index >= 0 {
+		if index := strings.Index(line, "Search the saved conversations"); index >= 0 {
 			column = uniseg.StringWidth(line[:index])
 		}
 		if index := strings.Index(line, "Select the reasoning effort"); index >= 0 && uniseg.StringWidth(line[:index]) != column {

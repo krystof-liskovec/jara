@@ -94,7 +94,7 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 	}
 	frame := renderChatView(chatViewModel{
 		TranscriptLines: transcript, Agents: agentLines, AgentTargets: agentTargets, Plan: planLines, ComposerTitle: composerTitle,
-		Composer: composerText, CursorByte: composerCursor, VimMode: vimMode, ProjectLocation: u.chatProjectLocation(),
+		Composer: composerText, CursorByte: composerCursor, VimMode: vimMode, ProjectLocation: u.shownProjectLocation(),
 		CursorLine: cursorLine, CursorColumn: cursorColumn, Suggestions: suggestions,
 		ScrollOffset: t.scrollOffset, Activity: activity, ActivityElapsed: elapsed,
 		ActivityFrame: int(now.UnixMilli() / 120), ActivitySeed: u.turnStartedAt.UnixNano(), ActivityHint: chatActivityHint(u),
@@ -103,13 +103,14 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 		ControlHost:       u.machine,
 		ControlNotice:     chatAgentNotice(u.agentsNewer, false),
 		ControlAutoOff:    u.manualApprovals,
+		StatusHidden:      u.statusHidden,
 		ApprovalPending:   len(u.approvals) > 0,
 		ApprovalCountdown: u.approvalCountdown(now),
 		Motion:            t.motion, Tick: int(now.UnixMilli() / chatShimmerStep.Milliseconds()),
 		Mark: chatWelcomeMark(t.motion, now), Welcome: chatWelcome{Workspace: u.welcomeWorkspace(), Note: u.welcomeNote},
 		Header:       chatHeader{Title: u.welcomeWorkspace(), Provider: u.providerLabel(), Link: u.chatLinkState()},
 		ChangesBadge: chatDiffBadge(&u.diff, width+paneWidth, height),
-		NewBelow:     newBelow, StaleRows: staleRows, Search: search, Help: t.helpView(),
+		NewBelow:     newBelow, StaleRows: staleRows, Search: search, Help: t.helpView(), Resume: t.resumeView(),
 		SuggestionCount: t.suggestionCount(suggestions), Chrome: &t.chrome,
 	}, width, height, t.palette, color)
 	// The view never scrolls past the oldest line; keep the offset there too
@@ -165,8 +166,6 @@ func (t *chatTerminal) suggestions() []chatCompletionChoice {
 	switch {
 	case t.history.active:
 		return t.historyChoices()
-	case t.sessionPicker && t.u.sessions != nil:
-		return chatSessionPickerChoices(t.u.sessions, t.sessionSelection)
 	case t.picker.active():
 		return t.picker.choices(t.u)
 	case t.queueEditor.active():

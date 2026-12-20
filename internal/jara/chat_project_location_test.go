@@ -23,13 +23,13 @@ func TestCollectChatProjectLocation(t *testing.T) {
 	runTestGit(t, repo, "init", "-q", "-b", "fix/customer-section-field-limit")
 	path := filepath.Join("~", "git-projects", "trace-processor", "src")
 	if got := collectChatProjectLocation(cwd); got != (chatProjectLocation{
-		Path: path, Branch: "fix/customer-section-field-limit",
+		Path: path, Branch: "fix/customer-section-field-limit", Git: true,
 	}) {
 		t.Fatalf("project location = %+v", got)
 	}
 	runTestGit(t, repo, "commit", "--allow-empty", "-qm", "Initial commit")
 	runTestGit(t, repo, "checkout", "-q", "--detach", "HEAD")
-	if got := collectChatProjectLocation(cwd); got != (chatProjectLocation{Path: path}) {
+	if got := collectChatProjectLocation(cwd); got != (chatProjectLocation{Path: path, Git: true}) {
 		t.Fatalf("detached project location = %+v", got)
 	}
 	if cwd := home + "-elsewhere"; abbreviateChatProjectPath(cwd) != cwd {

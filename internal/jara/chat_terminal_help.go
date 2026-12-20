@@ -134,6 +134,8 @@ func (t *chatTerminal) tapHelp(action string) {
 // from a window scrolled back. It reports whether it used the event.
 func (t *chatTerminal) handleOverlayKey(event chatTerminalKeyEvent) bool {
 	switch {
+	case t.handleResumeKey(event):
+		return true
 	case t.handleHelpKey(event):
 		return true
 	case event.help:
