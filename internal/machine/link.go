@@ -74,7 +74,7 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 	delay := backoffFirst
 	for attempt := 0; ; attempt++ {
 		// The control plane may have named new addresses meanwhile.
-		c.Addresses = currentAddresses(dir, c.Addresses)
+		c.Addresses = currentAddresses(dir, c.MachineID, c.Addresses)
 		address := c.Addresses[attempt%len(c.Addresses)]
 		up, err := runLink(ctx, dir, c, address, sess, current, logger)
 		if ctx.Err() != nil {
@@ -82,7 +82,9 @@ func Run(ctx context.Context, dir string, logger *log.Logger) error {
 		}
 		switch wire.ReasonOf(err) {
 		case wire.ReasonRevoked:
-			_ = forget(dir)
+			if joinedAs(dir, c.MachineID) { // not a join made since
+				_ = forget(dir)
+			}
 			return ErrRevoked
 		case wire.ReasonUpgradeRequired, wire.ReasonNotPermitted:
 			logger.Printf("the control plane refused the link: %v", err)
@@ -167,7 +169,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 		if method == wire.MethodCPAddresses && note {
 			var p wire.AddressesParams
 			if json.Unmarshal(params, &p) == nil {
-				adoptAddresses(dir, p.Addresses, address, logger)
+				adoptAddresses(dir, c.MachineID, p.Addresses, address, logger)
 			}
 			return nil, nil
 		}
@@ -217,7 +219,7 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	}
 	confirmVersion(dir)
 	clearUpdateFailure(dir) // the control plane has it
-	adoptAddresses(dir, welcome.Addresses, address, logger)
+	adoptAddresses(dir, c.MachineID, welcome.Addresses, address, logger)
 	if c.Role == "client" {
 		saveRelease(dir, welcome.Release.Artifact)
 		saveAgentOffer(dir, wire.AgentsAvailableParams{Versions: welcome.Release.Agents, Artifacts: welcome.Release.AgentArtifacts})
