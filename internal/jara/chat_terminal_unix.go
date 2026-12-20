@@ -58,6 +58,7 @@ type chatTerminal struct {
 	screen                chatScreenState
 
 	help   *chatHelpState // the help panel, while open
+	info   *chatInfoState // the /status panel, while open
 	search chatSearch     // the transcript search
 	follow chatFollow     // new output below a window scrolled back
 	chrome chatChromeCache

@@ -58,6 +58,7 @@ type chatViewModel struct {
 	Search            chatSearchView   // the transcript search
 	Help              *chatHelpView    // the help panel over the transcript, when open
 	Resume            *chatResumeView  // the saved conversations over the transcript, when open
+	Info              *chatInfoView    // the /status panel over the transcript, when open
 	Chrome            *chatChromeCache // keeps the header and controls painted; may be nil
 }
 
@@ -175,6 +176,8 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 		paintChatHelpOverlay(&frame, transcriptTop, transcriptRows, *model.Help, width, palette, color)
 	} else if model.Resume != nil {
 		paintChatResumeOverlay(&frame, transcriptTop, transcriptRows, *model.Resume, width, palette, color)
+	} else if model.Info != nil {
+		paintChatInfoOverlay(&frame, transcriptTop, transcriptRows, *model.Info, width, palette, color)
 	}
 	row += separatorRows
 	if activityRows > 0 {
@@ -264,7 +267,7 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 	row++
 	model.Chrome.paintControls(&frame, row, controls, width, palette, color)
 
-	if cursorLine >= visibleStart && cursorLine < visibleStart+inputRows && (model.Help == nil && model.Resume == nil || model.Search.Active) {
+	if cursorLine >= visibleStart && cursorLine < visibleStart+inputRows && (model.Help == nil && model.Resume == nil && model.Info == nil || model.Search.Active) {
 		frame.CursorRow = composerStart + 1 + cursorLine - visibleStart
 		frame.CursorCol = min(width-1, 2+max(0, cursorColumn))
 	}

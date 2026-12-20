@@ -71,7 +71,9 @@ func writeChatDaemonResult(client *chatDaemonClient, id json.RawMessage, result 
 // first when the window talks to a session.
 func (u *chatUI) showStatus(prompt string) error {
 	if !u.persistentSession || u.chatOffline() || u.latency != nil {
-		u.print("\n" + u.status() + prompt)
+		if !u.infoPanel {
+			u.print("\n" + u.status() + prompt)
+		}
 		return nil
 	}
 	l := &chatLatency{prompt: prompt, started: time.Now(), waitPing: true, waitLink: true}
@@ -148,6 +150,9 @@ func (u *chatUI) finishLatency(l *chatLatency) {
 		return
 	}
 	u.latency, u.lastLatency = nil, l
+	if u.infoPanel {
+		return // the panel's Status tab shows it until it closes
+	}
 	u.print("\n" + u.status() + l.prompt)
 	u.lastLatency = nil
 }

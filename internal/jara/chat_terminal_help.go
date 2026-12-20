@@ -13,6 +13,9 @@ type chatHelpState struct {
 }
 
 func (t *chatTerminal) openHelp() {
+	if t.info != nil {
+		t.closeInfo()
+	}
 	t.help = &chatHelpState{selected: -1}
 	if t.u.diff.fullScreen() {
 		t.u.diff.hideOnScreen() // the panel shows over the conversation
@@ -134,7 +137,7 @@ func (t *chatTerminal) tapHelp(action string) {
 // from a window scrolled back. It reports whether it used the event.
 func (t *chatTerminal) handleOverlayKey(event chatTerminalKeyEvent) bool {
 	switch {
-	case t.handleResumeKey(event):
+	case t.handleResumeKey(event), t.handleInfoKey(event):
 		return true
 	case t.handleHelpKey(event):
 		return true
@@ -164,6 +167,11 @@ func (t *chatTerminal) openOverlayCommand(line string) bool {
 			return false
 		}
 		t.openHelp()
+	case "/status", "/context", "/usage", "/mcp":
+		if args != "" || t.u.composing {
+			return false
+		}
+		t.openInfo(chatInfoTab(name))
 	case "/find":
 		t.openSearch(args)
 		t.search.typing = args == ""

@@ -19,6 +19,10 @@ func (t *chatTerminal) tap(column, row int) (done bool, err error) {
 		t.tapResume(action) // so is the resume panel
 		return false, nil
 	}
+	if t.info != nil {
+		t.tapInfo(action) // and the /status panel
+		return false, nil
+	}
 	if action == "" {
 		return false, nil
 	}

@@ -35,14 +35,18 @@ func isChatUsageCommand(line string) bool {
 }
 
 func (u *chatUI) runChatUsageCommand() error {
-	u.print("Asking the control plane for usage limits…\n")
+	if !u.infoPanel {
+		u.print("Asking the control plane for usage limits…\n")
+	}
 	return u.request(chatUsageMethod, map[string]any{})
 }
 
 // acceptChatUsage prints the report, or why there is none.
 func (u *chatUI) acceptChatUsage(m appMessage) {
 	if m.Error != nil {
-		u.print("Usage limits are not available: " + m.Error.Message + "\n")
+		if text := "Usage limits are not available: " + m.Error.Message + "\n"; !u.noteInfoReport("usage", text) {
+			u.print(text)
+		}
 		return
 	}
 	var result struct {
@@ -52,5 +56,7 @@ func (u *chatUI) acceptChatUsage(m appMessage) {
 		u.print("The control plane sent an unreadable usage report.\n")
 		return
 	}
-	u.print(usage.Format(result.Report, time.Now()))
+	if text := usage.Format(result.Report, time.Now()); !u.noteInfoReport("usage", text) {
+		u.print(text)
+	}
 }

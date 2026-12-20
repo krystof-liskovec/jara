@@ -19,8 +19,11 @@ func isChatMCPCommand(line string) bool {
 const chatMCPStatusMethod = "mcpServerStatus/list"
 
 func (u *chatUI) runChatMCPCommand(string) error {
-	u.printRole("system", "MCP servers are defined on the control plane: jara-cp mcp add|remove NAME [--workspace W]. Sessions load them when they start.\n")
+	if text := "MCP servers are defined on the control plane: jara-cp mcp add|remove NAME [--workspace W]. Sessions load them when they start.\n\n"; !u.noteInfoReport("mcp", text) {
+		u.printRole("system", text)
+	}
 	if !u.threadReady || u.chatOffline() {
+		u.noteInfoReport("mcp", "No conversation is open to ask about its servers.\n")
 		return nil
 	}
 	id, err := u.c.request(chatMCPStatusMethod, map[string]any{"threadId": u.thread, "detail": "toolsAndAuthOnly", "limit": 100})
@@ -38,7 +41,9 @@ func (u *chatUI) runChatMCPCommand(string) error {
 // configuration's included.
 func (u *chatUI) acceptChatMCPStatus(m appMessage) {
 	if m.Error != nil {
-		u.printRole("system", "Could not ask the agent about its MCP servers: "+chatText(m.Error.Message)+"\n")
+		if text := "Could not ask the agent about its MCP servers: " + chatText(m.Error.Message) + "\n"; !u.noteInfoReport("mcp", text) {
+			u.printRole("system", text)
+		}
 		return
 	}
 	var result struct {
@@ -73,7 +78,9 @@ func (u *chatUI) acceptChatMCPStatus(m appMessage) {
 		}
 		b.WriteString("- `" + chatText(server.Name) + "` " + strings.Join(slices.DeleteFunc(notes, func(s string) bool { return s == "" }), " · ") + "\n")
 	}
-	u.printRole("system", b.String())
+	if !u.noteInfoReport("mcp", b.String()) {
+		u.printRole("system", b.String())
+	}
 }
 
 func chatMCPStatusName(status string) string {

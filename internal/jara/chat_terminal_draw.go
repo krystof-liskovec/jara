@@ -110,7 +110,7 @@ func (t *chatTerminal) frame(width, height int, now time.Time) chatFrame {
 		Mark: chatWelcomeMark(t.motion, now), Welcome: chatWelcome{Workspace: u.welcomeWorkspace(), Note: u.welcomeNote},
 		Header:       chatHeader{Title: u.welcomeWorkspace(), Provider: u.providerLabel(), Link: u.chatLinkState()},
 		ChangesBadge: chatDiffBadge(&u.diff, width+paneWidth, height),
-		NewBelow:     newBelow, StaleRows: staleRows, Search: search, Help: t.helpView(), Resume: t.resumeView(),
+		NewBelow:     newBelow, StaleRows: staleRows, Search: search, Help: t.helpView(), Resume: t.resumeView(), Info: t.infoView(),
 		SuggestionCount: t.suggestionCount(suggestions), Chrome: &t.chrome,
 	}, width, height, t.palette, color)
 	// The view never scrolls past the oldest line; keep the offset there too

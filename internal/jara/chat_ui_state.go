@@ -121,6 +121,8 @@ type chatBrowserState struct {
 	sessions               *chatSessionBrowser
 	sessionPickerRequested bool
 	diff                   chatDiffState
+	infoPanel              bool              // the /status panel is open: reports go to it
+	infoReports            map[string]string // its reports that took a round trip, by tab
 }
 
 // chatExtras holds the conveniences around the conversation.
