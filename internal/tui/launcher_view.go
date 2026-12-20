@@ -16,6 +16,43 @@ func (m launcherModel) bodyRows() int {
 	return max(1, rows)
 }
 
+// askCapacity is how many of a question's answers fit below its project's
+// header and prompt, keeping a line for "more below".
+func (m launcherModel) askCapacity(cells int) int {
+	if m.ask == nil {
+		return 1
+	}
+	header := 4 + len(wrap(m.theme.text(), m.ask.Prompt, cells)) + 1 // blank, title, status, blank; prompt, blank
+	if m.narrow() {
+		header++ // ‹ back
+	}
+	if m.project >= 0 && m.data.Projects[m.project].Detail != "" {
+		header++
+	}
+	per := 0
+	for _, it := range m.answers.items {
+		per = max(per, len(renderItemLines(m.theme, it, cells-1, false, true, m.askRoomy())))
+	}
+	if m.rowLines() == 3 {
+		per++
+	}
+	return max(1, (m.bodyRows()-header-1)/max(1, per))
+}
+
+// askRoomy reports whether answers take a second line, for their details:
+// only when the screen has room and some answer has one.
+func (m launcherModel) askRoomy() bool {
+	if m.rowLines() < 2 {
+		return false
+	}
+	for _, it := range m.answers.items {
+		if it.Detail != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // sidebarRows is how many sidebar lines fit, for paging.
 func (m launcherModel) sidebarRows() int { return max(1, m.bodyRows()-4) }
 
@@ -219,11 +256,20 @@ func (m launcherModel) mainLines(cells int) ([]string, []hit) {
 	lines = append(lines, "")
 	if m.focus == askPane && m.ask != nil {
 		lines = append(append(lines, wrap(t.text(), m.ask.Prompt, cells)...), "")
-		for i, index := range m.answers.visible {
+		// As many answers as fit, scrolled to keep the selected one on
+		// screen: a phone shows only a few.
+		roomy, gap := m.askRoomy(), m.rowLines() == 3
+		end := min(len(m.answers.visible), m.answers.first+m.askCapacity(cells))
+		for i := m.answers.first; i < end; i++ {
 			mark(hit{})
-			lines = append(lines, renderItem(t, m.answers.items[index], cells, i == m.answers.selected, true, true)...)
+			lines = append(lines, renderItem(t, m.answers.items[m.answers.visible[i]], cells, i == m.answers.selected, true, roomy)...)
 			mark(hit{kind: hitOption, index: i})
-			lines = append(lines, "")
+			if gap {
+				lines = append(lines, "")
+			}
+		}
+		if end < len(m.answers.visible) {
+			lines = append(lines, t.faint().Render(" "+strings.Repeat("·", 3)+" more below"))
 		}
 		return lines, hits
 	}

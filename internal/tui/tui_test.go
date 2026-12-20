@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -238,5 +239,44 @@ func TestLauncherListsDevicesAndAsksRowQuestions(t *testing.T) {
 	m, _ = drive(t, m, "down", "down", "down", "down", "enter")
 	if view = ansi.Strip(m.View().Content); !strings.Contains(view, "laptop is offline.") || !strings.Contains(view, "last seen 2h ago") {
 		t.Fatalf("offline device:\n%s", view)
+	}
+}
+
+func TestLauncherScrollsALongQuestionOnAPhone(t *testing.T) {
+	q := &Question{Prompt: "A new workspace from which folder on desktop?"}
+	for i := range 20 {
+		q.Options = append(q.Options, Item{Icon: "▸", Title: fmt.Sprintf("/home/me/git/project-%02d", i)})
+	}
+	data := Launcher{Projects: []Project{{Item: Item{Icon: "▣", Title: "desktop"}, Section: "MACHINES",
+		Rows: []Item{{Icon: "+", Title: "New workspace from a folder here", Ask: q}}}}}
+	m := newLauncher(data, Options{Width: 44, Height: 20})
+	m, _ = drive(t, m, "enter", "enter")
+	if m.focus != askPane {
+		t.Fatalf("focus %v", m.focus)
+	}
+	view := ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "project-00") || strings.Contains(view, "project-19") || !strings.Contains(view, "more below") {
+		t.Fatalf("the first answers and a hint of more:\n%s", view)
+	}
+	keys := make([]string, 19)
+	for i := range keys {
+		keys[i] = "down"
+	}
+	m, _ = drive(t, m, keys...)
+	view = ansi.Strip(m.View().Content)
+	if !strings.Contains(view, "project-19") || strings.Contains(view, "project-00") || strings.Contains(view, "more below") {
+		t.Fatalf("scrolled to the last answer:\n%s", view)
+	}
+	if lines := strings.Count(view, "\n") + 1; lines > 20 {
+		t.Fatalf("the view is %d lines on a 20-line screen", lines)
+	}
+	// Tapping a scrolled answer chooses that one.
+	for y := range 20 {
+		if h := m.hitAt(2, y); h.kind == hitOption {
+			if h.index < 10 {
+				t.Fatalf("a tap at line %d hits answer %d, scrolled out of view", y, h.index)
+			}
+			break
+		}
 	}
 }

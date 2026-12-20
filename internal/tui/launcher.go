@@ -136,6 +136,9 @@ func (m launcherModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	m.side.first = window(m.side.selected, len(m.side.visible), m.sidebarRows(), m.side.first)
 	m.rows.first = window(m.rows.selected, len(m.rows.visible), m.rowCapacity(), m.rows.first)
+	if _, mainCells := m.widths(); m.focus == askPane {
+		m.answers.first = window(m.answers.selected, len(m.answers.visible), m.askCapacity(mainCells), m.answers.first)
+	}
 	if done {
 		m.choice.Side = m.side.current()
 		return m, tea.Quit
