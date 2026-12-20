@@ -135,6 +135,12 @@ conversation in a new worktree" branches the workspace: a new one on the
 branch `jara/NAME`, from its latest checkpoint, that runs on a worker beside
 it (`jara-cp workspaces branch NAME` does the same).
 
+"New workspace from a Git URL", at the end of the launcher's list, adds a
+workspace from a URL you type or paste (HTTPS, or SSH as
+`git@host:owner/repo.git`), names it after the repository, and opens a new
+conversation in it; a private repository needs its host's token first
+(`jara-cp auth git HOST`).
+
 Typing in the launcher searches the list in front of you. In the left list,
 the last entry, "Search all conversations", searches every workspace's
 conversations for what you typed: their titles, your prompts and the agents'

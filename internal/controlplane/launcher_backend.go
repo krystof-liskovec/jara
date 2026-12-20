@@ -50,6 +50,7 @@ func HostBackend(home string) LauncherBackend {
 var LauncherCommands = map[string]bool{
 	"workspaces": true, "conversations": true, "machines": true, "folders": true,
 	"stop": true, "workspace-delete": true, "folder-add": true, "workspace-branch": true, "search": true,
+	"workspace-add": true,
 }
 
 // loadLauncher reads what the launcher shows.
@@ -140,6 +141,18 @@ func Launch(b LauncherBackend) error {
 			}
 			continue
 		}
+		if choice.Kind == tui.ChoseMore && choice.More == moreNewFromURL {
+			if notice, err = newWorkspaceFromURL(b, data); err != nil {
+				if errors.Is(err, tui.ErrQuit) {
+					return nil
+				}
+				if QuitError != nil && errors.Is(err, QuitError) {
+					return err
+				}
+				notice = err.Error()
+			}
+			continue
+		}
 		if choice.Kind != tui.ChoseRow {
 			continue // Refresh, the only other entry
 		}
@@ -222,7 +235,7 @@ func (s *Server) serveClientAdmin(ctx context.Context, l *link, in *wire.Incomin
 		answer.Error = err.Error()
 	} else if clientSetsClaudeToken(r) {
 		s.log.Printf("%s: set the Claude Code token (jara auth claude)", l.machine.Name)
-	} else if r.Command == "stop" || r.Command == "workspace-delete" || r.Command == "folder-add" || r.Command == "workspace-branch" {
+	} else if r.Command == "stop" || r.Command == "workspace-delete" || r.Command == "folder-add" || r.Command == "workspace-branch" || r.Command == "workspace-add" {
 		s.log.Printf("%s: %s %s", l.machine.Name, r.Command, r.Target)
 	}
 	_ = wire.WriteJSONLine(in, answer)

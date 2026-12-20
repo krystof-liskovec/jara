@@ -315,7 +315,10 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 		l.Projects = append(l.Projects, p)
 		actions = append(actions, rows)
 	}
-	l.More = []tui.Item{{Icon: "↻", Title: "Refresh", Detail: "reload workspaces and machines"}}
+	l.More = []tui.Item{ // moreNewFromURL first
+		{Icon: "+", Title: "New workspace from a Git URL", Detail: "clone a repository", Tone: tui.ToneAccent},
+		{Icon: "↻", Title: "Refresh", Detail: "reload workspaces and machines"},
+	}
 	return l, actions
 }
 

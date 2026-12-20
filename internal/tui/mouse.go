@@ -54,6 +54,8 @@ func hintKey(hint string) *tea.KeyPressMsg {
 		key = tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}
 	case "^c":
 		key = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+	case "^u":
+		key = tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
 	default:
 		return nil
 	}

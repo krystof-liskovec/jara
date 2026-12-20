@@ -29,6 +29,8 @@ func press(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	case "ctrl+r":
 		return tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}
+	case "ctrl+u":
+		return tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
 	}
 	return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
 }
@@ -304,5 +306,35 @@ func TestLauncherSearchesEveryConversationFromTheSidebar(t *testing.T) {
 	m = newLauncher(previewLauncher(), Options{Width: 44, Height: 24})
 	if m, _ = drive(t, m, "z", "q", "x"); len(m.side.visible) != 0 {
 		t.Fatalf("entries without SearchAll: %v", m.side.visible)
+	}
+}
+
+func TestInputTakesTypedAndPastedTextAndChecksIt(t *testing.T) {
+	check := func(s string) error {
+		if !strings.HasPrefix(s, "https://") {
+			return errors.New("not a URL")
+		}
+		return nil
+	}
+	m := inputModel{screen: newScreen(Options{Width: 44, Height: 20}), title: "New workspace", prompt: "The Git URL:", check: check}
+	var model tea.Model = m
+	model, _ = model.Update(tea.PasteMsg{Content: "htps://x\n"})
+	model, _ = model.Update(press("enter"))
+	if in := model.(inputModel); in.done || !strings.Contains(ansi.Strip(in.View().Content), "not a URL") || string(in.text) != "htps://x" {
+		t.Fatalf("a bad URL: done %v text %q\n%s", in.done, string(in.text), ansi.Strip(in.View().Content))
+	}
+	model, _ = model.Update(press("ctrl+u"))
+	model, _ = model.Update(tea.PasteMsg{Content: "https://gitea.example.com/me/a-rather-long-repository-name.git"})
+	view := ansi.Strip(model.View().Content)
+	if strings.Contains(view, "not a URL") || !strings.Contains(view, "long-repository-name.git") {
+		t.Fatalf("a long URL wraps, the problem goes:\n%s", view)
+	}
+	model, cmd := model.Update(press("enter"))
+	if in := model.(inputModel); !in.done || cmd == nil || string(in.text) != "https://gitea.example.com/me/a-rather-long-repository-name.git" {
+		t.Fatalf("a good URL: done %v text %q", in.done, string(in.text))
+	}
+	model, _ = model.Update(press("esc"))
+	if in := model.(inputModel); !errors.Is(in.err, io.EOF) {
+		t.Fatalf("esc: %v", in.err)
 	}
 }
