@@ -97,6 +97,10 @@ func TestChatTerminalRewindPicker(t *testing.T) {
 		t.Fatalf("choices %+v", choices)
 	}
 	typeChatKeys(t, term, "\x1b[A\r")
+	if choices := term.suggestions(); len(choices) != 4 || !strings.Contains(choices[0].Value, "1. first") || choices[2].Value != "2. Conversation only" {
+		t.Fatalf("what goes back: %+v", choices)
+	}
+	typeChatKeys(t, term, "\x1b[B\r") // the conversation only
 	requests := rawChatRequests(wire)
 	last := requests[len(requests)-1]
 	if term.picker.active() || last.Method != "jara/rewind" || !strings.Contains(string(last.Params), `"drop":2`) || !strings.Contains(string(last.Params), `"turnId":"a"`) {
@@ -361,5 +365,17 @@ func TestEscapeStopsARunningTurn(t *testing.T) {
 	escape(term)
 	if interrupts(wire) != 2 || len(term.u.questionRequests) != 1 {
 		t.Fatalf("question: %s", wire.String())
+	}
+}
+
+func TestChatTerminalRewindFilesOnlyUndoesToThePrompt(t *testing.T) {
+	term, wire := newTestChatTerminal(t)
+	term.u.persistentSession = true
+	term.u.promptLog = []chatPromptEntry{{turnID: "a", text: "first"}, {turnID: "b", text: "second"}}
+	typeChatKeys(t, term, "/rewind\r\x1b[A\r\x1b[B\x1b[B\r")
+	requests := rawChatRequests(wire)
+	last := requests[len(requests)-1]
+	if term.picker.active() || last.Method != chatUndoMethod || !strings.Contains(string(last.Params), `"turnId":"a"`) {
+		t.Fatalf("files only undoes to before prompt 1: %+v", requests)
 	}
 }

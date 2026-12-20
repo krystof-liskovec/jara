@@ -14,6 +14,7 @@ type chatTerminalPicker struct {
 	selected int
 	provider string // the model picker's chosen provider; "" lists the providers
 	filter   string // typed to search the rows shown
+	prompt   int    // the rewind picker's chosen prompt, from 1; 0 lists the prompts
 }
 
 func (p *chatTerminalPicker) request(u *chatUI, kind string) error {
@@ -33,7 +34,7 @@ func (p *chatTerminalPicker) request(u *chatUI, kind string) error {
 func (p *chatTerminalPicker) sync(u *chatUI) {
 	switch u.pickerRequested { // these need no model list
 	case "rewind": // lists this conversation's prompts
-		p.kind, p.selected, u.pickerRequested = "rewind", max(0, len(u.promptLog)-1), ""
+		p.kind, p.selected, p.prompt, u.pickerRequested = "rewind", max(0, len(u.promptLog)-1), 0, ""
 		return
 	case "statusline":
 		p.kind, p.selected, p.filter, u.pickerRequested = "statusline", 0, "", ""
@@ -59,7 +60,7 @@ func (p *chatTerminalPicker) sync(u *chatUI) {
 	}
 }
 
-func (p *chatTerminalPicker) close() { p.kind, p.selected, p.provider, p.filter = "", 0, "", "" }
+func (p *chatTerminalPicker) close() { p.kind, p.selected, p.provider, p.filter, p.prompt = "", 0, "", "", 0 }
 
 func (p *chatTerminalPicker) active() bool { return p.kind != "" }
 
@@ -99,6 +100,9 @@ func (p *chatTerminalPicker) listChoices(u *chatUI) []chatCompletionChoice {
 	case "reasoning":
 		return chatReasoningPickerChoices(u, p.selected)
 	case "rewind":
+		if p.prompt > 0 {
+			return chatRewindModeChoices(u, p.prompt-1, p.selected)
+		}
 		return chatRewindPickerChoices(u, p.selected)
 	case "statusline":
 		return chatStatusLinePickerChoices(u, p.selected)
@@ -121,9 +125,7 @@ func (p *chatTerminalPicker) move(u *chatUI, delta int) {
 func (p *chatTerminalPicker) choose(u *chatUI) error {
 	switch p.kind {
 	case "rewind":
-		index := p.selected
-		p.close()
-		return u.rewindTo(index)
+		return p.chooseRewind(u)
 	case "model", "default", "fallback":
 		return p.chooseModel(u)
 	case "statusline": // toggles and stays open

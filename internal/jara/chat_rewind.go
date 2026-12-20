@@ -8,7 +8,10 @@ import (
 
 // /rewind goes back to before an earlier prompt: the agent forgets that
 // prompt and everything after it, the transcript reloads, and the prompt is
-// put back in the input box to edit and send again. Files are not reverted.
+// put back in the input box to edit and send again. Its menu chooses the
+// prompt and then what goes back: the conversation and the files (as
+// /undo N --conversation), the conversation only, or the files only (as
+// /undo N).
 
 type chatPromptEntry struct {
 	turnID string // the turn the prompt started, once known
@@ -80,15 +83,61 @@ func (u *chatUI) acceptChatRewindResponse(m appMessage, p chatPending) bool {
 }
 
 func chatRewindPickerChoices(u *chatUI, selected int) []chatCompletionChoice {
-	choices := []chatCompletionChoice{{Value: "Rewind to before a prompt", Description: "Esc cancels · files are not reverted"}}
+	choices := []chatCompletionChoice{{Value: "Rewind to before a prompt", Description: "Enter chooses what goes back · Esc cancels"}}
 	for index, entry := range u.promptLog {
+		description := "this prompt and everything after it"
+		if index == len(u.promptLog)-1 {
+			description = "the last prompt"
+		}
 		choices = append(choices, chatCompletionChoice{
 			Value:       strconv.Itoa(index+1) + ". " + compactChatSessionText(entry.text, chatSessionTitleRunes),
-			Description: "drops this prompt and everything after it",
+			Description: description,
 			Selected:    index == selected,
 			Index:       index,
 			Total:       len(u.promptLog),
 		})
 	}
 	return choices
+}
+
+// chatRewindModes are what can go back to before a prompt, in menu order.
+var chatRewindModes = []struct{ label, description string }{
+	{"Conversation and files", "the agent forgets it and the files are restored · /redo puts them back"},
+	{"Conversation only", "the agent forgets it; the files stay as they are"},
+	{"Files only", "the files are restored; the conversation goes on · /redo puts them back"},
+}
+
+func chatRewindModeChoices(u *chatUI, prompt, selected int) []chatCompletionChoice {
+	text := ""
+	if prompt < len(u.promptLog) {
+		text = compactChatSessionText(u.promptLog[prompt].text, 40)
+	}
+	choices := []chatCompletionChoice{{Value: "Back to before " + strconv.Itoa(prompt+1) + ". " + text, Description: "Esc goes back to the prompts"}}
+	for index, mode := range chatRewindModes {
+		choices = append(choices, chatCompletionChoice{Value: mode.label, Description: mode.description,
+			Selected: index == selected, Index: index, Total: len(chatRewindModes)})
+	}
+	return choices
+}
+
+// chooseRewind takes the rewind menu a step: a prompt opens the choice of
+// what goes back, and that choice runs.
+func (p *chatTerminalPicker) chooseRewind(u *chatUI) error {
+	if p.prompt == 0 {
+		if p.selected >= 0 && p.selected < len(u.promptLog) {
+			p.prompt, p.selected = p.selected+1, 0
+		}
+		return nil
+	}
+	prompt, mode := p.prompt-1, p.selected
+	p.close()
+	switch mode {
+	case 0:
+		return u.runChatUndoCommand(strconv.Itoa(prompt+1)+" --conversation", false)
+	case 1:
+		return u.rewindTo(prompt)
+	case 2:
+		return u.runChatUndoCommand(strconv.Itoa(prompt+1), false)
+	}
+	return nil
 }

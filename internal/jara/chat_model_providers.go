@@ -110,6 +110,10 @@ func (p *chatTerminalPicker) chooseModel(u *chatUI) error {
 // back returns from a provider's models to the providers and reports
 // whether it did.
 func (p *chatTerminalPicker) back(u *chatUI) bool {
+	if p.kind == "rewind" && p.prompt > 0 { // back to the prompts
+		p.selected, p.prompt = p.prompt-1, 0
+		return true
+	}
 	if !chatModelPickerKind(p.kind) || p.provider == "" || u.models == nil {
 		return false
 	}

@@ -79,7 +79,7 @@ func chatUndoUsage(prompts int) string {
 	if prompts == 0 {
 		return "Use /undo to restore the files to before the last turn.\n"
 	}
-	return fmt.Sprintf("Use /undo, or /undo N for a prompt from 1 to %d (as /rewind numbers them); add --conversation to rewind the conversation too.\n", prompts)
+	return fmt.Sprintf("Use /undo for the last turn, or /rewind to choose a prompt from 1 to %d and what goes back.\n", prompts)
 }
 
 func (u *chatUI) acceptChatUndoResponse(m appMessage, p chatPending) {
