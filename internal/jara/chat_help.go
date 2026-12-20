@@ -41,7 +41,7 @@ var chatHelpSections = []struct {
 		{"/approve", "", "Allow the oldest pending request"},
 		{"/deny", "", "Reject the oldest pending request"},
 		{"/answer", "N X", "Answer question N with option X or text"},
-		{"/queue", "[run or clear or edit N]", "Inspect or manage queued prompts"},
+		{"/queue", "[clear]", "The queued prompts, in a menu: Enter edits one, Delete removes it"},
 		{"/btw", "QUESTION", "Ask a side question; works during a turn and is not saved"},
 		{"/review", "[codex or claude] [FOCUS]", "A second opinion on the changes from the other agent; /review send hands it to this one"},
 		{"/tasks", "", "Open or close the agent's pinned task list (Ctrl+T)"},
@@ -59,7 +59,7 @@ var chatHelpSections = []struct {
 	{"Workspace", []chatHelpEntry{
 		{"/diff", "", "Show or hide the changes pane, or list the changes"},
 		{"/image", "PATH", "Attach an image; Ctrl+V pastes one from the clipboard"},
-		{"/agents", "[N]", "List subagents or view subagent N; Ctrl+↓/↑ switches, Esc returns"},
+		{"/agents", "", "The subagents, in a menu: Enter shows one; Ctrl+↓/↑ switches, Esc returns"},
 		{"!COMMAND", "", "Run a shell command in this workspace"},
 		{"@PATH", "", "Mention a workspace file; typing @ lists matches"},
 	}},

@@ -217,6 +217,9 @@ func (t *chatTerminal) handlePickerKey(input chatEditorInput) bool {
 		return false
 	}
 	input = chatMenuArrow(input)
+	if input.Key == chatEditorDelete && t.picker.deleteListEntry(t.u) {
+		return true
+	}
 	used, pick := t.picker.searchKey(t.u, input)
 	if pick {
 		input.Key = chatEditorEnter
@@ -243,6 +246,8 @@ func (t *chatTerminal) handlePickerKey(input chatEditorInput) bool {
 			t.transcript.append("system", err.Error()+"\n")
 		}
 		t.applyPrefill()
+		t.applyAgentViewRequest()
+		t.applyQueueEditRequest()
 	default:
 		t.picker.close()
 		return false
@@ -309,11 +314,17 @@ func (t *chatTerminal) submit(value string) (done bool, err error) {
 			editor.SetText(value) // not sent; keep it to send later
 		}
 	}
-	if id := u.queueEditRequest; id != 0 {
-		u.queueEditRequest = 0
-		if !t.queueEditor.begin(u, editor, id) {
+	t.applyQueueEditRequest()
+	return false, nil
+}
+
+// applyQueueEditRequest starts editing the queued prompt a command or menu
+// chose.
+func (t *chatTerminal) applyQueueEditRequest() {
+	if id := t.u.queueEditRequest; id != 0 {
+		t.u.queueEditRequest = 0
+		if !t.queueEditor.begin(t.u, t.editor, id) {
 			t.transcript.append("system", "That queued prompt is no longer available to edit.\n")
 		}
 	}
-	return false, nil
 }

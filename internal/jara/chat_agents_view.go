@@ -21,6 +21,10 @@ func isChatAgentsCommand(line string) bool {
 // runChatAgentsCommand lists subagents or, with a number, shows one.
 func (u *chatUI) runChatAgentsCommand(line string) {
 	argument := strings.TrimSpace(strings.TrimPrefix(line, "/agents"))
+	if argument == "" && chatUIIsInteractive(u) {
+		u.pickerRequested = "agents"
+		return
+	}
 	if argument == "" {
 		u.printRole("system", u.chatAgentList())
 		return

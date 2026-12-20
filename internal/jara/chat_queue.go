@@ -143,6 +143,10 @@ func (u *chatUI) runChatQueueCommand(line string) error {
 		u.print("Usage: /queue | /queue run | /queue clear | /queue edit N\n" + u.schedulePrompt())
 		return nil
 	}
+	if chatUIIsInteractive(u) {
+		u.pickerRequested = "queue"
+		return nil
+	}
 	var b strings.Builder
 	index := 0
 	for _, prompt := range u.queuedPrompts {

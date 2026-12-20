@@ -36,11 +36,14 @@ func (p *chatTerminalPicker) sync(u *chatUI) {
 	case "rewind": // lists this conversation's prompts
 		p.kind, p.selected, p.prompt, u.pickerRequested = "rewind", max(0, len(u.promptLog)-1), 0, ""
 		return
-	case "statusline":
-		p.kind, p.selected, p.filter, u.pickerRequested = "statusline", 0, "", ""
+	case "statusline", "queue", "agents":
+		p.kind, p.selected, p.filter, u.pickerRequested = u.pickerRequested, 0, "", ""
+		if p.kind == "agents" {
+			p.selected = max(0, slicesIndexAgent(u.agents, u.viewing)+1)
+		}
 		return
 	}
-	if p.kind == "rewind" || p.kind == "statusline" {
+	if chatLocalPicker(p.kind) {
 		return
 	}
 	if u.pickerRequested != "" {
@@ -106,6 +109,10 @@ func (p *chatTerminalPicker) listChoices(u *chatUI) []chatCompletionChoice {
 		return chatRewindPickerChoices(u, p.selected)
 	case "statusline":
 		return chatStatusLinePickerChoices(u, p.selected)
+	case "queue":
+		return chatQueuePickerChoices(u, p.selected)
+	case "agents":
+		return chatAgentsPickerChoices(u, p.selected)
 	default:
 		return nil
 	}
@@ -130,6 +137,8 @@ func (p *chatTerminalPicker) choose(u *chatUI) error {
 		return p.chooseModel(u)
 	case "statusline": // toggles and stays open
 		return u.toggleStatusLineItem(p.selected)
+	case "queue", "agents":
+		p.chooseListEntry(u)
 	case "reasoning":
 		model := u.reasoningModel()
 		if model == nil || p.selected >= len(model.SupportedReasoningEfforts) {
@@ -234,4 +243,9 @@ func chatConversationAge(at int64) string {
 		return fmt.Sprintf("%dh", int(age.Hours()))
 	}
 	return fmt.Sprintf("%dd", int(age.Hours()/24))
+}
+
+// slicesIndexAgent is the index of the agent with id, or -1.
+func slicesIndexAgent(agents []*chatAgent, id string) int {
+	return slices.IndexFunc(agents, func(agent *chatAgent) bool { return agent.id == id })
 }
