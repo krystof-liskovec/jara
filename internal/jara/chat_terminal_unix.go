@@ -85,6 +85,8 @@ func newChatTerminal(u *chatUI, output *os.File) *chatTerminal {
 	u.out = t.transcript
 	u.vimCommand = t.editor.vimCommand
 	u.vimOn = func() bool { return t.editor.vim != chatVimOff }
+	u.prefs = loadChatPrefs()
+	t.applyPrefs(u.prefs)
 	u.alert = func(sequence string) { _, _ = io.WriteString(output, sequence) }
 	return t
 }
@@ -265,6 +267,7 @@ func (t *chatTerminal) tick(now time.Time) error {
 		t.dirty = true
 	}
 	t.picker.sync(u)
+	t.savePrefsIfChanged() // F7 or /vim may have changed one
 	if err := t.tickAgents(now); err != nil {
 		return err
 	}

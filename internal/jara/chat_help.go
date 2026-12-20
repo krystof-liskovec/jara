@@ -36,7 +36,7 @@ var chatHelpSections = []struct {
 		{"/send", "", "Send the composed message"},
 		{"/discard", "", "Discard the composed message"},
 		{"/vim", "[on or off or status]", "Toggle Vim editing in this terminal's composer (F7)"},
-		{"/settings", "", "The window's switches in one menu: auto and Plan mode, Vim, alerts, notifications, the bar"},
+		{"/settings", "", "Settings in one menu: modes, models, theme, animations, Vim, alerts, the bar; kept between windows"},
 		{"/statusline", "[ITEMS or all]", "Choose what the bar below the input and the project row show"},
 	}},
 	{"Models", []chatHelpEntry{

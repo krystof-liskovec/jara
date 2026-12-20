@@ -249,6 +249,7 @@ func (t *chatTerminal) handlePickerKey(input chatEditorInput) bool {
 		t.applyAgentViewRequest()
 		t.applyQueueEditRequest()
 		t.picker.sync(t.u) // a choice that opens another menu
+		t.savePrefsIfChanged()
 	default:
 		t.picker.close()
 		return false
@@ -306,6 +307,7 @@ func (t *chatTerminal) submit(value string) (done bool, err error) {
 		t.applyAgentViewRequest()
 		t.picker.sync(u)
 		t.applyPrefill()
+		t.savePrefsIfChanged() // /vim or /alerts
 		if line == "/resume" && u.sessions == previousSessions {
 			t.resumePickerPending, t.sessionPicker = false, false
 		}

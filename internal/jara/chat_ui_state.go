@@ -116,6 +116,8 @@ type chatComposerState struct {
 	prefill             string              // text to put back in the input box
 	vimCommand          func(string) string // provided by the full-screen editor
 	vimOn               func() bool         // whether it edits with Vim keys
+	prefs               chatPrefs           // the device's saved preferences
+	prefsChanged        bool                // a setting changed them, to save and apply
 }
 
 // chatBrowserState covers the pickers and the changes pane.

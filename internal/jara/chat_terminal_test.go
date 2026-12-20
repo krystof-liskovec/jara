@@ -15,6 +15,7 @@ import (
 func newTestChatTerminal(t *testing.T) (*chatTerminal, *bytes.Buffer) {
 	t.Helper()
 	t.Setenv("TMUX", "")
+	t.Setenv("JARA_DATA", t.TempDir()) // the saved settings are the test's own
 	commands := chatClipboardCommands
 	chatClipboardCommands = nil // never the desktop's own clipboard
 	t.Cleanup(func() { chatClipboardCommands = commands })
