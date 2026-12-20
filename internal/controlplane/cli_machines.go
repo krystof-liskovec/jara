@@ -3,12 +3,15 @@ package controlplane
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"krystof.liskovec/jara/internal/cpstore"
+	"krystof.liskovec/jara/internal/sshkey"
 	"krystof.liskovec/jara/internal/termout"
 )
 
@@ -19,14 +22,19 @@ func inviteCommand(home string, args []string) error {
 	f := flag.NewFlagSet("jara-cp invite", flag.ContinueOnError)
 	worker := f.Bool("worker", false, "invite a worker (a server)")
 	client := f.Bool("client", false, "invite a client (a workstation)")
+	phone := f.Bool("phone", false, "pair a phone: its SSH app's key opens the launcher")
 	name := f.String("name", "", "the machine's name")
 	labels := f.String("labels", "", "comma-separated labels")
 	ttl := f.Duration("ttl", defaultInviteTTL, "how long the code works (at most 1h)")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
-	if *worker == *client || f.NArg() != 0 {
-		return termout.Usage("jara-cp invite --worker|--client [--name N] [--labels a,b] [--ttl 15m]")
+	if countTrue(*worker, *client, *phone) != 1 || f.NArg() != 0 {
+		return termout.Usage("jara-cp invite --worker|--client [--name N] [--labels a,b] [--ttl 15m]",
+			"Or, for a phone: `jara-cp invite --phone [--name N] [--ttl 15m]`")
+	}
+	if *phone {
+		return pairPhoneCommand(home, *name, *ttl)
 	}
 	role := "worker"
 	if *client {
@@ -46,6 +54,38 @@ func inviteCommand(home string, args []string) error {
 	} else {
 		out.Hint("On the workstation, run `jara join CODE` with it.")
 	}
+	return nil
+}
+
+func countTrue(flags ...bool) (n int) {
+	for _, on := range flags {
+		if on {
+			n++
+		}
+	}
+	return n
+}
+
+// pairPhoneCommand opens a phone pairing and says how to use its code.
+func pairPhoneCommand(home, name string, ttl time.Duration) error {
+	a, err := Admin(home, AdminRequest{Command: "invite", Role: "phone", Name: name, TTL: int64(ttl / time.Second)})
+	if err != nil {
+		return err
+	}
+	out := termout.Stdout()
+	out.Success("Pairing code for a phone, valid once until %s:", time.Unix(a.Invite.ExpiresAt, 0).Format("15:04"))
+	out.Info("")
+	out.Info("%s", out.Paint(termout.Bold, a.Code))
+	out.Info("")
+	target := a.Value
+	if target == "" {
+		target = "this control plane's SSH address"
+	} else if host, port, ok := strings.Cut(target, ":"); ok {
+		target = host + ", port " + port
+	}
+	out.Hint(fmt.Sprintf("In the phone's SSH app (Termius, …), make a new key and connect with it to %s.", target),
+		fmt.Sprintf("Type the code when asked: the key is saved as %s, a key that only opens the launcher.", a.Invite.Name),
+		"Until then any key the control plane does not know gets the prompt; `jara-cp invites cancel phone` closes it.")
 	return nil
 }
 
@@ -178,13 +218,19 @@ func clientKeysCommand(home string, args []string) error {
 		f := flag.NewFlagSet("jara-cp keys add", flag.ContinueOnError)
 		name := f.String("name", "", "a name for the key")
 		connectOnly := f.Bool("connect-only", false, "a phone key that may only run jara connect")
-		if len(args) < 2 {
-			return termout.Usage("jara-cp keys add FILE [--name N] [--connect-only]")
+		// The key: a file, - for stdin, or the key's own text, quoted or
+		// not (`keys add ssh-ed25519 AAAA… phone --connect-only`).
+		given := 1
+		for given < len(args) && !strings.HasPrefix(args[given], "--") {
+			given++
 		}
-		if err := f.Parse(args[2:]); err != nil {
+		if given == 1 {
+			return termout.Usage("jara-cp keys add FILE|KEY|- [--name N] [--connect-only]")
+		}
+		if err := f.Parse(args[given:]); err != nil {
 			return err
 		}
-		data, err := os.ReadFile(args[1])
+		data, defaultName, err := readKeyArg(strings.Join(args[1:given], " "))
 		if err != nil {
 			return err
 		}
@@ -193,9 +239,9 @@ func clientKeysCommand(home string, args []string) error {
 			kind = "connect-only"
 		}
 		if *name == "" {
-			*name = strings.TrimSuffix(filepath.Base(args[1]), ".pub")
+			*name = defaultName
 		}
-		if _, err = Admin(home, AdminRequest{Command: "key-add", Key: string(data), Name: *name, Role: kind}); err != nil {
+		if _, err = Admin(home, AdminRequest{Command: "key-add", Key: data, Name: *name, Role: kind}); err != nil {
 			return err
 		}
 		termout.Stdout().Success("Added the %s key %s", kind, *name)
@@ -218,4 +264,29 @@ func clientKeysCommand(home string, args []string) error {
 	}
 	table.Flush()
 	return nil
+}
+
+// readKeyArg reads the key `keys add` was given, and the name it suggests:
+// the key's comment, or the file's name.
+func readKeyArg(arg string) (key, name string, err error) {
+	name = "key"
+	if _, err = sshkey.Normalize(arg); err == nil {
+		key = arg
+	} else {
+		var data []byte
+		if arg == "-" {
+			data, err = io.ReadAll(io.LimitReader(os.Stdin, 64<<10))
+		} else {
+			data, err = os.ReadFile(arg)
+			name = strings.TrimSuffix(filepath.Base(arg), ".pub")
+		}
+		if err != nil {
+			return "", "", err
+		}
+		key = strings.TrimSpace(string(data))
+	}
+	if fields := strings.Fields(key); len(fields) > 2 && cpstore.NameRE.MatchString(fields[2]) {
+		name = fields[2]
+	}
+	return key, name, nil
 }

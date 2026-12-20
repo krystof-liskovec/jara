@@ -34,9 +34,10 @@ Setup:
 
 Machines:
   jara-cp invite --worker|--client [--name N] [--labels a,b] [--ttl 15m]
+  jara-cp invite --phone [--name N] [--ttl 15m] a code a phone's SSH app types to pair its key
   jara-cp invites [cancel ID]                   live invitations
   jara-cp machines [revoke NAME | label NAME +a -b]
-  jara-cp keys [add FILE [--name N] [--connect-only] | remove FINGERPRINT]
+  jara-cp keys [add FILE|KEY|- [--name N] [--connect-only] | remove FINGERPRINT]
 
 Workspaces:
   jara-cp connect [WORKSPACE]                   the launcher, or a chat window (what phone keys run)
@@ -91,6 +92,8 @@ func Internal(args []string) (handled bool, err error) {
 			return true, checkCommand(args[2:])
 		case len(args) > 1 && args[1] == "connect":
 			return true, connectCommand(Home(), args[2:])
+		case len(args) > 1 && args[1] == "pair":
+			return true, pairCommand(args[2:])
 		}
 		return true, termout.Fail("The control plane's commands are `jara-cp …`", "See `jara-cp help`")
 	}
@@ -234,7 +237,7 @@ func sshdConfig(w io.Writer, home string) error {
 # Machine, invitation and phone keys come from the control plane's store;
 # keys in ~%[2]s/.ssh/authorized_keys keep working as before.
 Match User %[2]s
-    AuthorizedKeysCommand %[1]s _authorized-keys --home %[3]s
+    AuthorizedKeysCommand %[1]s _authorized-keys --home %[3]s %%t %%k
     AuthorizedKeysCommandUser %[2]s
     ClientAliveInterval 15
     ClientAliveCountMax 3
@@ -289,7 +292,8 @@ func joinCommand(args []string) error {
 }
 
 // keysCommand is sshd's AuthorizedKeysCommand. Without a running daemon it
-// prints nothing, so only authorized_keys applies.
+// prints nothing, so only authorized_keys applies. Given the offered key as
+// sshd's %t %k, it passes it on, so an open phone pairing can let it in.
 func keysCommand(args []string) error {
 	f := flag.NewFlagSet("_authorized-keys", flag.ContinueOnError)
 	home := f.String("home", Home(), "")
@@ -304,7 +308,11 @@ func keysCommand(args []string) error {
 		return err
 	}
 	raw, _ := json.Marshal(exe)
-	conn, err := dial(*home, request{Op: "keys"})
+	offered := ""
+	if f.NArg() == 2 {
+		offered = f.Arg(0) + " " + f.Arg(1)
+	}
+	conn, err := dial(*home, request{Op: "keys", Offered: offered})
 	if err != nil {
 		return nil
 	}

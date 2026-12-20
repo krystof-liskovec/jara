@@ -123,8 +123,15 @@ Revoking removes the key from `AuthorizedKeysCommand` output at once, closes
 the link, sends `revoked` if possible, and treats the machine as offline for
 failover. A revoked machine must join again with a new code.
 
-Phone keys work as in v1: `jara-cp keys add FILE --connect-only` adds a phone
-key forced to `jara-cp connect`, a window on a workspace chosen from a list.
+Phone keys are forced to `jara-cp connect`, a window on a workspace chosen
+from a list. `jara-cp keys add FILE|KEY|- --connect-only` adds one; `jara-cp
+invite --phone` pairs one instead: it opens a pairing with a one-time code,
+held only in the daemon (15 minutes by default, one at a time, closed after
+five wrong codes). sshd's `AuthorizedKeysCommand` gets the offered key
+(`%t %k`), and while the pairing is open a key the store does not know is
+accepted, forced to `jara cp pair --key FINGERPRINT`, which asks for the code
+and, when it is right, stores the key as connect-only and opens the launcher.
+An sshd configured without `%t %k` simply never offers pairing.
 
 ## Releases
 

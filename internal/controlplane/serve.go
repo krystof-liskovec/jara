@@ -102,13 +102,19 @@ type Server struct {
 	// shutdown ends Serve; upgrading makes it return ErrUpgrade.
 	shutdown  context.CancelFunc
 	upgrading atomic.Bool
+	// pairing is the open phone pairing (pairing.go), guarded by pairMu.
+	pairMu  sync.Mutex
+	pairing *pairing
 }
 
 // request is the first line every local connection sends.
 type request struct {
-	Op        string          `json:"op"` // link, join, keys, admin, window
+	Op        string          `json:"op"` // link, join, keys, pair, admin, window
 	Machine   string          `json:"machine,omitempty"`
 	Invite    string          `json:"invite,omitempty"`
+	Offered   string          `json:"offered,omitempty"` // keys: the key a client offers sshd
+	Key       string          `json:"key,omitempty"`     // pair: the offered key's fingerprint
+	Code      string          `json:"code,omitempty"`    // pair: the code typed
 	Admin     json.RawMessage `json:"admin,omitempty"`
 	Workspace string          `json:"workspace,omitempty"`
 	Open      bool            `json:"open,omitempty"`
@@ -194,7 +200,9 @@ func (s *Server) handle(ctx context.Context, conn net.Conn) {
 	case "join":
 		s.serveJoin(ctx, conn, r.Invite)
 	case "keys":
-		s.serveKeys(ctx, conn)
+		s.serveKeys(ctx, conn, r.Offered)
+	case "pair":
+		s.servePair(ctx, conn, r)
 	case "admin":
 		s.serveAdmin(ctx, conn, r.Admin)
 	case "access":

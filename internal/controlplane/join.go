@@ -56,7 +56,8 @@ func (s *Server) serveJoin(ctx context.Context, conn net.Conn, inviteID string) 
 }
 
 // serveKeys writes the authorized_keys lines sshd should accept, then closes.
-func (s *Server) serveKeys(ctx context.Context, conn net.Conn) {
+// With the key a client offers, it may add the line that lets it pair.
+func (s *Server) serveKeys(ctx context.Context, conn net.Conn, offered string) {
 	defer conn.Close()
 	var exe string
 	line, err := wire.ReadLine(conn)
@@ -67,6 +68,11 @@ func (s *Server) serveKeys(ctx context.Context, conn net.Conn) {
 	if err != nil {
 		s.log.Printf("authorized keys: %v", err)
 		return
+	}
+	if offered != "" {
+		if line := s.pairingLine(offered, exe, lines); line != "" {
+			lines = append(lines, line)
+		}
 	}
 	_, _ = conn.Write([]byte(strings.Join(lines, "")))
 }
