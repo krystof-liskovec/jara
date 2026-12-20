@@ -113,6 +113,7 @@ type chatComposerState struct {
 	queueEditRequest    uint64
 	prefill             string              // text to put back in the input box
 	vimCommand          func(string) string // provided by the full-screen editor
+	vimOn               func() bool         // whether it edits with Vim keys
 }
 
 // chatBrowserState covers the pickers and the changes pane.

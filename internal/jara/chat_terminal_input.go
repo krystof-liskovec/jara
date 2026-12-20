@@ -248,6 +248,7 @@ func (t *chatTerminal) handlePickerKey(input chatEditorInput) bool {
 		t.applyPrefill()
 		t.applyAgentViewRequest()
 		t.applyQueueEditRequest()
+		t.picker.sync(t.u) // a choice that opens another menu
 	default:
 		t.picker.close()
 		return false

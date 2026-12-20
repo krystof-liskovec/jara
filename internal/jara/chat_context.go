@@ -135,6 +135,14 @@ var chatExtraCommands = map[string]func(u *chatUI, args string) error{
 	"/notify":     func(u *chatUI, args string) error { return u.runChatNotifyCommand(args) },
 	"/vim":        (*chatUI).runChatVimCommand,
 	"/statusline": (*chatUI).runChatStatusLineCommand,
+	"/settings": func(u *chatUI, _ string) error {
+		if !chatUIIsInteractive(u) {
+			u.printRole("system", "Settings: /auto, /plan, /alerts, /notify, /compact idle and /statusline; /vim in the terminal.\n")
+			return nil
+		}
+		u.pickerRequested = "settings"
+		return nil
+	},
 	"/find": func(u *chatUI, _ string) error {
 		u.printRole("system", "Search works in the interactive window: Ctrl+F or /find TEXT there.\n")
 		return nil

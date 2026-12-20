@@ -36,7 +36,7 @@ func (p *chatTerminalPicker) sync(u *chatUI) {
 	case "rewind": // lists this conversation's prompts
 		p.kind, p.selected, p.prompt, u.pickerRequested = "rewind", max(0, len(u.promptLog)-1), 0, ""
 		return
-	case "statusline", "queue", "agents", "schedule":
+	case "statusline", "queue", "agents", "schedule", "settings":
 		p.kind, p.selected, p.filter, u.pickerRequested = u.pickerRequested, 0, "", ""
 		if p.kind == "agents" {
 			p.selected = max(0, slicesIndexAgent(u.agents, u.viewing)+1)
@@ -115,6 +115,8 @@ func (p *chatTerminalPicker) listChoices(u *chatUI) []chatCompletionChoice {
 		return chatAgentsPickerChoices(u, p.selected)
 	case "schedule":
 		return chatSchedulePickerChoices(u, p.selected)
+	case "settings":
+		return chatSettingsPickerChoices(u, p.selected)
 	default:
 		return nil
 	}
@@ -143,6 +145,8 @@ func (p *chatTerminalPicker) choose(u *chatUI) error {
 		p.chooseListEntry(u)
 	case "schedule":
 		p.close()
+	case "settings":
+		return p.chooseSetting(u)
 	case "reasoning":
 		model := u.reasoningModel()
 		if model == nil || p.selected >= len(model.SupportedReasoningEfforts) {

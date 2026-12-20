@@ -84,6 +84,7 @@ func newChatTerminal(u *chatUI, output *os.File) *chatTerminal {
 	}
 	u.out = t.transcript
 	u.vimCommand = t.editor.vimCommand
+	u.vimOn = func() bool { return t.editor.vim != chatVimOff }
 	u.alert = func(sequence string) { _, _ = io.WriteString(output, sequence) }
 	return t
 }
