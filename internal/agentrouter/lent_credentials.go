@@ -145,6 +145,7 @@ func (r *agentRouter) loginCodexLent() error {
 		fmt.Fprintln(os.Stderr, "Codex uses this machine's own login:", err)
 		return nil
 	}
+	r.codexLent = true
 	params, _ := json.Marshal(map[string]any{"type": "chatgptAuthTokens", "accessToken": c.AccessToken, "chatgptAccountId": c.AccountID})
 	return r.callCodex(codexCall{method: "account/login/start", callback: func(_ json.RawMessage, failure json.RawMessage) {
 		if failure != nil {

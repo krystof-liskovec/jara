@@ -207,6 +207,10 @@ func fakeCodex() {
 			if refresh, _ := params["refreshToken"].(bool); refresh {
 				Log("codex-keeper-refresh", writeKeeperLogin("keeper-refreshed"))
 			}
+			if os.Getenv("JARA_FAKE_CODEX_SIGNED_OUT") == "1" {
+				reply(map[string]any{"account": nil, "requiresOpenaiAuth": true})
+				continue
+			}
 			reply(map[string]any{"account": map[string]any{"type": "chatgpt"}})
 		case "account/login/start":
 			Log("codex-login", fmt.Sprint(params["type"], "|", params["accessToken"], "|", params["chatgptAccountId"]))

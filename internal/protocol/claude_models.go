@@ -54,23 +54,29 @@ func ClaudeModelEntries() []CodexModel {
 	return entries
 }
 
-// MergeClaudeModels appends Claude entries to the final page of Codex's model
-// list so the picker offers both agents.
-func MergeClaudeModels(result json.RawMessage) json.RawMessage {
+// MergeModels shapes a page of Codex's model list for the picker: Codex's
+// own entries stay only while Codex is signed in, and Claude entries join
+// the final page only while Claude Code is, so an agent without a login
+// offers nothing to choose.
+func MergeModels(result json.RawMessage, codex, claude bool) json.RawMessage {
 	var page map[string]json.RawMessage
 	if json.Unmarshal(result, &page) != nil {
 		return result
 	}
+	var data []json.RawMessage
+	if codex {
+		_ = json.Unmarshal(page["data"], &data)
+	}
 	var cursor *string
 	_ = json.Unmarshal(page["nextCursor"], &cursor)
-	if cursor != nil && *cursor != "" {
-		return result
+	if claude && (cursor == nil || *cursor == "") {
+		for _, entry := range ClaudeModelEntries() {
+			encoded, _ := json.Marshal(entry)
+			data = append(data, encoded)
+		}
 	}
-	var data []json.RawMessage
-	_ = json.Unmarshal(page["data"], &data)
-	for _, entry := range ClaudeModelEntries() {
-		encoded, _ := json.Marshal(entry)
-		data = append(data, encoded)
+	if data == nil {
+		data = []json.RawMessage{}
 	}
 	page["data"], _ = json.Marshal(data)
 	out, err := json.Marshal(page)

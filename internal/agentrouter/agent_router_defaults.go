@@ -17,15 +17,17 @@ import (
 // config.toml `model` and Claude Code's settings.json `model`.
 
 // startAgent picks the agent and model for a new conversation: the host
-// default model decides unless an agent was chosen explicitly.
+// default model decides unless an agent was chosen explicitly, and an agent
+// without a login gives way to one with.
 func (r *agentRouter) startAgent() (agent, model string) {
 	prefs := LoadModelPrefs()
+	fallback := r.availableAgent(r.defaultAgent)
 	if prefs.Default == "" {
-		return r.defaultAgent, ""
+		return fallback, ""
 	}
 	preferred := protocol.AgentForModel(prefs.Default)
-	if r.agentExplicit && preferred != r.defaultAgent || preferred == protocol.AgentClaude && !protocol.ClaudeAvailable() {
-		return r.defaultAgent, ""
+	if r.agentExplicit && preferred != r.defaultAgent || r.availableAgent(preferred) != preferred {
+		return fallback, ""
 	}
 	return preferred, prefs.Default
 }
@@ -46,6 +48,17 @@ func (r *agentRouter) getDefaultModels(id json.RawMessage, params json.RawMessag
 		CWD string `json:"cwd"`
 	}
 	_ = json.Unmarshal(params, &request)
+	if !r.codexAccountRead {
+		// Which agents have a login decides where new conversations start.
+		read, _ := json.Marshal(map[string]bool{"refreshToken": false})
+		return r.callCodex(codexCall{method: "account/read", callback: func(result, failure json.RawMessage) {
+			r.noteCodexAccount(result, failure)
+			r.codexAccountRead = true
+			if err := r.getDefaultModels(id, params); err != nil {
+				r.fail(id, err.Error())
+			}
+		}}, read)
+	}
 	prefs := LoadModelPrefs()
 	agent, _ := r.startAgent()
 	result := protocol.DefaultModels{Agent: agent, Claude: claudeDefaultModel(), Default: prefs.Default, Fallback: prefs.Fallback}

@@ -22,7 +22,18 @@ func Setup(t *testing.T) {
 	t.Setenv("JARA_DATA", filepath.Join(dir, "data"))
 	t.Setenv("JARA_CLAUDE_ARGS", "[]")
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(dir, "claude"))
+	// Claude Code is signed in with a token Jara stores, as after `jara
+	// auth claude`: an agent without a login offers nothing.
+	if err := os.MkdirAll(filepath.Join(dir, "data", "auth"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "data", "auth", "claude-token"), []byte(FakeClaudeToken+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 }
+
+// FakeClaudeToken is the Claude Code login Setup stores.
+const FakeClaudeToken = "sk-ant-oat01-fake"
 
 // CodexCommand starts the fake Codex app-server.
 func CodexCommand() []string { return []string{os.Args[0], "app-server"} }

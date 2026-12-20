@@ -321,7 +321,7 @@ func (r *agentRouter) startTurn(id json.RawMessage, params json.RawMessage) erro
 	return r.switchToCodex(id, thread, params, plan, startTurn)
 }
 
-// postProcessCodexResult merges Claude entries into model and thread lists
+// postProcessCodexResult keeps signed-in agents' entries in model and thread lists
 // and starts tracking new Codex threads.
 func (r *agentRouter) postProcessCodexResult(call codexCall, result, failure json.RawMessage) json.RawMessage {
 	if failure != nil {
@@ -329,7 +329,7 @@ func (r *agentRouter) postProcessCodexResult(call codexCall, result, failure jso
 	}
 	switch call.method {
 	case "model/list":
-		return protocol.MergeClaudeModels(result)
+		return protocol.MergeModels(result, r.codexSignedIn(), claudeSignedIn())
 	case "thread/start", "thread/resume":
 		var response struct {
 			Thread struct {

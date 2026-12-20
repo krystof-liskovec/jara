@@ -75,6 +75,12 @@ func (r *agentRouter) askReview(id json.RawMessage, params json.RawMessage) erro
 	case reviewer == protocol.AgentClaude && !protocol.ClaudeAvailable():
 		r.fail(id, "Claude Code is not installed on this machine, so it cannot review; try /review codex")
 		return nil
+	case reviewer == protocol.AgentClaude && !claudeSignedIn():
+		r.fail(id, "Claude Code has no login, so it cannot review; try /review codex")
+		return nil
+	case reviewer == protocol.AgentCodex && !r.codexSignedIn():
+		r.fail(id, "Codex has no login, so it cannot review; try /review claude")
+		return nil
 	case reviewer == protocol.AgentCodex && r.codexIn == nil:
 		r.fail(id, "Codex is not running on this machine, so it cannot review; try /review claude")
 		return nil

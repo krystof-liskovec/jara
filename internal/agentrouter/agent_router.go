@@ -51,30 +51,33 @@ type codexCall struct {
 }
 
 type agentRouter struct {
-	writeMu         sync.Mutex
-	out             io.Writer
-	events          chan routerEvent
-	codexIn         *json.Encoder
-	codexCmd        *exec.Cmd
-	codexCalls      map[string]codexCall
-	turnSelections  map[string]turnSelectionRequest // settings used by turns awaiting a start response
-	sequence        int
-	defaultAgent    string
-	agentExplicit   bool     // defaultAgent was chosen explicitly, not configured
-	claudeArgs      []string // per-invocation Claude Code arguments
-	claudeLimits    *claudeRateLimits
-	threads         map[string]*Thread
-	codexToVirtual  map[string]string
-	approvals       map[string]*claudeSession  // UI request ID -> session awaiting a decision
-	btw             map[string]*btwFork        // Codex fork thread -> pending side question
-	btwForking      int                        // side-question forks awaiting their thread ID
-	codexChildren   map[string]bool            // Codex subagent threads
-	codexBackground *codexBackground           // Codex subagents finishing while the main agent idles
-	claudeAgents    map[string]*claudeSubagent // Claude Code subagents by virtual thread ID
-	logins          claudeLogins               // a Claude Code sign-in from the interface
-	switches        accountSwitches            // turns continuing on another account
-	accountStamp    string                     // sign-ins the pool last took in (see rememberChangedAccounts)
-	routedBackends  map[string]bool            // agent threads listed as routed conversations
+	writeMu          sync.Mutex
+	out              io.Writer
+	events           chan routerEvent
+	codexIn          *json.Encoder
+	codexCmd         *exec.Cmd
+	codexCalls       map[string]codexCall
+	turnSelections   map[string]turnSelectionRequest // settings used by turns awaiting a start response
+	sequence         int
+	defaultAgent     string
+	agentExplicit    bool     // defaultAgent was chosen explicitly, not configured
+	codexSignedOut   bool     // Codex named no login at its last account read
+	codexLent        bool     // Codex runs on a login the control plane lent
+	codexAccountRead bool     // Codex has answered an account read
+	claudeArgs       []string // per-invocation Claude Code arguments
+	claudeLimits     *claudeRateLimits
+	threads          map[string]*Thread
+	codexToVirtual   map[string]string
+	approvals        map[string]*claudeSession  // UI request ID -> session awaiting a decision
+	btw              map[string]*btwFork        // Codex fork thread -> pending side question
+	btwForking       int                        // side-question forks awaiting their thread ID
+	codexChildren    map[string]bool            // Codex subagent threads
+	codexBackground  *codexBackground           // Codex subagents finishing while the main agent idles
+	claudeAgents     map[string]*claudeSubagent // Claude Code subagents by virtual thread ID
+	logins           claudeLogins               // a Claude Code sign-in from the interface
+	switches         accountSwitches            // turns continuing on another account
+	accountStamp     string                     // sign-ins the pool last took in (see rememberChangedAccounts)
+	routedBackends   map[string]bool            // agent threads listed as routed conversations
 }
 
 // Options configure the router for this host.
@@ -357,7 +360,7 @@ func (r *agentRouter) fromUI(m rpcMessage) error {
 	case "initialize":
 		return r.callCodex(codexCall{uiID: m.ID, method: m.Method}, params)
 	case "model/list":
-		return r.callCodex(codexCall{uiID: m.ID, method: m.Method}, params)
+		return r.listModels(m.ID, params)
 	case "thread/list":
 		return r.listThreads(m.ID, params)
 	case "thread/start":
