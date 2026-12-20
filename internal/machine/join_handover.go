@@ -13,7 +13,7 @@ import (
 // as. Its socket stays up until the link has handed its sessions over.
 const localLinkedAs = "jara/linked-as"
 
-// How long jara join --replace waits for the daemon to hand the previous
+// How long jara join --replace waits for the running link to hand the previous
 // join's sessions over, and how often it looks; tests shorten them.
 var (
 	handoverTimeout = 2 * time.Minute
@@ -39,15 +39,16 @@ func linkedMachine(dir string) string {
 	return answer.MachineID
 }
 
-// awaitHandover waits until no link runs as machine id in dir any more: the
-// client's daemon follows the new join, and ends the previous link by
-// handing its sessions over to the previous control plane's workers. It
+// awaitHandover waits until no link runs as machine id in dir any more: a
+// client's daemon or a worker follows the new join, and ends the previous
+// link by handing its sessions over to the previous control plane's
+// workers. It
 // reports whether it waited, and whether it gave up first.
 func awaitHandover(ctx context.Context, dir, id string, say func(string)) (waited, gaveUp bool) {
 	if linkedMachine(dir) != id {
 		return false, false
 	}
-	say("Waiting for the Jara daemon to hand this client's sessions over to the previous control plane…")
+	say("Waiting for the running link to hand this machine's sessions over to the previous control plane…")
 	deadline := time.Now().Add(handoverTimeout)
 	for linkedMachine(dir) == id {
 		if time.Now().After(deadline) {

@@ -61,3 +61,36 @@ func TestJoinReplaceHandsTheSessionsOverFirst(t *testing.T) {
 	p.checkpointed(t, 5*time.Second)
 	continueOnTheWorker(t, p)
 }
+
+// jara join --replace on a running worker (docker exec … jara join): its
+// link hands its sessions over and ends, the supervisor starts it again on
+// the new join, and only then does the control plane it left revoke it.
+func TestJoinReplaceOnARunningWorker(t *testing.T) {
+	cpHome, _ := setup(t)
+	w := startWorker(t, cpHome, "build-1")
+	waitFor(t, "the link", func() bool { return strings.Contains(w.log.String(), "as build-1 (worker") })
+
+	joined, err := Join(context.Background(), w.dir, inviteCode(t, cpHome, "worker", "build-2"), "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !joined.HandedOver || joined.HandoverTimedOut || joined.LeaveError != nil {
+		t.Fatalf("handed over %v, timed out %v, leave error %v", joined.HandedOver, joined.HandoverTimedOut, joined.LeaveError)
+	}
+	waitFor(t, "the worker to link as build-2", func() bool {
+		return strings.Contains(w.log.String(), "as build-2 (worker")
+	})
+	if !strings.Contains(w.log.String(), "joined again as build-2") {
+		t.Fatalf("the supervisor did not restart it on the new join:\n%s", w.log.String())
+	}
+	state := map[string]bool{}
+	for _, m := range admin(t, cpHome, controlplane.AdminRequest{Command: "machines"}).Machines {
+		state[m.Name] = m.RevokedAt != 0
+	}
+	if !state["build-1"] || state["build-2"] {
+		t.Fatalf("machines: %v", state)
+	}
+	if w.cmd.ProcessState != nil {
+		t.Fatal("the supervisor stopped")
+	}
+}

@@ -95,3 +95,21 @@ func joinedAs(dir, id string) bool {
 	c, err := Load(dir)
 	return err == nil && c.MachineID == id
 }
+
+// errRejoined ends a worker whose machine joined another control plane, or
+// the same one again, with jara join --replace: its supervisor starts it
+// again on the new join.
+var errRejoined = errors.New("this machine joined again")
+
+// serveWorker is `jara worker run --serve`: the link of joined worker c,
+// which hands its sessions over and ends when the machine joins elsewhere.
+func serveWorker(ctx context.Context, dir string, c Config, logger *log.Logger) error {
+	err := runWhileJoinedAs(ctx, dir, c, logger, Run)
+	if ctx.Err() != nil || err != nil {
+		return err
+	}
+	if _, loadErr := Load(dir); loadErr == nil && !joinedAs(dir, c.MachineID) {
+		return errRejoined
+	}
+	return nil // it left: the supervisor stops
+}

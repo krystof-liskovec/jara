@@ -2,6 +2,7 @@ package machine
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -54,9 +55,9 @@ func JoinCommand(args []string) error {
 	out := termout.Stdout()
 	out.Success("Joined the control plane as %s, a %s", c.Name, c.Role)
 	if c.HandedOver {
-		out.Success("The Jara daemon handed this client's sessions over")
+		out.Success("The previous link handed this machine's sessions over")
 	} else if c.HandoverTimedOut {
-		termout.Stderr().Warn("The Jara daemon was still handing this client's sessions over; leaving anyway")
+		termout.Stderr().Warn("The previous link was still handing this machine's sessions over; leaving anyway")
 	}
 	if old := c.Previous; old != nil && c.LeaveError == nil {
 		out.Success("Left the control plane at %s, where this machine was %s", old.Addresses[0], old.Name)
@@ -71,6 +72,8 @@ func JoinCommand(args []string) error {
 	}
 	out.Success("The link works")
 	switch {
+	case c.Role == "worker" && c.HandedOver && c.Previous.Role == "worker":
+		out.Success("The running worker links as %s now", c.Name)
 	case c.Role == "worker":
 		out.Hint("Keep it running with `jara worker run`: the container's entrypoint, or deploy/systemd/jara-worker.service.")
 	case *noService || InstallService == nil:
@@ -141,7 +144,11 @@ func WorkerCommand(args []string) error {
 		defer stop()
 		logger := log.New(os.Stderr, "", log.LstdFlags)
 		if len(args) > 1 && args[1] == "--serve" { // under the supervisor
-			return Run(ctx, Dir(), logger)
+			err = serveWorker(ctx, Dir(), c, logger)
+			if errors.Is(err, errRejoined) {
+				os.Exit(exitRejoined)
+			}
+			return err
 		}
 		return Supervise(ctx, Dir(), logger)
 	}

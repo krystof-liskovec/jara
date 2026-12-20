@@ -37,8 +37,9 @@ type Joined struct {
 	Config
 	Previous   *Config // the join it replaced
 	LeaveError error   // why the previous control plane did not hear it
-	// HandedOver says the client's daemon handed the previous join's
-	// sessions over first; HandoverTimedOut that it was still at it.
+	// HandedOver says the running link (a client's daemon, a worker) handed
+	// the previous join's sessions over first; HandoverTimedOut that it was
+	// still at it.
 	HandedOver, HandoverTimedOut bool
 }
 
@@ -48,7 +49,7 @@ type Joined struct {
 // control plane keeps a revoked machine's key, so an old one cannot join it
 // again. Replacing a join tells the control plane left that this machine
 // left, once the new join is saved (until then the old one stays as it was)
-// and the client's daemon handed the old join's sessions over.
+// and the running link handed the old join's sessions over.
 func Join(ctx context.Context, dir, code, name string, replace bool) (Joined, error) {
 	return join(ctx, dir, code, name, replace, func(string) {})
 }
@@ -136,10 +137,8 @@ func join(ctx context.Context, dir, code, name string, replace bool, say func(st
 		return Joined{}, err
 	}
 	if previous != nil {
-		if previous.Role == "client" {
-			waited, gaveUp := awaitHandover(ctx, dir, previous.MachineID, say)
-			joined.HandedOver, joined.HandoverTimedOut = waited && !gaveUp, gaveUp
-		}
+		waited, gaveUp := awaitHandover(ctx, dir, previous.MachineID, say)
+		joined.HandedOver, joined.HandoverTimedOut = waited && !gaveUp, gaveUp
 		joined.LeaveError = revokeSelf(ctx, previousDir, *previous)
 	}
 	return joined, nil

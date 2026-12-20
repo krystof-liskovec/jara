@@ -30,10 +30,13 @@ import (
 // Other installed versions are removed when the supervisor starts a worker.
 //
 // A worker that installed an update exits with exitUpdated; the supervisor
-// starts the new version. One that exits before it ever linked is rolled
-// back to the previous version.
+// starts the new version. One whose machine joined again (jara join
+// --replace) exits with exitRejoined once it handed its sessions over; the
+// supervisor starts it on the new join. One that exits before it ever
+// linked is rolled back to the previous version.
 const (
 	exitUpdated   = 75
+	exitRejoined  = 76 // the machine joined again: start on the new join
 	supervisedEnv = "JARA_SUPERVISED"
 )
 
@@ -85,8 +88,17 @@ func Supervise(ctx context.Context, dir string, logger *log.Logger) error {
 			logger.Printf("restarting into %s", readVersion(dir, "current"))
 			continue
 		}
-		if _, loadErr := Load(dir); errors.Is(loadErr, ErrNotJoined) {
+		c, loadErr := Load(dir)
+		if errors.Is(loadErr, ErrNotJoined) {
 			return err // revoked, or left: nothing to keep running
+		}
+		if loadErr == nil && c.Role != "worker" {
+			logger.Printf("this machine joined again as %s, a %s: no worker to run", c.Name, c.Role)
+			return nil
+		}
+		if errors.As(err, &exit) && exit.ExitCode() == exitRejoined {
+			logger.Printf("this machine joined again as %s; linking as it", c.Name)
+			continue
 		}
 		if trial && readVersion(dir, "confirmed") != version {
 			previous := readVersion(dir, "previous")
