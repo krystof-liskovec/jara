@@ -3,4 +3,5 @@ bin
 dist
 deploy/.env*
 deploy/compose/.env*
+deploy/compose/*.env
 deploy/authorized_keys*

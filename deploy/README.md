@@ -18,8 +18,8 @@ they have.
 ### Docker Compose
 
 ```sh
-cp deploy/compose/control-plane.env.example deploy/compose/.env   # set the values
-docker compose -f deploy/compose/control-plane.yaml up -d --build
+cp deploy/compose/control-plane.env.example deploy/compose/control-plane.env   # set the values
+docker compose --env-file deploy/compose/control-plane.env -f deploy/compose/control-plane.yaml up -d --build
 docker exec jara-cp jara-cp invite --client --name laptop
 ```
 
@@ -76,8 +76,8 @@ Get a code on the control plane first: `jara-cp invite --worker --name build-1`.
 ### Docker Compose
 
 ```sh
-cp deploy/compose/worker.env.example deploy/compose/.env   # JARA_JOIN_CODE, JARA_WORKER_NAME
-docker compose -f deploy/compose/worker.yaml up -d --build
+cp deploy/compose/worker.env.example deploy/compose/worker.env   # JARA_JOIN_CODE, JARA_WORKER_NAME
+docker compose --env-file deploy/compose/worker.env -f deploy/compose/worker.yaml up -d --build
 ```
 
 The worker joins with the code on its first start; its identity stays in the
@@ -85,8 +85,10 @@ state volume, the agents' home in another, and Go's and npm's caches in a
 third, so they survive image rebuilds. `JARA_WORKER_MEMORY`, `JARA_WORKER_CPUS`
 and `JARA_WORKER_PIDS` limit what the agents run (default: no limit). The container is named `jara-worker-NAME` after `JARA_WORKER_NAME`
 (`jara-worker` without it). A second worker on the same host needs a project
-name and a `JARA_WORKER_NAME` of its own:
-`docker compose -p jara-worker-2 -f deploy/compose/worker.yaml …`.
+name and an env file of its own, with its own `JARA_WORKER_NAME`:
+`docker compose -p jara-worker-2 --env-file deploy/compose/worker-2.env -f deploy/compose/worker.yaml …`.
+Each deployment reads only the env file it is given, so the control plane and
+workers can share a host and a checkout.
 
 ### systemd
 

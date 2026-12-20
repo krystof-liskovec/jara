@@ -44,12 +44,12 @@ repository, with Docker Compose or as a binary under systemd
 ([deploy/README.md](deploy/README.md)):
 
 ```sh
-cp deploy/compose/control-plane.env.example deploy/compose/.env   # address, version, your SSH key
-docker compose -f deploy/compose/control-plane.yaml up -d --build
+cp deploy/compose/control-plane.env.example deploy/compose/control-plane.env   # address, version, your SSH key
+docker compose --env-file deploy/compose/control-plane.env -f deploy/compose/control-plane.yaml up -d --build
 ```
 
 You run its commands, `jara-cp …`, as its `cp` user: over SSH with the key you
-set in `.env`, or without one through Docker (`docker exec jara-cp jara-cp …`).
+set in `control-plane.env`, or without one through Docker (`docker exec jara-cp jara-cp …`).
 Everything else is done there:
 
 ```sh
