@@ -16,7 +16,7 @@ services:
         # Empty: the Git commit names the version (deploy/version.sh).
         JARA_RELEASE: ${JARA_RELEASE:-}
     image: jara-cp:${JARA_RELEASE:-latest}
-    # Owner commands: docker exec -u cp jara-cp jara cp …
+    # Owner commands: docker exec jara-cp jara cp …
     container_name: jara-cp
     restart: unless-stopped
     # Docker keeps at most JARA_LOG_FILES files of JARA_LOG_SIZE each.
@@ -40,7 +40,7 @@ services:
       - state:/var/lib/jara-cp
       - ssh:/var/lib/jara-ssh
       # The owner's public SSH keys, which log in as the cp user. Unset: no
-      # one does; run them with docker exec -u cp jara-cp jara cp ….
+      # one does; run them with docker exec jara-cp jara cp ….
       - ${JARA_CP_AUTHORIZED_KEYS:-/dev/null}:/run/secrets/authorized_keys:ro
     healthcheck: # the daemon answers on its socket
       test: ["CMD", "jara", "cp", "_health"]

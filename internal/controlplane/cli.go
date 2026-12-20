@@ -73,6 +73,9 @@ func Main(args []string) error {
 	case "_authorized-keys":
 		return keysCommand(args[1:])
 	}
+	if err := becomeHomeOwner(home); err != nil {
+		return err
+	}
 	args = args[1:]
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		termout.Stdout().Help(cpUsage)

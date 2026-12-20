@@ -216,7 +216,7 @@ func dial(home string, r request) (net.Conn, error) {
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, errConnRefused) {
 			return nil, termout.Fail("The control plane is not running here",
-				"Start it with `jara cp run`, or run this inside its container: `docker exec -u cp jara-cp jara cp …`")
+				"Start it with `jara cp run`, or run this inside its container: `docker exec jara-cp jara cp …`")
 		}
 		return nil, fmt.Errorf("reach the control plane: %w", err)
 	}

@@ -20,7 +20,7 @@ they have.
 ```sh
 cp deploy/compose/control-plane.env.example deploy/compose/.env   # set the values
 docker compose -f deploy/compose/control-plane.yaml up -d --build
-docker exec -u cp jara-cp jara cp invite --client --name laptop
+docker exec jara-cp jara cp invite --client --name laptop
 ```
 
 | Variable | Meaning |
@@ -28,7 +28,7 @@ docker exec -u cp jara-cp jara cp invite --client --name laptop
 | `JARA_RELEASE` | the version's name (default: the Git commit) |
 | `JARA_CP_ADDRESS` | the `host:port` machines reach the control plane's SSH at; several comma-separated (LAN, VPN), tried in turn. Joined machines pick up a change while one old address still works |
 | `JARA_CP_PORT` | the host port for its SSH (default 2222) |
-| `JARA_CP_AUTHORIZED_KEYS` | optional: a file with your SSH public key, to log in as `cp` and run `jara cp …` over SSH; without it, run them with `docker exec -u cp jara-cp jara cp …` |
+| `JARA_CP_AUTHORIZED_KEYS` | optional: a file with your SSH public key, to log in as `cp` and run `jara cp …` over SSH; without it, run them with `docker exec jara-cp jara cp …` |
 | `JARA_AUTO_UPDATE` | `off` stops the hourly look for new Codex and Claude Code versions |
 | `JARA_NPM_REGISTRY` | another npm registry for the agent packages |
 | `JARA_CP_BIND` | listen only on this address (default: every one), e.g. a LAN or VPN address |

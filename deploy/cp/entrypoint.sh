@@ -41,7 +41,7 @@ until [ -S "$JARA_CP_HOME/cp.sock" ]; do
 done
 if [ -n "${JARA_CP_ADDRESS:-}" ]; then
   runuser -u cp -- env JARA_CP_HOME="$JARA_CP_HOME" /usr/local/bin/jara cp config set address "$JARA_CP_ADDRESS" ||
-    echo "the address was not set; set it with: docker exec -u cp jara-cp jara cp config set address $JARA_CP_ADDRESS" >&2
+    echo "the address was not set; set it with: docker exec jara-cp jara cp config set address $JARA_CP_ADDRESS" >&2
 fi
 
 /usr/sbin/sshd -D -e &
