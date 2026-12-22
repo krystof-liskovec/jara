@@ -21,7 +21,13 @@ type searchResult struct {
 // found and opens the one chosen: at once when it needs no answer, or by
 // selecting its row so Enter asks where to start its workspace.
 func searchConversations(b LauncherBackend, d launcherData, l tui.Launcher, actions [][][]LauncherAction, query string) (searchResult, error) {
-	a, err := b.Admin(AdminRequest{Command: "search", Value: query})
+	a, err := b.ask("Searching every conversation", AdminRequest{Command: "search", Value: query})
+	if errors.Is(err, tui.ErrLeft) {
+		return searchResult{}, nil
+	}
+	if errors.Is(err, tui.ErrQuit) {
+		return searchResult{}, err
+	}
 	if err != nil {
 		return searchResult{notice: err.Error()}, nil
 	}

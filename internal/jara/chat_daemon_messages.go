@@ -5,7 +5,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -223,6 +222,9 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 			}
 			if len(message.ID) > 0 && message.Method == "" {
 				if serverRequests.claim(message.ID) {
+					if serverRequests.changed != nil {
+						serverRequests.changed()
+					}
 					inputMu.Lock()
 					_, _ = input.Write(append(line, '\n'))
 					inputMu.Unlock()
@@ -395,68 +397,6 @@ func applyChatDaemonEvent(line []byte, state *chatDaemonState, stateMu *sync.Mut
 		}
 	}
 	return changed
-}
-
-type chatDaemonRequestQueue struct {
-	mu    sync.Mutex
-	byID  map[string][]byte
-	order []string
-}
-
-func newChatDaemonRequestQueue() *chatDaemonRequestQueue {
-	return &chatDaemonRequestQueue{byID: map[string][]byte{}}
-}
-
-func (q *chatDaemonRequestQueue) add(id json.RawMessage, line []byte) {
-	key := string(id)
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if _, ok := q.byID[key]; !ok {
-		q.order = append(q.order, key)
-	}
-	q.byID[key] = append([]byte(nil), line...)
-}
-
-// claim takes a request a client answered; only the first answer counts.
-func (q *chatDaemonRequestQueue) claim(id json.RawMessage) bool {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	return q.forgetLocked(string(id))
-}
-
-// remove drops a request the app-server settled itself, so it is not
-// replayed to clients that attach later.
-func (q *chatDaemonRequestQueue) remove(id json.RawMessage) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.forgetLocked(string(id))
-}
-
-func (q *chatDaemonRequestQueue) forgetLocked(key string) bool {
-	if _, ok := q.byID[key]; !ok {
-		return false
-	}
-	delete(q.byID, key)
-	q.order = slices.DeleteFunc(q.order, func(queued string) bool { return queued == key })
-	return true
-}
-
-func (q *chatDaemonRequestQueue) writePending(client *chatDaemonClient) error {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	seen := map[string]bool{}
-	for _, id := range q.order {
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		if line, ok := q.byID[id]; ok {
-			if err := client.write(line); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
 }
 
 func writeChatDaemonLine(conn net.Conn, line []byte) error {

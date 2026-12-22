@@ -151,7 +151,8 @@ func sendDaemonControl(workspace, method string) error {
 	return nil
 }
 
-// State reports the session: ended, busy with a turn, or idle.
+// State reports the session: ended, busy with a turn, waiting for the
+// user's answer in one, or idle.
 func (WorkerHost) State(workspace string) string {
 	if !chatDaemonRunning(workspace) {
 		if chatRestarting(workspace) {
@@ -160,6 +161,9 @@ func (WorkerHost) State(workspace string) string {
 		return wire.StateEnded
 	}
 	if state, ok := readChatDaemonState(workspace); ok && state.ActiveTurn {
+		if state.Waiting {
+			return wire.StateWaiting
+		}
 		return wire.StateBusy
 	}
 	return wire.StateIdle

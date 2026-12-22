@@ -121,16 +121,25 @@ func shortAge(unix int64, now time.Time) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
+// activity says what a session in state is doing.
+func activity(state string) string {
+	switch state {
+	case wire.StateBusy:
+		return "working"
+	case wire.StateWaiting:
+		return "needs you"
+	}
+	return "idle"
+}
+
 // brief is ws's state for the sidebar, short enough for a phone: where it
 // runs, whether a turn is running, queued work, and its last activity.
 func brief(ws WorkspaceStatus, conversations []cpstore.Conversation, now time.Time) string {
 	machine, on := running(ws)
 	parts := []string{"○ not running"}
 	switch {
-	case on && ws.Linked && ws.Session == "busy":
-		parts = []string{"● " + machine, "working"}
 	case on && ws.Linked:
-		parts = []string{"● " + machine, "idle"}
+		parts = []string{"● " + machine, activity(ws.Session)}
 	case on:
 		parts = []string{"○ " + machine + " away"}
 	}
@@ -160,18 +169,18 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 			rows = append(rows, acts)
 		}
 		machine, on := running(ws)
-		activity := "idle"
-		if ws.Session == "busy" {
-			activity = "working"
-		}
 		var open func(conversation string, isNew bool) []LauncherAction
 		switch {
 		case on && ws.Linked:
 			p.Badge, p.Tone, p.StatusTone = machine, tui.ToneLocal, tui.ToneLocal
-			if ws.Session == "busy" {
+			p.Status = "● runs on " + machine + " · " + activity(ws.Session)
+			switch ws.Session {
+			case wire.StateBusy:
 				p.Tone, p.StatusTone = tui.ToneBusy, tui.ToneBusy
+			case wire.StateWaiting:
+				p.Tone, p.StatusTone = tui.ToneWarn, tui.ToneWarn
+				p.Status += ": open it to answer"
 			}
-			p.Status = "● runs on " + machine + " · " + activity
 		case on:
 			p.Badge, p.Tone, p.StatusTone = machine+" ⏾", tui.ToneMuted, tui.ToneWarn
 			p.Status = "○ " + machine + " is away · the control plane moves its work when needed"
@@ -249,7 +258,7 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 					Ask: placeQuestion("Move it to…", targets)}, acts...)
 			}
 			warn := "Its session ends; queued work waits for the next start."
-			if ws.Session == "busy" {
+			if ws.Session == wire.StateBusy || ws.Session == wire.StateWaiting {
 				warn = "A turn is running and stops now."
 			}
 			add(tui.Item{Icon: "■", Title: "Stop the session", Detail: warn, Tone: tui.ToneWarn,
@@ -309,7 +318,7 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 		}
 		for _, ws := range d.Workspaces {
 			if machine, on := running(ws); on && machine == m.Name {
-				p.Rows = append(p.Rows, tui.Item{Icon: "◆", Title: ws.Name, Detail: ws.Session})
+				p.Rows = append(p.Rows, tui.Item{Icon: "◆", Title: ws.Name, Detail: activity(ws.Session)})
 				rows = append(rows, []LauncherAction{{Kind: "open", Workspace: ws.Name}})
 			}
 		}

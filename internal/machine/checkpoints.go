@@ -302,7 +302,7 @@ func (c *checkpointer) tick(ctx context.Context, states []wire.SessionState, wor
 			continue
 		}
 		kind := ""
-		busy := st.State == wire.StateBusy
+		busy := st.State == wire.StateBusy || st.State == wire.StateWaiting
 		size := int64(-1)
 		if !busy {
 			size = journal.Size(journal.Root(), st.Workspace)

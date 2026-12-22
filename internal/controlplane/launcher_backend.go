@@ -112,7 +112,14 @@ func Launch(b LauncherBackend) error {
 	side, row, focus := 0, 0, false
 	selectFirst := b.Select
 	for {
-		data, err := loadLauncher(b)
+		var data launcherData
+		err := working("Loading workspaces and machines", func() (err error) {
+			data, err = loadLauncher(b)
+			return err
+		})
+		if errors.Is(err, tui.ErrLeft) || errors.Is(err, tui.ErrQuit) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -173,6 +180,9 @@ func Launch(b LauncherBackend) error {
 			continue
 		}
 		if notice, err = acts[choice.Option].Do(b); err != nil {
+			if errors.Is(err, tui.ErrQuit) {
+				return nil
+			}
 			if QuitError != nil && errors.Is(err, QuitError) {
 				return err
 			}
@@ -183,14 +193,22 @@ func Launch(b LauncherBackend) error {
 
 // Do does the action, returning a notice for the launcher.
 func (a LauncherAction) Do(b LauncherBackend) (string, error) {
+	notice, err := a.do(b)
+	if errors.Is(err, tui.ErrLeft) {
+		return "That goes on without this screen; Refresh shows how it went.", nil
+	}
+	return notice, err
+}
+
+func (a LauncherAction) do(b LauncherBackend) (string, error) {
 	switch a.Kind {
 	case "stop":
-		if _, err := b.Admin(AdminRequest{Command: "stop", Target: a.Workspace}); err != nil {
+		if _, err := b.ask("Stopping "+a.Workspace, AdminRequest{Command: "stop", Target: a.Workspace}); err != nil {
 			return "", err
 		}
 		return "Stopped " + a.Workspace + ".", nil
 	case "delete":
-		if _, err := b.Admin(AdminRequest{Command: "workspace-delete", Target: a.Workspace}); err != nil {
+		if _, err := b.ask("Deleting "+a.Workspace, AdminRequest{Command: "workspace-delete", Target: a.Workspace}); err != nil {
 			return "", err
 		}
 		return "Deleted " + a.Workspace + " with its conversations and checkpoints.", nil
@@ -203,17 +221,17 @@ func (a LauncherAction) Do(b LauncherBackend) (string, error) {
 		}
 		return "Left the shell on " + a.On + ".", nil
 	case "move":
-		if _, err := b.Admin(AdminRequest{Command: "stop", Target: a.Workspace}); err != nil {
+		if _, err := b.ask("Stopping "+a.Workspace+" to move it", AdminRequest{Command: "stop", Target: a.Workspace}); err != nil {
 			return "", err
 		}
 	case "folder":
-		added, err := b.Admin(AdminRequest{Command: "folder-add", Target: a.On, Path: a.Path})
+		added, err := b.ask("Adding "+a.Path, AdminRequest{Command: "folder-add", Target: a.On, Path: a.Path})
 		if err != nil {
 			return "", err
 		}
 		a.Workspace, a.Kind, a.On = added.Workspaces[0].Name, "new", ""
 	case "worktree":
-		branched, err := b.Admin(AdminRequest{Command: "workspace-branch", Target: a.Workspace})
+		branched, err := b.ask("Making a worktree of "+a.Workspace, AdminRequest{Command: "workspace-branch", Target: a.Workspace})
 		if err != nil {
 			return "", err
 		}
@@ -228,7 +246,7 @@ func (a LauncherAction) Do(b LauncherBackend) (string, error) {
 	if run == nil {
 		return "", errors.New("this build of Jara has no chat interface")
 	}
-	conn, err := b.Window(a.Workspace, a.On, true)
+	conn, err := b.open(a.Workspace, a.On)
 	if err != nil {
 		return "", err
 	}

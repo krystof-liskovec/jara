@@ -71,6 +71,17 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 		_ = writeChatDaemonState(paths, snapshot)
 		stateWriteMu.Unlock()
 	}
+	noteWaiting := func() {
+		stateMu.Lock()
+		waiting := requests.waiting()
+		changed := state.Waiting != waiting
+		state.Waiting = waiting
+		stateMu.Unlock()
+		if changed {
+			writeState()
+		}
+	}
+	requests.changed = noteWaiting
 	setAttachedCount := func() {
 		stateWriteMu.Lock()
 		// The hub's lock is not taken under stateMu.
@@ -163,6 +174,7 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 				}
 			}
 			clients.broadcast(line, message)
+			noteWaiting()
 		}
 		err := scanner.Err()
 		if err == nil {

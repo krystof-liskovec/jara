@@ -33,6 +33,8 @@ type waitModel struct {
 	interval       time.Duration
 	started        time.Time
 	frame          int
+	finished       bool   // what it waited for happened, or failed
+	leave          string // what Esc does, "cancel" when empty
 	err            error
 }
 
@@ -60,7 +62,7 @@ func (m waitModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.tick()
 	case waitResult:
 		if msg.err != nil || msg.done {
-			m.err = msg.err
+			m.finished, m.err = true, msg.err
 			return m, tea.Quit
 		}
 		if msg.status != "" {
@@ -89,7 +91,13 @@ func (m waitModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 type pollAgain struct{}
 
-var waitKeys = []string{"esc", "cancel", "^c", "quit"}
+func (m waitModel) keys() []string {
+	leave := m.leave
+	if leave == "" {
+		leave = "cancel"
+	}
+	return []string{"esc", leave, "^c", "quit"}
+}
 
 // box is the waiting box's width, the line it starts on and its height.
 func (m waitModel) box() (cells, top, height int) {
@@ -113,7 +121,7 @@ func (m waitModel) View() tea.View {
 	}
 	body = append(body, "    "+t.faint().Render(fmt.Sprintf("waiting %s", elapsed)), "")
 	title := t.accent().Bold(true).Render("jara") + t.faint().Render(" › ") + t.title().Render(fit(m.title, max(8, cells-16)))
-	box := frame(t, title, keys(t, inner-6, waitKeys...), body, cells, height)
+	box := frame(t, title, keys(t, inner-6, m.keys()...), body, cells, height)
 	return m.view(lipgloss.PlaceHorizontal(m.width, lipgloss.Center, strings.Repeat("\n", top)+box))
 }
 
@@ -129,4 +137,38 @@ func Wait(title, message string, interval time.Duration, check Check, o Options)
 		return err
 	}
 	return final.(waitModel).err
+}
+
+// ErrLeft means the user left Working's screen while its work goes on.
+var ErrLeft = errors.New("left while it was going on")
+
+// workingDelay is how long Working waits before it shows its screen, so
+// quick work does not flash one.
+var workingDelay = 250 * time.Millisecond
+
+// Working runs run and returns its error, showing message with a spinner
+// while it takes longer than a moment. Esc returns ErrLeft and Ctrl-C
+// ErrQuit at once; run then goes on by itself.
+func Working(title, message string, run func() error, o Options) error {
+	result := make(chan error, 1)
+	go func() { result <- run() }()
+	select {
+	case err := <-result:
+		return err
+	case <-time.After(workingDelay):
+	}
+	model := waitModel{screen: newScreen(o), title: title, message: message, leave: "back", started: time.Now(),
+		check: func() (bool, string, error) { return true, "", <-result }}
+	final, err := o.program(model).Run()
+	if errors.Is(err, tea.ErrInterrupted) {
+		return ErrQuit
+	}
+	if err != nil {
+		return err
+	}
+	m := final.(waitModel)
+	if !m.finished && errors.Is(m.err, io.EOF) {
+		return ErrLeft
+	}
+	return m.err
 }

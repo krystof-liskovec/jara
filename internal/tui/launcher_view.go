@@ -9,11 +9,34 @@ import (
 
 // bodyRows is the height inside the frame.
 func (m launcherModel) bodyRows() int {
-	rows := m.height - 2
-	if m.data.Notice != "" {
-		rows -= 2
+	return max(1, m.height-2-m.noticeRows())
+}
+
+// notice is the notice's lines, wrapped so a phone shows all of an error;
+// on a small screen it takes a third at most.
+func (m launcherModel) notice() []string {
+	if m.data.Notice == "" {
+		return nil
 	}
-	return max(1, rows)
+	text, cells := strings.Join(strings.Fields(m.data.Notice), " "), m.width-2
+	most := max(1, min(6, m.height/3))
+	lines := wrap(lipgloss.NewStyle(), text, cells)
+	if len(lines) > most {
+		rest := strings.TrimSpace(strings.Join(lines[most-1:], ""))
+		lines = append(lines[:most-1], " "+fit(rest, cells-2))
+	}
+	for i, line := range lines {
+		lines[i] = m.theme.fg(m.theme.Warn).Render(line)
+	}
+	return lines
+}
+
+// noticeRows is how many rows the notice takes, with the blank one below.
+func (m launcherModel) noticeRows() int {
+	if lines := m.notice(); len(lines) > 0 {
+		return len(lines) + 1
+	}
+	return 0
 }
 
 // askCapacity is how many of a question's answers fit below its project's
@@ -89,8 +112,8 @@ func (m launcherModel) View() tea.View {
 	t := m.theme
 	sideCells, mainCells := m.widths()
 	var body []string
-	if m.data.Notice != "" {
-		body = append(body, t.fg(t.Warn).Render(" "+fit(m.data.Notice, m.width-4)), "")
+	if notice := m.notice(); len(notice) > 0 {
+		body = append(append(body, notice...), "")
 	}
 	switch {
 	case m.narrow() && m.focus == sidebarPane:

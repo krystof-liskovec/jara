@@ -93,7 +93,7 @@ func TestChatDaemonReplaysApprovalAfterReattach(t *testing.T) {
 
 	client.send(map[string]string{"method": "jara/detach"})
 	client.expectClosed()
-	state := h.waitState("detached", func(s chatDaemonState) bool { return !s.Attached })
+	state := h.waitState("detached", func(s chatDaemonState) bool { return !s.Attached && s.Waiting })
 	if !state.ActiveTurn {
 		t.Fatalf("detach lost the running turn: %+v", state)
 	}
@@ -111,6 +111,7 @@ func TestChatDaemonReplaysApprovalAfterReattach(t *testing.T) {
 	if answer["id"] != "ap-1" || jsonString(t, answer["result"]) != `{"decision":"accept"}` {
 		t.Fatalf("approval answer = %v", answer)
 	}
+	h.waitState("answered", func(s chatDaemonState) bool { return s.ActiveTurn && !s.Waiting })
 	// A second answer for the same request is not forwarded.
 	again.send(map[string]any{"id": "ap-1", "result": map[string]string{"decision": "decline"}})
 	again.send(map[string]any{"id": 9, "method": "ping/check"})

@@ -107,9 +107,7 @@ func (m *launcherModel) click(x, y int) (*tea.KeyPressMsg, bool) {
 // hitAt finds what is drawn at x, y in the panes.
 func (m launcherModel) hitAt(x, y int) hit {
 	row := y - 1
-	if m.data.Notice != "" {
-		row -= 2
-	}
+	row -= m.noticeRows()
 	if row < 0 || row >= m.bodyRows() {
 		return hit{}
 	}
@@ -189,7 +187,7 @@ func (m waitModel) waitTap(x, y int) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	x -= (m.width - cells) / 2
-	if key := hintKey(hintAt(waitKeys, cells-2-6, x-3)); key != nil {
+	if key := hintKey(hintAt(m.keys(), cells-2-6, x-3)); key != nil {
 		return m.Update(*key)
 	}
 	return m, nil

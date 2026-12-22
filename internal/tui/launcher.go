@@ -17,7 +17,7 @@ type Launcher struct {
 	// sidebar (projects, then More) and a row of that project.
 	Side, Row int
 	FocusRows bool
-	Notice    string // one line shown above everything, such as an error
+	Notice    string // shown above everything, such as an error
 	// SearchAll ends the sidebar with an entry that searches every
 	// conversation for what was typed: Choice.Query, as ChoseSearch.
 	SearchAll bool

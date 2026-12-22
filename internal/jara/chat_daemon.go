@@ -29,9 +29,11 @@ type chatDaemonState struct {
 	TurnThread string `json:"turn_thread,omitempty"`
 	// TurnID is the running turn, once its turn/started arrived, so a window
 	// attaching mid-turn can interrupt it.
-	TurnID          string `json:"turn_id,omitempty"`
-	Attached        bool   `json:"attached,omitempty"`
-	AttachedClients int    `json:"attached_clients,omitempty"`
+	TurnID string `json:"turn_id,omitempty"`
+	// Waiting: the turn waits for an answer, to an approval or a question.
+	Waiting         bool `json:"waiting,omitempty"`
+	Attached        bool `json:"attached,omitempty"`
+	AttachedClients int  `json:"attached_clients,omitempty"`
 	// ReconnectingClients counts attached clients that reconnect by themselves.
 	ReconnectingClients int `json:"reconnecting_clients,omitempty"`
 	// ClientPIDs are the processes of the other attached clients (0 when unknown).

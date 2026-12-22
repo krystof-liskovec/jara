@@ -104,7 +104,10 @@ func newWorkspaceFromURL(b LauncherBackend, d launcherData) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	added, err := b.Admin(AdminRequest{Command: "workspace-add", Name: name, Origin: origin})
+	added, err := b.ask("Adding "+name, AdminRequest{Command: "workspace-add", Name: name, Origin: origin})
+	if errors.Is(err, tui.ErrLeft) {
+		return "Adding " + name + " goes on; Refresh shows it once it is there.", nil
+	}
 	if err != nil {
 		return "", err
 	}

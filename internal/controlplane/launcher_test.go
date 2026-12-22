@@ -160,6 +160,7 @@ func TestTheLauncherSidebarShowsEachWorkspacesState(t *testing.T) {
 			{Workspace: cpstore.Workspace{ID: "wa", Name: "api"}, Lease: &cpstore.Lease{State: cpstore.LeaseRunning}, Machine: "desktop", Linked: true, Session: "busy", Pending: 2},
 			{Workspace: cpstore.Workspace{ID: "wb", Name: "web"}, Lease: &cpstore.Lease{State: cpstore.LeaseRunning}, Machine: "box"},
 			{Workspace: cpstore.Workspace{ID: "wc", Name: "docs"}},
+			{Workspace: cpstore.Workspace{ID: "wd", Name: "cli"}, Lease: &cpstore.Lease{State: cpstore.LeaseRunning}, Machine: "desktop", Linked: true, Session: "waiting"},
 		},
 		Conversations: map[string][]cpstore.Conversation{"wa": {
 			{ID: "c1", UpdatedAt: now.Add(-3 * time.Hour).Unix()},
@@ -167,7 +168,7 @@ func TestTheLauncherSidebarShowsEachWorkspacesState(t *testing.T) {
 		}},
 	}
 	l, _ := buildLauncher(d, now)
-	want := []string{"● desktop · working · 2 queued · 2m", "○ box away", "○ not running", "● online · client · runs 1", "○ offline · worker · runs 1"}
+	want := []string{"● desktop · working · 2 queued · 2m", "○ box away", "○ not running", "● desktop · needs you", "● online · client · runs 2", "○ offline · worker · runs 1"}
 	for i, brief := range want {
 		if l.Projects[i].Brief != brief {
 			t.Fatalf("project %d brief = %q, want %q", i, l.Projects[i].Brief, brief)
@@ -175,6 +176,9 @@ func TestTheLauncherSidebarShowsEachWorkspacesState(t *testing.T) {
 	}
 	if l.Projects[0].StatusTone != tui.ToneBusy {
 		t.Fatalf("a working workspace's state is not drawn as busy: %v", l.Projects[0].StatusTone)
+	}
+	if p := l.Projects[3]; p.StatusTone != tui.ToneWarn || !strings.Contains(p.Status, "needs you") {
+		t.Fatalf("a waiting workspace: %q %v", p.Status, p.StatusTone)
 	}
 }
 
