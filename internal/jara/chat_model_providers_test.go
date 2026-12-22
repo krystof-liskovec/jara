@@ -143,7 +143,7 @@ func TestArrowsOpenSessionsAndWorkMenus(t *testing.T) {
 
 func TestModelListKeepsEveryProvidersModels(t *testing.T) {
 	var data []protocol.CodexModel
-	for i := range 14 {
+	for i := range chatModelMaxShown + 2 {
 		id := fmt.Sprintf("gpt-%d", i)
 		data = append(data, protocol.CodexModel{ID: id, Model: id})
 	}
@@ -173,5 +173,24 @@ func TestModelPickerMarksAPendingSwitchApartFromTheRunningModel(t *testing.T) {
 	choices = chatModelPickerChoices(browser, "", "gpt-5.5", 0, "")
 	if choices[1].Description != "gpt-5.5 · current" || choices[2].Description != "gpt-6" {
 		t.Fatalf("no switch %q, %q", choices[1].Description, choices[2].Description)
+	}
+}
+
+// A long list scrolls with the selection in a small terminal.
+func TestLongModelListsScrollToTheSelection(t *testing.T) {
+	term, _ := newTestChatTerminal(t)
+	var models []protocol.CodexModel
+	for i := range 15 {
+		id := fmt.Sprintf("claude/claude-opus-%d", i+1)
+		models = append(models, protocol.CodexModel{ID: id, Model: id, DisplayName: fmt.Sprintf("Claude Opus %d", i+1)})
+	}
+	term.u.models = testModelBrowser(models...)
+	term.u.setEffectiveModel(models[0].ID)
+	typeChatKeys(t, term, "\x1bOQ")
+	for i := range models {
+		if row := chatRowContaining(term.frame(40, 20, time.Now()), models[i].DisplayName); row < 0 {
+			t.Fatalf("%s is selected but not shown", models[i].DisplayName)
+		}
+		typeChatKeys(t, term, "\x1b[B")
 	}
 }

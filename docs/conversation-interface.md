@@ -281,7 +281,10 @@ any time:
 - `/model` (F2) lists Codex models followed by Claude Code entries
   (`claude/opus`, `claude/sonnet`, `claude/haiku`, `claude/fable`), named
   with the version the installed Claude Code runs for each, such as "Claude
-  Opus 5.6". Another version is chosen by ID: `/model claude/claude-opus-5-5`.
+  Opus 5.6". The older versions it offers your account
+  follow, such as `claude/claude-opus-5-5`; one it does not list is chosen by
+  ID. Claude Code learns them as its sessions run, so a new machine may list
+  only the current ones at first.
   F3 offers
   Claude's effort levels, `low` to `max`. A new Claude conversation always
   names its model: the `/default` model, else the `model` in Claude Code's

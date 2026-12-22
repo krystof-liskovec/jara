@@ -66,7 +66,7 @@ type agentRouter struct {
 	codexAccountRead bool     // Codex has answered an account read
 	claudeArgs       []string // per-invocation Claude Code arguments
 	claudeLimits     *claudeRateLimits
-	claudeVersions   map[string]string // the model behind each Claude alias, once listed
+	claudeModels     []protocol.ClaudeModel // what Claude Code lists, once asked
 	threads          map[string]*Thread
 	codexToVirtual   map[string]string
 	approvals        map[string]*claudeSession  // UI request ID -> session awaiting a decision

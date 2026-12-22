@@ -46,25 +46,61 @@ func ClaudeAliases() []string {
 	return out
 }
 
+// ClaudeModel is a model as Claude Code lists it: Value is what --model
+// takes, an alias or the model itself.
+type ClaudeModel struct {
+	Value   string   `json:"value"`
+	Model   string   `json:"resolvedModel"`
+	Efforts []string `json:"supportedEffortLevels"`
+}
+
 // ClaudeModelEntries lists the aliases, named with the version each stands
-// for where versions (alias to model) says so.
-func ClaudeModelEntries(versions map[string]string) []CodexModel {
+// for, and then the other versions, as listed (what Claude Code says) has
+// them.
+func ClaudeModelEntries(listed []ClaudeModel) []CodexModel {
 	if !ClaudeAvailable() {
 		return nil
 	}
-	options := make([]ReasoningEffortOption, 0, len(ClaudeEfforts))
-	for _, effort := range ClaudeEfforts {
-		options = append(options, ReasoningEffortOption{Value: effort, Description: "Claude Code --effort " + effort})
+	efforts := false // an older Claude Code does not say
+	for _, model := range listed {
+		efforts = efforts || len(model.Efforts) > 0
 	}
-	entries := make([]CodexModel, 0, len(claudeModelAliases))
-	for _, alias := range claudeModelAliases {
-		id := ClaudeModelPrefix + alias.alias
-		name := alias.name
-		if version := versions[alias.alias]; version != "" {
-			name = ClaudeModelPrettyName(version)
+	entry := func(value, name string, levels []string) CodexModel {
+		id := ClaudeModelPrefix + value
+		out := CodexModel{ID: id, Model: id, DisplayName: name}
+		for _, effort := range levels {
+			out.SupportedReasoningEfforts = append(out.SupportedReasoningEfforts,
+				ReasoningEffortOption{Value: effort, Description: "Claude Code --effort " + effort})
+			if effort == "medium" {
+				out.DefaultReasoningEffort = effort
+			}
 		}
-		entries = append(entries, CodexModel{ID: id, Model: id, DisplayName: name,
-			DefaultReasoningEffort: "medium", SupportedReasoningEfforts: options})
+		return out
+	}
+	levels := func(model ClaudeModel) []string {
+		if efforts {
+			return model.Efforts
+		}
+		return ClaudeEfforts
+	}
+	var entries []CodexModel
+	seen := map[string]bool{}
+	for _, alias := range claudeModelAliases {
+		name, supported := alias.name, ClaudeEfforts
+		for _, model := range listed {
+			if model.Value == alias.alias && model.Model != "" {
+				name, supported = ClaudeModelPrettyName(model.Model), levels(model)
+				seen[model.Model] = true
+			}
+		}
+		entries = append(entries, entry(alias.alias, name, supported))
+	}
+	for _, model := range listed {
+		if !strings.HasPrefix(model.Value, "claude-") || seen[model.Value] || seen[model.Model] || !ValidModelID(ClaudeModelPrefix+model.Value) {
+			continue
+		}
+		seen[model.Value] = true
+		entries = append(entries, entry(model.Value, ClaudeModelPrettyName(model.Value), levels(model)))
 	}
 	return entries
 }
@@ -72,8 +108,9 @@ func ClaudeModelEntries(versions map[string]string) []CodexModel {
 // MergeModels shapes a page of Codex's model list for the picker: Codex's
 // own entries stay only while Codex is signed in, and Claude entries join
 // the final page only while Claude Code is, so an agent without a login
-// offers nothing to choose. versions names the Claude entries.
-func MergeModels(result json.RawMessage, codex, claude bool, versions map[string]string) json.RawMessage {
+// offers nothing to choose. listed is what Claude
+// Code says of its models.
+func MergeModels(result json.RawMessage, codex, claude bool, listed []ClaudeModel) json.RawMessage {
 	var page map[string]json.RawMessage
 	if json.Unmarshal(result, &page) != nil {
 		return result
@@ -85,7 +122,7 @@ func MergeModels(result json.RawMessage, codex, claude bool, versions map[string
 	var cursor *string
 	_ = json.Unmarshal(page["nextCursor"], &cursor)
 	if claude && (cursor == nil || *cursor == "") {
-		for _, entry := range ClaudeModelEntries(versions) {
+		for _, entry := range ClaudeModelEntries(listed) {
 			encoded, _ := json.Marshal(entry)
 			data = append(data, encoded)
 		}

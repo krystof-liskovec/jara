@@ -41,15 +41,15 @@ func (r *agentRouter) codexSignedIn() bool { return r.codexLent || !r.codexSigne
 
 // listModels asks Codex whether it is signed in, then for its models, so
 // the list offers only agents with a login. Claude Code says first which
-// versions its models are.
+// models it has.
 func (r *agentRouter) listModels(id, params json.RawMessage) error {
 	if !claudeSignedIn() {
 		return r.listModelsNow(id, params)
 	}
 	go func() {
-		versions := claudeModelVersions()
+		listed := listClaudeModels()
 		r.events <- routerEvent{source: "apply", apply: func() {
-			r.claudeVersions = versions
+			r.claudeModels = listed
 			if err := r.listModelsNow(id, params); err != nil {
 				r.fail(id, "could not ask Codex for its models: "+err.Error())
 			}

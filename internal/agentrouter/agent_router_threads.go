@@ -332,7 +332,7 @@ func (r *agentRouter) postProcessCodexResult(call codexCall, result, failure jso
 	}
 	switch call.method {
 	case "model/list":
-		return protocol.MergeModels(result, r.codexSignedIn(), claudeSignedIn(), r.claudeVersions)
+		return protocol.MergeModels(result, r.codexSignedIn(), claudeSignedIn(), r.claudeModels)
 	case "thread/start", "thread/resume":
 		var response struct {
 			Thread struct {

@@ -12,7 +12,7 @@ import (
 
 const (
 	chatModelMaxPages = 2
-	chatModelMaxShown = 12 // per provider, so Claude Code's entries after Codex's still fit
+	chatModelMaxShown = 30 // per provider, so Claude Code's entries after Codex's still fit
 )
 
 type chatModelBrowser struct {
@@ -180,7 +180,7 @@ func (b *chatModelBrowser) render() string {
 		}
 	}
 	if b.more {
-		out.WriteString("Showing the first 12 models; use /model ID to select another model.\n")
+		fmt.Fprintf(&out, "Showing the first %d models; use /model ID to select another model.\n", chatModelMaxShown)
 	}
 	if b.incomplete {
 		out.WriteString("Model list is incomplete.\n")

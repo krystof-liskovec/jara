@@ -56,7 +56,13 @@ func Log(kind, text string) {
 func fakeClaudeModels() {
 	_, _ = io.ReadAll(os.Stdin)
 	Log("claude-models", "")
-	models := []any{map[string]any{"value": "opus", "resolvedModel": "claude-opus-5-6"}, map[string]any{"value": "haiku", "resolvedModel": "claude-haiku-5-5"}}
+	model := func(value, resolved string, efforts ...string) any {
+		return map[string]any{"value": value, "resolvedModel": resolved, "supportedEffortLevels": efforts}
+	}
+	models := []any{model("default", "claude-opus-5-6", "low", "medium", "high", "xhigh", "max"),
+		model("opus", "claude-opus-5-6", "low", "medium", "high", "xhigh", "max"), model("haiku", "claude-haiku-5-5", "low", "medium", "high"),
+		model("claude-opus-5-6", "claude-opus-5-6", "low"), model("claude-opus-5-5", "claude-opus-5-5", "low", "medium", "high", "max"),
+		model("claude-haiku-4-5-20251001", "claude-haiku-4-5-20251001")}
 	_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success",
 		"request_id": "jara-models", "response": map[string]any{"models": models}}})
 }
