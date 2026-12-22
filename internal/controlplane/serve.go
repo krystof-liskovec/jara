@@ -167,6 +167,7 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 		listener.Close()
 	}()
 	_ = os.Remove(filepath.Join(home, "upgrading"))
+	s.resumeContinuing(ctx)
 	go s.homeLoop(ctx)
 	go s.updateLoop(ctx)
 	go s.agentLoop(ctx)

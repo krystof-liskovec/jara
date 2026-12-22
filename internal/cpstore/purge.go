@@ -56,6 +56,7 @@ func (s *Store) PurgeWorkspace(ctx context.Context, workspace string) (int, erro
 			`DELETE FROM conversations WHERE workspace = ?`,
 			`DELETE FROM checkpoints WHERE workspace = ?`,
 			`DELETE FROM work WHERE workspace = ?`,
+			`DELETE FROM continuations WHERE workspace = ?`,
 			`DELETE FROM mcp_servers WHERE scope = ?`,
 		} {
 			if _, err = tx.Exec(q, workspace); err != nil {

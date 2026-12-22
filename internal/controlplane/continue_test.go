@@ -59,3 +59,65 @@ func TestWaitingWorkIsLeftOnceSomeoneActs(t *testing.T) {
 		})
 	}
 }
+
+// After a restart the stored work is tried again, unless its workspace was
+// started or deleted meanwhile.
+func TestWaitingWorkOutlivesARestart(t *testing.T) {
+	defer func(d time.Duration) { continueRetry = d }(continueRetry)
+	continueRetry = 10 * time.Millisecond
+	ctx := context.Background()
+	stored := func(s *Server) int { all, _ := s.store.Continuations(ctx); return len(all) }
+
+	s, one, _, w := checkpointServer(t)
+	base, stop := context.WithCancel(ctx)
+	s.base, s.beat = base, 10*time.Millisecond
+	s.continueWork(base, w, movedNote, "fail over")
+	time.Sleep(50 * time.Millisecond)
+	stop()
+	eventually(t, "the attempts end", func() bool { return !continuingNow(s, w.ID) })
+	if stored(s) != 1 {
+		t.Fatal("the control plane's stop forgot the work")
+	}
+
+	next := &Server{base: ctx, store: s.store, home: s.home, log: s.log, beat: s.beat, links: map[string]*link{}, sessions: s.sessions}
+	next.resumeContinuing(ctx)
+	if !continuingNow(next, w.ID) {
+		t.Fatal("the next control plane does not go on with it")
+	}
+	if err := next.stop(ctx, w.ID); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the attempts end", func() bool { return !continuingNow(next, w.ID) })
+	if stored(next) != 0 {
+		t.Fatal("work the owner stopped is still stored")
+	}
+
+	// An attempt the stop cut short is made again; a session that runs since
+	// is left alone.
+	for state, want := range map[string]bool{cpstore.LeasePreparing: true, cpstore.LeaseRunning: false} {
+		old, _ := s.store.Lease(ctx, w.ID)
+		if err := s.store.PutContinuation(ctx, cpstore.Continuation{Workspace: w.ID, Note: "go on", Epoch: old.Epoch, Since: time.Now().Unix()}); err != nil {
+			t.Fatal(err)
+		}
+		lease, err := s.store.Grant(ctx, w.ID, one.machine.ID, true, "owner")
+		if err == nil && state == cpstore.LeaseRunning {
+			err = s.store.SetLeaseState(ctx, w.ID, one.machine.ID, lease.Epoch, state, "")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		next.resumeContinuing(ctx)
+		if got := continuingNow(next, w.ID); got != want || stored(next) != btoi(want) {
+			t.Fatalf("%s: continuing %v, %d stored", state, got, stored(next))
+		}
+		next.stopContinuing(w.ID)
+		eventually(t, "the attempts end", func() bool { return !continuingNow(next, w.ID) })
+	}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}

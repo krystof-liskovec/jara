@@ -181,6 +181,13 @@ var migrations = []string{
 	);`,
 	// 10: audit rows older than a year are deleted by time.
 	`CREATE INDEX audit_at ON audit (at);`,
+	// 11: interrupted work that waits for a worker, kept over a restart.
+	`CREATE TABLE continuations (
+		workspace TEXT PRIMARY KEY REFERENCES workspaces (id),
+		note TEXT NOT NULL,
+		epoch INTEGER NOT NULL,
+		since INTEGER NOT NULL
+	);`,
 }
 
 // SchemaVersion is the schema this build writes.

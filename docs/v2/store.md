@@ -119,6 +119,7 @@ outside the store, in their own volume (`/var/lib/jara-ssh` in the image).
 | `conversations` | `id*` (thread id), `workspace`, `title`, `provider`, `model`, `created_at`, `updated_at`, `last_seq`, `forked_from`, `fork_seq`, `archived` |
 | `event_segments` | `conversation*`, `number*`, `first_seq`, `last_seq`, `path`, `closed`, `sha256` |
 | `work` | `workspace*`, `schedules` (the session daemon's queued and scheduled prompts, JSON), `crunch` (its `/crunch` task, JSON), `epoch`, `updated_at` |
+| `continuations` | `workspace*`, `note` (the prompt that continues it), `epoch` (the lease after the latest attempt), `since`: interrupted work waiting for a worker (migration 11) |
 
 Event line format (one per line in a segment):
 

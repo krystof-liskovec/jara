@@ -24,38 +24,94 @@ const sessionEnded = "the session ended"
 // that fails it returns and goes on trying in the background, until ctx
 // ends. why names the occasion in the log.
 func (s *Server) continueWork(ctx context.Context, w cpstore.Workspace, note, why string) {
-	ctx, cancel := context.WithCancel(ctx)
-	s.mu.Lock()
-	if s.continuing == nil {
-		s.continuing = map[string]context.CancelFunc{}
-	}
-	_, already := s.continuing[w.ID]
-	if !already {
-		s.continuing[w.ID] = cancel
-	}
-	s.mu.Unlock()
-	if already {
-		cancel()
+	ctx, done, ok := s.beginContinuing(ctx, w.ID)
+	if !ok {
 		return
 	}
-	done := func() {
-		s.mu.Lock()
-		delete(s.continuing, w.ID)
-		s.mu.Unlock()
-		cancel()
-	}
+	c := cpstore.Continuation{Workspace: w.ID, Note: note, Since: time.Now().Unix()}
+	last, _ := s.store.Lease(ctx, w.ID)
+	s.keepContinuation(ctx, &c, last)
 	last, err := s.continueOnce(ctx, w, note)
 	if err == nil {
 		done()
 		return
 	}
+	s.keepContinuation(ctx, &c, last)
 	s.log.Printf("%s of %s: %v; trying again until it runs", why, w.Name, err)
 	go func() {
 		defer done()
-		if why := s.retryWork(ctx, w, note, last, err.Error()); why != "" {
-			s.log.Printf("%s: no longer looking for a worker: %s", w.Name, why)
-		}
+		s.retryWork(ctx, w, c, last, err.Error(), continueRetry)
 	}()
+}
+
+// resumeContinuing goes on with the work that waited for a worker when the
+// control plane stopped. The machines have the time to link again first: one
+// of them may still run the session.
+func (s *Server) resumeContinuing(ctx context.Context) {
+	waiting, err := s.store.Continuations(ctx)
+	if err != nil {
+		s.log.Printf("read the work waiting for a worker: %v", err)
+		return
+	}
+	for _, c := range waiting {
+		w, err := s.store.Workspace(ctx, c.Workspace)
+		lease, leaseErr := s.store.Lease(ctx, c.Workspace)
+		if err == nil && leaseErr == nil && lease.State == cpstore.LeasePreparing {
+			// An attempt the stop cut short.
+			_ = s.store.SetLeaseState(ctx, w.ID, lease.Machine, lease.Epoch, cpstore.LeaseReleased, "the control plane restarted")
+			lease.State, c.Epoch = cpstore.LeaseReleased, lease.Epoch
+		}
+		if err != nil || leaseErr != nil || lease.Epoch != c.Epoch {
+			_ = s.store.DeleteContinuation(ctx, c.Workspace) // it was deleted, or runs
+			continue
+		}
+		ctx, done, ok := s.beginContinuing(ctx, w.ID)
+		if !ok {
+			continue
+		}
+		s.keepContinuation(ctx, &c, lease)
+		s.log.Printf("%s still waits for a worker", w.Name)
+		go func() {
+			defer done()
+			s.retryWork(ctx, w, c, lease, "", max(s.offline, continueRetry))
+		}()
+	}
+}
+
+// beginContinuing marks workspace as one whose work waits for a worker;
+// done ends that. It is not ok when it is one already.
+func (s *Server) beginContinuing(parent context.Context, workspace string) (ctx context.Context, done func(), ok bool) {
+	ctx, cancel := context.WithCancel(parent)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.continuing == nil {
+		s.continuing = map[string]context.CancelFunc{}
+	}
+	if _, already := s.continuing[workspace]; already {
+		cancel()
+		return nil, nil, false
+	}
+	s.continuing[workspace] = cancel
+	return ctx, func() {
+		if s.base == nil || s.base.Err() == nil { // else the next start goes on with it
+			if err := s.store.DeleteContinuation(context.WithoutCancel(ctx), workspace); err != nil {
+				s.log.Printf("forget the work that waited for a worker: %v", err)
+			}
+		}
+		s.mu.Lock()
+		delete(s.continuing, workspace)
+		s.mu.Unlock()
+		cancel()
+	}, true
+}
+
+// keepContinuation stores c, whose workspace has the lease last, for a
+// restart of the control plane.
+func (s *Server) keepContinuation(ctx context.Context, c *cpstore.Continuation, last cpstore.Lease) {
+	c.Epoch = last.Epoch
+	if err := s.store.PutContinuation(ctx, *c); err != nil && ctx.Err() == nil {
+		s.log.Printf("keep the work waiting for a worker: %v", err)
+	}
 }
 
 // continueOnce tries to start w, and returns its lease as that left it.
@@ -69,11 +125,18 @@ func (s *Server) continueOnce(ctx context.Context, w cpstore.Workspace, note str
 	return lease, err
 }
 
-// retryWork tries until w runs (it returns "") or there is a reason to
-// stop. last is w's lease after the latest attempt, by which it notices
-// that someone else started or stopped w since.
-func (s *Server) retryWork(ctx context.Context, w cpstore.Workspace, note string, last cpstore.Lease, failure string) string {
-	started, wait := time.Now(), continueRetry
+// retryWork tries until w runs or there is a reason to stop, which it logs.
+func (s *Server) retryWork(ctx context.Context, w cpstore.Workspace, c cpstore.Continuation, last cpstore.Lease, failure string, wait time.Duration) {
+	if why := s.retryUntil(ctx, w, c, last, failure, wait); why != "" {
+		s.log.Printf("%s: no longer looking for a worker: %s", w.Name, why)
+	}
+}
+
+// retryUntil returns "" once w runs, or why it stopped trying. last is w's
+// lease after the latest attempt, by which it notices that someone else
+// started or stopped w since; the next one is after wait.
+func (s *Server) retryUntil(ctx context.Context, w cpstore.Workspace, c cpstore.Continuation, last cpstore.Lease, failure string, wait time.Duration) string {
+	started := time.Unix(c.Since, 0)
 	var back time.Time // since when the lease's machine is linked again
 	for {
 		pause := wait
@@ -114,15 +177,16 @@ func (s *Server) retryWork(ctx context.Context, w cpstore.Workspace, note string
 			return lease.Reason
 		}
 		back = time.Time{}
-		last, err = s.continueOnce(ctx, w, note)
+		last, err = s.continueOnce(ctx, w, c.Note)
 		if err == nil {
 			return ""
 		}
+		s.keepContinuation(ctx, &c, last)
 		if err.Error() != failure {
 			failure = err.Error()
 			s.log.Printf("%s: %s; still trying", w.Name, failure)
 		}
-		wait = min(wait*2, continueRetryMax)
+		wait = min(max(wait, continueRetry)*2, continueRetryMax)
 	}
 }
 
