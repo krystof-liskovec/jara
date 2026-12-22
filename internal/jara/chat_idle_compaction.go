@@ -134,6 +134,7 @@ type chatIdleCompactor struct {
 	idleSince  time.Time // zero while a turn runs or after a compaction
 	requestID  string    // the compaction request awaiting its response
 	compacting bool      // the compaction turn has not completed yet
+	compacted  string    // the conversation being compacted, which may no longer be the open one
 	sequence   int
 	now        func() time.Time
 	config     func() chatIdleCompactConfig
@@ -161,6 +162,14 @@ func (c *chatIdleCompactor) observe(message appMessage, conversation string) {
 	defer c.mu.Unlock()
 	if conversation != c.thread {
 		c.thread, c.used, c.window, c.idleSince = conversation, 0, 0, time.Time{}
+	}
+	if c.compacting && c.compacted != conversation {
+		// Another conversation was opened meanwhile; the compaction still
+		// ends with its own turn.
+		if message.Method == "turn/completed" && chatMessageThread(message) == c.compacted {
+			c.compacting = false
+			return
+		}
 	}
 	if len(message.ID) > 0 && message.Method == "" {
 		if c.requestID != "" && string(message.ID) == fmt.Sprintf("%q", c.requestID) {
@@ -193,13 +202,22 @@ func (c *chatIdleCompactor) observe(message appMessage, conversation string) {
 	case "turn/started":
 		c.idleSince = time.Time{}
 	case "turn/completed":
-		if c.compacting {
+		if c.compacting && c.compacted == conversation {
 			// The usage reported during compaction is the old context's.
 			c.compacting, c.used = false, 0
 			return
 		}
 		c.idleSince = c.now()
 	}
+}
+
+// chatMessageThread is the conversation a notification is about.
+func chatMessageThread(message appMessage) string {
+	var params struct {
+		ThreadID string `json:"threadId"`
+	}
+	_ = json.Unmarshal(message.Params, &params)
+	return params.ThreadID
 }
 
 func (c *chatIdleCompactor) largeLocked() bool {
@@ -250,7 +268,7 @@ func (c *chatIdleCompactor) tick(input io.Writer, inputMu *sync.Mutex, agent str
 		c.mu.Unlock()
 		return nil // a turn started meanwhile
 	}
-	c.requestID, c.idleSince = requestID, time.Time{}
+	c.requestID, c.compacted, c.idleSince = requestID, thread, time.Time{}
 	c.mu.Unlock()
 	if c.begin != nil {
 		c.begin(requestID, notice)

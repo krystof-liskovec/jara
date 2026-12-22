@@ -182,3 +182,27 @@ func TestChatDaemonTracksConversationAgent(t *testing.T) {
 		t.Fatalf("turn model %q", model)
 	}
 }
+
+// Opening another conversation during a compaction does not leave the
+// session waiting for it forever.
+func TestIdleCompactionEndsWhileAnotherConversationIsOpen(t *testing.T) {
+	now := time.Unix(1_000, 0)
+	c := newTestIdleCompactor(&now, chatIdleCompactConfig{})
+	var input bytes.Buffer
+	var inputMu sync.Mutex
+	c.observe(idleCompactMessage(t, `{"method":"thread/tokenUsage/updated","params":{"threadId":"t1","tokenUsage":{"last":{"totalTokens":150000},"modelContextWindow":256000}}}`), "t1")
+	c.observe(idleCompactMessage(t, `{"method":"turn/completed","params":{"threadId":"t1"}}`), "t1")
+	now = now.Add(time.Hour)
+	if err := c.tick(&input, &inputMu, "codex", func() bool { return false }); err != nil || input.Len() == 0 {
+		t.Fatalf("no compaction: %v", err)
+	}
+	c.observe(idleCompactMessage(t, `{"id":"jara-idle-compact-1","result":{}}`), "t2") // t2 was opened
+	c.observe(idleCompactMessage(t, `{"method":"turn/completed","params":{"threadId":"t2"}}`), "t2")
+	if !c.running() {
+		t.Fatal("another conversation's turn ended the compaction")
+	}
+	c.observe(idleCompactMessage(t, `{"method":"turn/completed","params":{"threadId":"t1"}}`), "t2")
+	if c.running() {
+		t.Fatal("still running after its turn completed")
+	}
+}
