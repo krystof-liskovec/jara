@@ -130,6 +130,17 @@ func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo c
 		}
 		// A folder already there (a client's, unchanged) is left as it is.
 		if !repo.MatchesNow(snapshot, now) {
+			// Restore moves the checkpoint's branch, which may hold commits
+			// of the user's while another branch is checked out.
+			lost, err := repo.LostBranch(snapshot, now)
+			if err != nil {
+				return err
+			}
+			if lost.Head != "" && lost.Head != handedOver.Head {
+				if err = c.setAside(ctx, p.Workspace, p.Epoch, repo, from.Seq, lost); err != nil {
+					return err
+				}
+			}
 			if err = repo.Restore(snapshot); err != nil {
 				return fmt.Errorf("restore checkpoint %d: %w", from.Seq, err)
 			}
@@ -157,7 +168,14 @@ func (c *checkpointer) setAside(ctx context.Context, workspace string, epoch int
 	name := fmt.Sprintf("%d-%d", epoch, time.Now().UnixMilli())
 	local := "refs/jara/aside/" + name
 	if c.visible {
-		local = "refs/heads/jara/aside-" + time.Now().Format("20060102-150405")
+		base := "refs/heads/jara/aside-" + time.Now().Format("20060102-150405")
+		local = base
+		for n := 2; ; n++ { // another may have been kept this second
+			if _, err := repo.Git("rev-parse", "--verify", "--quiet", local); err != nil {
+				break
+			}
+			local = fmt.Sprintf("%s-%d", base, n)
+		}
 	}
 	if _, err = repo.Git("update-ref", local, s.Commit); err != nil {
 		return fmt.Errorf("set aside the work here: %w", err)

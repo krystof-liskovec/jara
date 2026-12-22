@@ -60,6 +60,12 @@ func TestAWorkspaceReturnsHomeAfterFailover(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(build.data, "workspaces", added.Workspace, "from-worker.txt"), []byte("worker\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
+	// A commit on the workspace's branch, which is then not checked out.
+	main := gitIn(t, checkout, "branch", "--show-current")
+	gitIn(t, checkout, "branch", "side")
+	gitIn(t, checkout, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "only here")
+	commit := gitIn(t, checkout, "rev-parse", "HEAD")
+	gitIn(t, checkout, "checkout", "-q", "side")
 	if err = os.WriteFile(filepath.Join(checkout, "laptop-only.txt"), []byte("laptop\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -75,11 +81,22 @@ func TestAWorkspaceReturnsHomeAfterFailover(t *testing.T) {
 	if _, err = os.Stat(filepath.Join(checkout, "laptop-only.txt")); err == nil {
 		t.Fatal("the laptop's own work was not set aside")
 	}
-	branches := gitIn(t, checkout, "branch", "--list", "jara/aside-*", "--format=%(refname:short)")
-	if branches == "" || strings.Contains(branches, "\n") {
+	if got := gitIn(t, checkout, "branch", "--show-current"); got != main {
+		t.Fatalf("on branch %q, not %q", got, main)
+	}
+	kept := gitIn(t, checkout, "branch", "--list", "jara/aside-*", "--contains", commit, "--format=%(refname:short)")
+	if kept == "" || strings.Contains(kept, "\n") {
+		t.Fatalf("the commit on %s is kept on %q", main, kept)
+	}
+	branches := strings.Fields(gitIn(t, checkout, "branch", "--list", "jara/aside-*", "--format=%(refname:short)"))
+	if len(branches) != 2 {
 		t.Fatalf("aside branches: %q", branches)
 	}
-	if got := gitIn(t, checkout, "show", branches+":laptop-only.txt"); got != "laptop" {
+	files := branches[0]
+	if files == kept {
+		files = branches[1]
+	}
+	if got := gitIn(t, checkout, "show", files+":laptop-only.txt"); got != "laptop" {
 		t.Fatalf("the set-aside branch has %q", got)
 	}
 	if ws := status(); ws.HomeClient == "" {

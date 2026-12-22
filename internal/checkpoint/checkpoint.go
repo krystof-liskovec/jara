@@ -207,6 +207,39 @@ func (r Repo) StaleNow(s, now Snapshot) (bool, error) {
 	return status != "" && now.Tree != s.Tree, nil
 }
 
+// LostBranch returns the tip of s's branch here when restoring s would
+// leave commits on it that no other branch has: the user committed to it,
+// then checked out another. now is the checkout as Look read it; a branch
+// that is checked out is StaleNow's to judge. The snapshot is empty when
+// nothing would be lost.
+func (r Repo) LostBranch(s, now Snapshot) (Snapshot, error) {
+	if s.Branch == "" || s.Branch == now.Branch {
+		return Snapshot{}, nil
+	}
+	ref := "refs/heads/" + s.Branch
+	tip, err := r.git(nil, "for-each-ref", "--format=%(objectname)", ref)
+	if err != nil || tip == "" {
+		return Snapshot{}, err
+	}
+	if _, err = r.git(nil, "merge-base", "--is-ancestor", tip, s.Commit); err == nil {
+		return Snapshot{}, nil
+	}
+	holders, err := r.git(nil, "for-each-ref", "--contains", tip, "--format=%(refname)", "refs/heads", "refs/remotes")
+	if err != nil {
+		return Snapshot{}, err
+	}
+	for _, holder := range strings.Fields(holders) {
+		if holder != ref {
+			return Snapshot{}, nil
+		}
+	}
+	tree, err := r.git(nil, "rev-parse", tip+"^{tree}")
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return Snapshot{Head: tip, Branch: s.Branch, Tree: tree}, nil
+}
+
 // Restore makes root's checkout match s: its branch at s.Head, the working
 // tree as s recorded it, and the index as it was: staged changes staged,
 // the rest unstaged. root must be a checkout Jara owns, with s.Commit
