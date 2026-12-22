@@ -114,6 +114,10 @@ func chatApprovalKey(u *chatUI, editor *chatEditor, input chatEditorInput) strin
 // tapSuggestion chooses a menu entry as Enter would after selecting it.
 func (t *chatTerminal) tapSuggestion(index int) (done bool, err error) {
 	choices := t.suggestions()
+	if index >= 0 && index < len(choices) && choices[index].Pinned && t.picker.active() {
+		t.picker.stepEffort(t.u, 1, true)
+		return false, nil
+	}
 	if index < 0 || index >= len(choices) || choices[index].Total == 0 {
 		return false, nil // a heading, not a choice
 	}

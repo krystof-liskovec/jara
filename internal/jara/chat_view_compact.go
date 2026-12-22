@@ -70,9 +70,8 @@ func renderCompactChatView(model chatViewModel, width, height int, palette menuP
 		frame.Lines[row] = paintChatViewLine(fitChatView(line.text, width), line.kind, "", false, width, palette, color)
 		row++
 	}
-	choiceStart := chatCompletionWindow(model.Suggestions, completionRows)
-	for index := 0; index < completionRows; index++ {
-		choice := model.Suggestions[choiceStart+index]
+	for _, index := range chatMenuWindow(model.Suggestions, completionRows) {
+		choice := model.Suggestions[index]
 		text := "  " + textutil.SanitizeText(choice.Value)
 		if choice.Description != "" {
 			text += "  ·  " + textutil.SanitizeText(choice.Description)

@@ -120,6 +120,8 @@ type CodexModel struct {
 	ID                        string                  `json:"id"`
 	Model                     string                  `json:"model"`
 	DisplayName               string                  `json:"displayName"`
+	Description               string                  `json:"description,omitempty"`
+	Older                     bool                    `json:"jaraOlder,omitempty"` // the picker lists it under "More models"
 	Hidden                    bool                    `json:"hidden"`
 	IsDefault                 bool                    `json:"isDefault"`
 	DefaultReasoningEffort    string                  `json:"defaultReasoningEffort"`

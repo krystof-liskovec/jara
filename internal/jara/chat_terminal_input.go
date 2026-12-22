@@ -216,6 +216,9 @@ func (t *chatTerminal) handlePickerKey(input chatEditorInput) bool {
 	if !t.picker.active() {
 		return false
 	}
+	if input.Key == chatEditorLeft && t.picker.stepEffort(t.u, -1, false) || input.Key == chatEditorRight && t.picker.stepEffort(t.u, 1, false) {
+		return true
+	}
 	input = chatMenuArrow(input)
 	if input.Key == chatEditorDelete && (t.picker.deleteListEntry(t.u) || t.picker.cancelScheduledEntry(t.u)) {
 		return true

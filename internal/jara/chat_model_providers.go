@@ -68,6 +68,7 @@ func (p *chatTerminalPicker) selectModel(u *chatUI, index int) {
 		return
 	}
 	p.selected = max(0, slices.Index(chatProviderModels(models, p.provider), index))
+	p.older = index >= 0 && models[index].Older
 }
 
 // chooseModel opens the selected provider, or picks the selected model: for
@@ -86,7 +87,9 @@ func (p *chatTerminalPicker) chooseModel(u *chatUI) error {
 		return nil
 	}
 	indexes := chatProviderModels(u.models.models, p.provider)
-	if p.selected >= len(indexes) {
+	if p.selected >= len(indexes) { // "More models"
+		p.older = true
+		p.selected = max(0, slices.IndexFunc(indexes, func(index int) bool { return u.models.models[index].Older }))
 		return nil
 	}
 	if kind := p.kind; kind != "model" {
@@ -100,7 +103,7 @@ func (p *chatTerminalPicker) chooseModel(u *chatUI) error {
 		}
 		return u.setChatDefaultModel(id)
 	}
-	if err := u.chooseChatModel(strconv.Itoa(indexes[p.selected] + 1)); err != nil {
+	if err := u.chooseChatModelAt(strconv.Itoa(indexes[p.selected]+1), p.effort); err != nil {
 		return err
 	}
 	p.close()
@@ -121,7 +124,7 @@ func (p *chatTerminalPicker) back(u *chatUI) bool {
 	if len(providers) < 2 {
 		return false
 	}
-	p.selected, p.provider = max(0, slices.Index(providers, p.provider)), ""
+	p.selected, p.provider, p.older = max(0, slices.Index(providers, p.provider)), "", false
 	return true
 }
 

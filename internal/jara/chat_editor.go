@@ -48,6 +48,8 @@ type chatCompletionChoice struct {
 	Selected    bool
 	Index       int
 	Total       int
+	Search      string // found by a search though not shown
+	Pinned      bool   // the last row, shown however far the list scrolls
 }
 
 const (

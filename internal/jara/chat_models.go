@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"krystof.liskovec/jara/internal/protocol"
+	"krystof.liskovec/jara/internal/textutil"
 )
 
 const (
@@ -313,7 +314,11 @@ func (u *chatUI) printChatModels() {
 	}
 }
 
-func (u *chatUI) chooseChatModel(value string) error {
+func (u *chatUI) chooseChatModel(value string) error { return u.chooseChatModelAt(value, "") }
+
+// chooseChatModelAt chooses a model and the reasoning effort for it, or the
+// level closest to the current one for "".
+func (u *chatUI) chooseChatModelAt(value, wanted string) error {
 	if !u.threadReady {
 		return fmt.Errorf("open a conversation before selecting its model")
 	}
@@ -327,10 +332,7 @@ func (u *chatUI) chooseChatModel(value string) error {
 	}
 	effort := ""
 	if catalogModel := u.modelByID(model); catalogModel != nil {
-		effort = u.nextReasoning
-		if effort == "" {
-			effort = u.effectiveReasoning
-		}
+		effort = textutil.FirstNonEmpty(wanted, u.nextReasoning, u.effectiveReasoning)
 		if !chatSupportsReasoning(catalogModel, effort) {
 			effort = chatNearestReasoning(catalogModel, effort)
 		}

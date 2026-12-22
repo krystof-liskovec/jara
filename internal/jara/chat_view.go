@@ -83,6 +83,9 @@ const chatQueueViewRowLimit = 8
 // chatMenuRows is the most rows a menu above the input box takes.
 const chatMenuRows = 10
 
+// chatNarrowMenu is the width below which a menu gives names more room.
+const chatNarrowMenu = 60
+
 // chatPromptMarker starts the input prompt.
 const chatPromptMarker = "❯"
 
@@ -278,14 +281,18 @@ func renderChatView(model chatViewModel, width, height int, palette menuPalette,
 // values in one column and their descriptions aligned in the next, and
 // returns the row below it.
 func paintChatSuggestions(frame *chatFrame, row int, suggestions []chatCompletionChoice, rows, width int, palette menuPalette, color bool) int {
-	choiceStart := chatCompletionWindow(suggestions, rows)
+	shown := chatMenuWindow(suggestions, rows)
 	column := 0
-	for i := 0; i < rows; i++ {
-		column = max(column, uniseg.StringWidth(textutil.SanitizeText(suggestions[choiceStart+i].Value)))
+	for _, index := range shown {
+		column = max(column, uniseg.StringWidth(textutil.SanitizeText(suggestions[index].Value)))
 	}
-	column = min(column, max(8, (width-8)/2))
-	for i := 0; i < rows; i++ {
-		choice := suggestions[choiceStart+i]
+	room := (width - 8) / 2
+	if width < chatNarrowMenu { // a name cut off says less than a description
+		room = (width - 8) * 3 / 4
+	}
+	column = min(column, max(8, room))
+	for _, index := range shown {
+		choice := suggestions[index]
 		value := fitChatView(textutil.SanitizeText(choice.Value), column)
 		text := "  " + value
 		if choice.Description != "" {
@@ -296,7 +303,7 @@ func paintChatSuggestions(frame *chatFrame, row int, suggestions []chatCompletio
 			marker = "› "
 		}
 		frame.Lines[row] = paintChatViewLine(marker+fitChatView(text, width-4), "completion", "", choice.Selected, width, palette, color)
-		frame.Targets = append(frame.Targets, chatTapTarget{row: row, from: 0, to: width, action: "suggestion:" + strconv.Itoa(choiceStart+i)})
+		frame.Targets = append(frame.Targets, chatTapTarget{row: row, from: 0, to: width, action: "suggestion:" + strconv.Itoa(index)})
 		row++
 	}
 	return row
@@ -304,6 +311,26 @@ func paintChatSuggestions(frame *chatFrame, row int, suggestions []chatCompletio
 
 func centerChatViewText(text string, width int) string {
 	return strings.Repeat(" ", max(0, (width-uniseg.StringWidth(text))/2)) + text
+}
+
+// chatMenuWindow lists which choices the menu's rows show: those around the
+// selection, and a pinned last one.
+func chatMenuWindow(choices []chatCompletionChoice, rows int) []int {
+	last := len(choices) - 1
+	pinned := rows > 1 && len(choices) > rows && choices[last].Pinned
+	listed := choices
+	if pinned {
+		listed, rows = choices[:last], rows-1
+	}
+	start := chatCompletionWindow(listed, rows)
+	var shown []int
+	for index := start; index < min(start+rows, len(listed)); index++ {
+		shown = append(shown, index)
+	}
+	if pinned {
+		shown = append(shown, last)
+	}
+	return shown
 }
 
 func chatCompletionWindow(choices []chatCompletionChoice, rows int) int {

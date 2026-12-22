@@ -16,10 +16,13 @@ type chatTerminalPicker struct {
 	provider string // the model picker's chosen provider; "" lists the providers
 	filter   string // typed to search the rows shown
 	prompt   int    // the rewind picker's chosen prompt, from 1; 0 lists the prompts
+	older    bool   // the model picker shows the older models too
+	effort   string // the reasoning effort set with ←/→ in the model picker
 }
 
 func (p *chatTerminalPicker) request(u *chatUI, kind string) error {
-	p.kind, p.selected, p.provider, p.filter = kind, 0, "", ""
+	p.close()
+	p.kind = kind
 	if u.models != nil && u.models.complete && u.models.failure == "" {
 		p.selectCurrent(u)
 		return nil
@@ -58,14 +61,15 @@ func (p *chatTerminalPicker) sync(u *chatUI) {
 		return
 	}
 	if u.pickerRequested != "" {
-		p.kind, p.selected, p.provider, p.filter = u.pickerRequested, 0, "", ""
+		p.close()
+		p.kind = u.pickerRequested
 		u.pickerRequested = ""
 		p.selectCurrent(u)
 	}
 }
 
 func (p *chatTerminalPicker) close() {
-	p.kind, p.selected, p.provider, p.filter, p.prompt = "", 0, "", "", 0
+	*p = chatTerminalPicker{}
 }
 
 func (p *chatTerminalPicker) active() bool { return p.kind != "" }
@@ -100,9 +104,9 @@ func (p *chatTerminalPicker) listChoices(u *chatUI) []chatCompletionChoice {
 	}
 	switch p.kind {
 	case "model":
-		return chatModelPickerChoices(u.models, u.nextModel, u.effectiveModel, p.selected, p.provider)
+		return p.withEffort(u, p.foldOlder(u, chatModelPickerChoices(u.models, u.nextModel, u.effectiveModel, p.selected, p.provider)))
 	case "default", "fallback":
-		return chatDefaultPickerChoices(u, p.selected, p.kind, p.provider)
+		return p.foldOlder(u, chatDefaultPickerChoices(u, p.selected, p.kind, p.provider))
 	case "reasoning":
 		return chatReasoningPickerChoices(u, p.selected)
 	case "rewind":
@@ -194,21 +198,21 @@ func chatModelPickerChoices(browser *chatModelBrowser, next, current string, sel
 	for index, at := range indexes {
 		model := &browser.models[at]
 		id, label, _ := modelOverride(*model)
-		description := id
+		var marks []string
 		if model.IsDefault {
-			description += " · default"
+			marks = append(marks, "default")
 		}
 		switch {
 		case next != "" && (id == next || model.ID == next):
-			description += " · current" // a switch takes over from the running model
+			marks = append(marks, "current") // a switch takes over from the running model
 		case current != "" && (id == current || model.ID == current) && next != "":
-			description += " · running" // until the switch applies
+			marks = append(marks, "running") // until the switch applies
 		case current != "" && (id == current || model.ID == current):
-			description += " · current"
+			marks = append(marks, "current")
 		}
 		choices = append(choices, chatCompletionChoice{
-			Value: label, Description: description, Selected: index == selected,
-			Index: index, Total: len(indexes),
+			Value: label, Description: chatModelChoiceDescription(model, marks...), Selected: index == selected,
+			Index: index, Total: len(indexes), Search: id,
 		})
 	}
 	if browser.more && provider != protocol.AgentClaude { // further pages list Codex models

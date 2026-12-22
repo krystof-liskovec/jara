@@ -1,6 +1,7 @@
 package jara
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -23,11 +24,12 @@ func (p *chatTerminalPicker) choices(u *chatUI) []chatCompletionChoice {
 	matched := false
 	for _, choice := range all {
 		switch {
+		case choice.Pinned:
 		case choice.Total == 0:
 			if len(shown) == 0 { // the heading shows what is searched
 				choice.Description = "search: " + p.filter
 			}
-		case !tui.Matches(choice.Value+" "+choice.Description, p.filter):
+		case !tui.Matches(choice.Value+" "+choice.Description+" "+choice.Search, p.filter):
 			continue
 		default:
 			matched = true
@@ -35,6 +37,7 @@ func (p *chatTerminalPicker) choices(u *chatUI) []chatCompletionChoice {
 		shown = append(shown, choice)
 	}
 	if !matched {
+		shown = slices.DeleteFunc(shown, func(choice chatCompletionChoice) bool { return choice.Pinned })
 		shown = append(shown, chatCompletionChoice{Value: "Nothing matches", Description: "Esc clears the search"})
 	}
 	return shown

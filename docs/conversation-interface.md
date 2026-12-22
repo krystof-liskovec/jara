@@ -98,7 +98,11 @@ return to the chat. `/resume ID` still opens a specific conversation directly.
 
 `/models` and bare `/model` open an interactive model picker. Use F2 from any
 prompt to open it directly. It lists the providers first, then the chosen
-provider's models; Escape goes back to the providers. `/reasoning` and F3 open
+provider's models; Escape goes back to the providers. ←/→ set the reasoning
+effort for the selected model, shown in the picker's last row (tap that row to
+step through the levels), and Enter applies the model and the effort together.
+A model without the level set gets its closest one. Claude's older versions are
+behind "More models"; a search finds them directly. `/reasoning` and F3 open
 the selected model's supported reasoning choices. Use the arrow keys and Enter
 to choose, or Escape to close. As in Jara's other menus, typing searches the
 picker's rows (Backspace edits the search, Escape clears it) and, while no
@@ -281,12 +285,10 @@ any time:
 - `/model` (F2) lists Codex models followed by Claude Code entries
   (`claude/opus`, `claude/sonnet`, `claude/haiku`, `claude/fable`), named
   with the version the installed Claude Code runs for each, such as "Claude
-  Opus 5.6". The older versions it offers your account
-  follow, such as `claude/claude-opus-5-5`; one it does not list is chosen by
+  Opus 5.6". The older versions it offers your account are under "More
+  models", such as `claude/claude-opus-5-5`; one it does not list is chosen by
   ID. Claude Code learns them as its sessions run, so a new machine may list
-  only the current ones at first.
-  F3 offers
-  Claude's effort levels, `low` to `max`. A new Claude conversation always
+  only the current ones at first. F3 offers Claude's effort levels, `low` to `max`. A new Claude conversation always
   names its model: the `/default` model, else the `model` in Claude Code's
   `settings.json`, else Claude Opus.
 - Picking another model from the same agent changes the model for the next

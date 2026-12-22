@@ -21,6 +21,9 @@ func testModelBrowser(models ...protocol.CodexModel) *chatModelBrowser {
 func pickerRows(term *chatTerminal) string {
 	var rows []string
 	for _, choice := range term.suggestions() {
+		if choice.Pinned {
+			continue // the effort
+		}
 		mark := ""
 		if choice.Selected {
 			mark = ">"
@@ -126,14 +129,19 @@ func TestArrowsOpenSessionsAndWorkMenus(t *testing.T) {
 	if term.sessionPicker {
 		t.Fatal("Left closes the sessions again")
 	}
-	// In the model picker Right chooses like Enter and Left goes back.
+	// Among the providers Right chooses like Enter and Left goes back.
 	typeChatKeys(t, term, "\x1bOQ\x1b[C")
 	if got := pickerRows(term); got != "Codex models|>GPT-5.5" {
 		t.Fatalf("Right opens the provider: %s", got)
 	}
-	typeChatKeys(t, term, "\x1b[D")
+	// There Left and Right set the effort; Escape goes back.
+	typeChatKeys(t, term, "\x1b[D\x1b[C")
+	if got := pickerRows(term); got != "Codex models|>GPT-5.5" {
+		t.Fatalf("Left or Right left the models: %s", got)
+	}
+	term.handlePickerKey(chatEditorInput{Key: chatEditorEscape})
 	if got := pickerRows(term); got != "Choose a provider|>Codex|Claude Code" {
-		t.Fatalf("Left goes back: %s", got)
+		t.Fatalf("Escape goes back: %s", got)
 	}
 	typeChatKeys(t, term, "\x1b[D")
 	if term.picker.active() || term.sessionPicker {

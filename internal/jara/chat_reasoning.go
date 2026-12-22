@@ -34,8 +34,8 @@ func chatSupportsReasoning(model *protocol.CodexModel, effort string) bool {
 }
 
 // chatReasoningOrder ranks effort levels across providers: Codex offers
-// minimal and Claude Code offers max, so the scale spans both.
-var chatReasoningOrder = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+// minimal, ultra and persistent beside the levels both have.
+var chatReasoningOrder = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"}
 
 // chatNearestReasoning keeps the effort when the model supports it and
 // otherwise picks the closest supported level, preferring the lower one on a
@@ -225,7 +225,7 @@ func chatReasoningEffortLabel(value string) string {
 		return "Maximum"
 	case "none":
 		return "None"
-	case "low", "medium", "high", "minimal", "ultra":
+	case "low", "medium", "high", "minimal", "ultra", "persistent":
 		return strings.ToUpper(value[:1]) + value[1:]
 	default:
 		return value

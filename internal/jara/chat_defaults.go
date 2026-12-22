@@ -149,6 +149,10 @@ func (u *chatUI) modelName(model string) string {
 func chatDefaultPickerChoices(u *chatUI, selected int, kind, provider string) []chatCompletionChoice {
 	choices := chatModelPickerChoices(u.models, "", "", selected, provider)
 	current := u.pickerCurrentChoice(kind)
+	var indexes []int
+	if u.models != nil {
+		indexes = chatProviderModels(u.models.models, provider)
+	}
 	for index := range choices {
 		choice := &choices[index]
 		if choice.Total == 0 {
@@ -161,10 +165,11 @@ func chatDefaultPickerChoices(u *chatUI, selected int, kind, provider string) []
 			}
 			continue
 		}
-		id, _, _ := modelOverride(u.models.models[choice.Index])
-		choice.Description = strings.TrimSuffix(choice.Description, " · default")
-		if id == current {
-			choice.Description += " · " + kind
+		model := &u.models.models[indexes[choice.Index]]
+		if id, _, _ := modelOverride(*model); id == current {
+			choice.Description = chatModelChoiceDescription(model, kind)
+		} else {
+			choice.Description = chatModelChoiceDescription(model)
 		}
 	}
 	return choices
