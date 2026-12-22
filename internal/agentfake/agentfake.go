@@ -28,7 +28,9 @@ func ServeIfRequested() {
 		fmt.Println("fake-agent " + cmp.Or(os.Getenv("JARA_FAKE_AGENT_VERSION"), "0.0.0"))
 		os.Exit(0)
 	}
-	if slices.Contains(os.Args, "--no-session-persistence") {
+	if slices.Contains(os.Args, "--no-session-persistence") && slices.Contains(os.Args, "--input-format") {
+		fakeClaudeModels()
+	} else if slices.Contains(os.Args, "--no-session-persistence") {
 		question, _ := io.ReadAll(os.Stdin)
 		Log("claude-btw", strings.Join(os.Args[1:], " ")+"|"+string(question))
 		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"type": "result", "result": "claude btw: " + string(question)})
@@ -48,6 +50,15 @@ func Log(kind, text string) {
 	defer file.Close()
 	data, _ := json.Marshal(map[string]string{"kind": kind, "text": text})
 	fmt.Fprintf(file, "%s\n", data)
+}
+
+// fakeClaudeModels introduces itself as Claude Code does, with its models.
+func fakeClaudeModels() {
+	_, _ = io.ReadAll(os.Stdin)
+	Log("claude-models", "")
+	models := []any{map[string]any{"value": "opus", "resolvedModel": "claude-opus-5-6"}, map[string]any{"value": "haiku", "resolvedModel": "claude-haiku-5-5"}}
+	_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success",
+		"request_id": "jara-models", "response": map[string]any{"models": models}}})
 }
 
 func fakeClaude() {

@@ -118,7 +118,7 @@ func (u *chatUI) replyLabel(model, resolved, effort string) string {
 	name := ""
 	switch {
 	case resolved != "" && (model == "" || protocol.AgentForModel(model) == protocol.AgentClaude):
-		name = claudeModelPrettyName(chatText(resolved))
+		name = protocol.ClaudeModelPrettyName(chatText(resolved))
 	case model != "":
 		name = u.modelName(chatText(model))
 	}

@@ -279,7 +279,10 @@ Start a conversation on Claude Code by choosing a Claude model, or switch at
 any time:
 
 - `/model` (F2) lists Codex models followed by Claude Code entries
-  (`claude/opus`, `claude/sonnet`, `claude/haiku`, `claude/fable`). F3 offers
+  (`claude/opus`, `claude/sonnet`, `claude/haiku`, `claude/fable`), named
+  with the version the installed Claude Code runs for each, such as "Claude
+  Opus 5.6". Another version is chosen by ID: `/model claude/claude-opus-5-5`.
+  F3 offers
   Claude's effort levels, `low` to `max`. A new Claude conversation always
   names its model: the `/default` model, else the `model` in Claude Code's
   `settings.json`, else Claude Opus.

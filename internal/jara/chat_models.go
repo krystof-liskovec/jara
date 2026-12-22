@@ -387,7 +387,7 @@ func (u *chatUI) effectiveModelLabel() string {
 		return "not reported by Codex"
 	}
 	if u.resolvedModel != "" && protocol.AgentForModel(u.effectiveModel) == protocol.AgentClaude {
-		return claudeModelPrettyName(u.resolvedModel)
+		return protocol.ClaudeModelPrettyName(u.resolvedModel)
 	}
 	return u.modelName(u.effectiveModel)
 }

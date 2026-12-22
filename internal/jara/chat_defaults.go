@@ -139,34 +139,9 @@ func (u *chatUI) modelName(model string) string {
 		if name := protocol.ClaudeModelDisplayName(model); name != model {
 			return name
 		}
-		return claudeModelPrettyName(strings.TrimPrefix(model, protocol.ClaudeModelPrefix))
+		return protocol.ClaudeModelPrettyName(strings.TrimPrefix(model, protocol.ClaudeModelPrefix))
 	}
 	return model
-}
-
-// claudeModelPrettyName turns IDs such as claude-opus-5-5 or
-// claude-sonnet-4-5-20250929[1m] into "Claude Opus 5.5".
-func claudeModelPrettyName(id string) string {
-	id = strings.TrimPrefix(strings.TrimSpace(id), "claude-")
-	suffix := ""
-	if base, found := strings.CutSuffix(id, "[1m]"); found {
-		id, suffix = base, " (1M)"
-	}
-	var words, numbers []string
-	for _, part := range strings.Split(id, "-") {
-		switch {
-		case part == "":
-		case strings.Trim(part, "0123456789") != "":
-			words = append(words, strings.ToUpper(part[:1])+part[1:])
-		case len(part) < 8: // skip date stamps such as 20250929
-			numbers = append(numbers, part)
-		}
-	}
-	name := strings.Join(append([]string{"Claude"}, words...), " ")
-	if len(numbers) > 0 {
-		name += " " + strings.Join(numbers, ".")
-	}
-	return name + suffix
 }
 
 // chatDefaultPickerChoices lists one provider's models for /default or

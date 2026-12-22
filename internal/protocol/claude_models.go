@@ -37,7 +37,18 @@ func ClaudeCLIModel(model string) string {
 	return alias
 }
 
-func ClaudeModelEntries() []CodexModel {
+// ClaudeAliases are the names Claude Code has for its current models.
+func ClaudeAliases() []string {
+	out := make([]string, 0, len(claudeModelAliases))
+	for _, alias := range claudeModelAliases {
+		out = append(out, alias.alias)
+	}
+	return out
+}
+
+// ClaudeModelEntries lists the aliases, named with the version each stands
+// for where versions (alias to model) says so.
+func ClaudeModelEntries(versions map[string]string) []CodexModel {
 	if !ClaudeAvailable() {
 		return nil
 	}
@@ -48,7 +59,11 @@ func ClaudeModelEntries() []CodexModel {
 	entries := make([]CodexModel, 0, len(claudeModelAliases))
 	for _, alias := range claudeModelAliases {
 		id := ClaudeModelPrefix + alias.alias
-		entries = append(entries, CodexModel{ID: id, Model: id, DisplayName: alias.name,
+		name := alias.name
+		if version := versions[alias.alias]; version != "" {
+			name = ClaudeModelPrettyName(version)
+		}
+		entries = append(entries, CodexModel{ID: id, Model: id, DisplayName: name,
 			DefaultReasoningEffort: "medium", SupportedReasoningEfforts: options})
 	}
 	return entries
@@ -57,8 +72,8 @@ func ClaudeModelEntries() []CodexModel {
 // MergeModels shapes a page of Codex's model list for the picker: Codex's
 // own entries stay only while Codex is signed in, and Claude entries join
 // the final page only while Claude Code is, so an agent without a login
-// offers nothing to choose.
-func MergeModels(result json.RawMessage, codex, claude bool) json.RawMessage {
+// offers nothing to choose. versions names the Claude entries.
+func MergeModels(result json.RawMessage, codex, claude bool, versions map[string]string) json.RawMessage {
 	var page map[string]json.RawMessage
 	if json.Unmarshal(result, &page) != nil {
 		return result
@@ -70,7 +85,7 @@ func MergeModels(result json.RawMessage, codex, claude bool) json.RawMessage {
 	var cursor *string
 	_ = json.Unmarshal(page["nextCursor"], &cursor)
 	if claude && (cursor == nil || *cursor == "") {
-		for _, entry := range ClaudeModelEntries() {
+		for _, entry := range ClaudeModelEntries(versions) {
 			encoded, _ := json.Marshal(entry)
 			data = append(data, encoded)
 		}
@@ -95,4 +110,29 @@ func ClaudeModelDisplayName(model string) string {
 		}
 	}
 	return model
+}
+
+// ClaudeModelPrettyName turns IDs such as claude-opus-5-5 or
+// claude-sonnet-4-5-20250929[1m] into "Claude Opus 5.5".
+func ClaudeModelPrettyName(id string) string {
+	id = strings.TrimPrefix(strings.TrimSpace(id), "claude-")
+	suffix := ""
+	if base, found := strings.CutSuffix(id, "[1m]"); found {
+		id, suffix = base, " (1M)"
+	}
+	var words, numbers []string
+	for _, part := range strings.Split(id, "-") {
+		switch {
+		case part == "":
+		case strings.Trim(part, "0123456789") != "":
+			words = append(words, strings.ToUpper(part[:1])+part[1:])
+		case len(part) < 8: // skip date stamps such as 20250929
+			numbers = append(numbers, part)
+		}
+	}
+	name := strings.Join(append([]string{"Claude"}, words...), " ")
+	if len(numbers) > 0 {
+		name += " " + strings.Join(numbers, ".")
+	}
+	return name + suffix
 }

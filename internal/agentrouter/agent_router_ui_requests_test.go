@@ -197,7 +197,7 @@ func TestRetiredClaudeDefaultEntryResolvesToANamedModel(t *testing.T) {
 	if got := claudeDefaultModel(); got != protocol.ClaudeBaseModel {
 		t.Fatalf("without Claude settings: %q", got)
 	}
-	for _, entry := range protocol.ClaudeModelEntries() {
+	for _, entry := range protocol.ClaudeModelEntries(nil) {
 		if entry.ID == protocol.LegacyClaudeDefaultModel {
 			t.Fatal("the model list must not offer the Claude Code default entry")
 		}

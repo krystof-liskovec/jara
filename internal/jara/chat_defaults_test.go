@@ -14,7 +14,7 @@ func TestClaudeModelPrettyName(t *testing.T) {
 		"claude-opus-5-5": "Claude Opus 5.5", "claude-sonnet-4-5-20250929": "Claude Sonnet 4.5",
 		"claude-fable-5-2[1m]": "Claude Fable 5.2 (1M)", "opus": "Claude Opus",
 	} {
-		if got := claudeModelPrettyName(id); got != want {
+		if got := protocol.ClaudeModelPrettyName(id); got != want {
 			t.Errorf("%s: got %q, want %q", id, got, want)
 		}
 	}
