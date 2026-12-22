@@ -169,6 +169,28 @@ func (WorkerHost) State(workspace string) string {
 	return wire.StateIdle
 }
 
+// interruptedFor is how long a session that was cut off is worth continuing.
+const interruptedFor = 24 * time.Hour
+
+// Interrupted reads how the workspace's last session ended from the state
+// it left: one that ends by itself says so there.
+func (WorkerHost) Interrupted(workspace string) (cutOff, inTurn bool) {
+	paths, err := chatDaemonPathSet(workspace)
+	if err != nil || chatDaemonPID(paths) != 0 {
+		return false, false
+	}
+	info, err := os.Stat(paths.state)
+	if err != nil || time.Since(info.ModTime()) > interruptedFor {
+		return false, false
+	}
+	var state chatDaemonState
+	data, err := os.ReadFile(paths.state)
+	if err != nil || json.Unmarshal(data, &state) != nil || state.WorkspaceID != workspace || state.Ended {
+		return false, false
+	}
+	return true, state.ActiveTurn
+}
+
 // Attach carries one window to the session daemon until either side ends.
 func (WorkerHost) Attach(ctx context.Context, workspace string, window io.ReadWriteCloser) error {
 	defer window.Close()

@@ -191,6 +191,10 @@ continued without its owner (a failover, an update) never goes to a client.
   workspace is opened, stopped or deleted, or when its machine is back with
   the session still running. What waits is stored (`continuations`), so a
   restarted CP goes on with it once the machines had 30 seconds to link.
+- A machine that is back sooner than 30 seconds, but without its sessions (a
+  quick reboot), says which were cut off in a turn or with waiting work. The
+  CP continues those like in a failover. A session that crashes while its
+  machine runs is not continued.
 - A machine that stops cleanly (logind sleep and shutdown locks, SIGTERM, daemon
   stop) drains: it checkpoints within 3 to 15 seconds and the CP fails over at
   once, without waiting 30 seconds.

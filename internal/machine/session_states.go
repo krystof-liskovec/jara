@@ -3,7 +3,10 @@ package machine
 import (
 	"context"
 	"fmt"
+	"slices"
+	"time"
 
+	"krystof.liskovec/jara/internal/journal"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -32,10 +35,48 @@ func (s *sessions) report(ctx context.Context, control *wire.Conn) error {
 // the next link reports the end again.
 func (s *sessions) finish(ctx context.Context, control *wire.Conn, ended wire.SessionState) {
 	s.cp.final(ctx, ended.Workspace, ended.Epoch)
+	if ended.Interrupted {
+		waitShipped(ctx, ended.Workspace) // it continues from what the control plane has
+	}
 	if ctx.Err() != nil || control.Notify(wire.MethodSessionState, ended) != nil {
 		return
 	}
 	s.dropAt(ended.Workspace, ended.Epoch)
+}
+
+// waitShipped waits, for a while at most, until the link has sent the
+// workspace's journal.
+func waitShipped(ctx context.Context, workspace string) {
+	reader := journal.NewReader(journal.Root())
+	for deadline := time.Now().Add(shipWait); time.Now().Before(deadline); {
+		batches, err := reader.Pending(1)
+		if err != nil || !slices.ContainsFunc(batches, func(b journal.Batch) bool { return b.Workspace == workspace }) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(shipInterval):
+		}
+	}
+}
+
+const shipWait = 15 * time.Second
+
+// interrupted says whether workspace's ended session was cut off with work
+// to do before this process started: the machine rebooted, say. One that
+// crashes while the machine runs is not continued, as it could crash again
+// and again.
+func (s *sessions) interrupted(workspace string, pending int) bool {
+	s.mu.Lock()
+	inherited := s.inherited[workspace]
+	s.mu.Unlock()
+	host, ok := s.host.(Interrupter)
+	if !inherited || !ok {
+		return false
+	}
+	cutOff, inTurn := host.Interrupted(workspace)
+	return cutOff && (inTurn || pending > 0)
 }
 
 // states reports the held sessions, and which changed since the last call.
@@ -64,6 +105,12 @@ func (s *sessions) collect(mark bool) (all, changed []wire.SessionState) {
 		st := wire.SessionState{Workspace: workspace, Epoch: epoch, State: state, Busy: state == wire.StateBusy || state == wire.StateWaiting}
 		if state != wire.StateEnded {
 			work[workspace], st.Pending = readWork(workspace)
+			s.mu.Lock()
+			delete(s.inherited, workspace)
+			s.mu.Unlock()
+		} else {
+			_, pending := readWork(workspace)
+			st.Interrupted = s.interrupted(workspace, pending)
 		}
 		all = append(all, st)
 		s.mu.Lock()

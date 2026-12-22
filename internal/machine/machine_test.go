@@ -100,6 +100,9 @@ func (s *syncBuffer) String() string {
 // offline; a test sets it before setup.
 var offlineAfter = 3 * time.Second
 
+// stopCP stops the control plane setup started.
+var stopCP func()
+
 func setup(t *testing.T) (cpHome, machineDir string) {
 	t.Helper()
 	cpHome, err := os.MkdirTemp("", "jcp")
@@ -124,7 +127,7 @@ func setup(t *testing.T) (cpHome, machineDir string) {
 	t.Cleanup(func() {
 		controlplane.HeartbeatInterval, controlplane.OfflineAfter, backoffFirst, backoffMax = oldBeat, oldOffline, oldFirst, oldMax
 	})
-	serveCP(t, cpHome, "cp.test:2222")
+	stopCP = runCP(t, cpHome, "cp.test:2222")
 	return cpHome, t.TempDir()
 }
 
@@ -148,6 +151,12 @@ func startCP(t *testing.T, cpHome, address string) string {
 // serveCP runs the control plane in home until the test ends.
 func serveCP(t *testing.T, home, address string) {
 	t.Helper()
+	runCP(t, home, address)
+}
+
+// runCP is serveCP for a control plane the test stops, to start another.
+func runCP(t *testing.T, home, address string) (stop func()) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	var cpLog io.Writer = io.Discard
@@ -155,10 +164,9 @@ func serveCP(t *testing.T, home, address string) {
 		cpLog = os.Stderr
 	}
 	go func() { done <- controlplane.Serve(ctx, home, log.New(cpLog, "cp "+address+": ", 0)) }()
-	t.Cleanup(func() {
-		cancel()
-		<-done
-	})
+	var once sync.Once
+	stop = func() { once.Do(func() { cancel(); <-done }) }
+	t.Cleanup(stop)
 	for range 100 {
 		if _, err := os.Stat(controlplane.SocketPath(home)); err == nil {
 			break
@@ -168,6 +176,7 @@ func serveCP(t *testing.T, home, address string) {
 	if _, err := controlplane.Admin(home, controlplane.AdminRequest{Command: "config-set", Key: "address", Value: address}); err != nil {
 		t.Fatal(err)
 	}
+	return stop
 }
 
 func inviteCode(t *testing.T, cpHome, role, name string) string {

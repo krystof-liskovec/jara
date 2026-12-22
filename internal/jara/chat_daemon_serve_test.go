@@ -203,3 +203,38 @@ func TestChatDaemonTracksInitializationAndThreadState(t *testing.T) {
 	client.next()
 	h.waitState("resumed thread", func(s chatDaemonState) bool { return s.Conversation == "th-9" && s.ThreadLoaded })
 }
+
+// The state a session leaves says whether it ended by itself or was cut off.
+func TestAnEndedSessionTellsHowItEnded(t *testing.T) {
+	useChatDaemonData(t)
+	for name, c := range map[string]struct {
+		state          chatDaemonState
+		cutOff, inTurn bool
+	}{
+		"killed in a turn":    {chatDaemonState{ActiveTurn: true}, true, true},
+		"killed while idle":   {chatDaemonState{}, true, false},
+		"ended by itself":     {chatDaemonState{Ended: true}, false, false},
+		"of another worktree": {chatDaemonState{ActiveTurn: true, WorkspaceID: "other"}, false, false},
+	} {
+		if c.state.WorkspaceID == "" {
+			c.state.WorkspaceID = "w-1"
+		}
+		if err := writeChatDaemonState(chatDaemonTestPaths(t, "w-1"), c.state); err != nil {
+			t.Fatal(err)
+		}
+		if cutOff, inTurn := (WorkerHost{}).Interrupted("w-1"); cutOff != c.cutOff || inTurn != c.inTurn {
+			t.Errorf("%s: cut off %v, in a turn %v", name, cutOff, inTurn)
+		}
+	}
+	registerChatDaemon(t, "w-1", chatDaemonState{ActiveTurn: true})
+	if cutOff, _ := (WorkerHost{}).Interrupted("w-1"); cutOff {
+		t.Error("a running session was cut off")
+	}
+
+	h := startDaemonHarness(t, daemonHarnessOptions{state: chatDaemonState{Conversation: "th", ThreadLoaded: true, ActiveTurn: true}})
+	_ = h.listener.Close()
+	_ = h.wait()
+	if state := h.state(); !state.Ended || state.ActiveTurn {
+		t.Errorf("a session that ended left %+v", state)
+	}
+}

@@ -181,7 +181,9 @@ the address this link runs through last until it links through one of them.
 
 `state` is `idle`, `busy`, `waiting` (for an approval) or `ended`. A machine
 also sends a change at once as a `session.state` notification with the same
-fields; `ended` releases the lease. A session still being prepared (cloning)
+fields; `ended` releases the lease. With `"interrupted":true` the session was
+cut off with work to do before the machine's process started (a reboot): the
+machine sends it after its journal, and the CP continues the work on a worker. A session still being prepared (cloning)
 reports nothing.
 
 The CP considers the machine offline after `offline_after_seconds` without a

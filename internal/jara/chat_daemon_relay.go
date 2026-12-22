@@ -193,6 +193,7 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 
 	var result error
 	serverExited := false
+	cutOff := false    // a signal ended the session, whatever it was doing
 	reconnect := false // tells attached clients whether to reconnect after shutdown
 	restart := false   // the session starts again once it ended
 	restartNow := func() {
@@ -345,7 +346,7 @@ running:
 			}
 			break running
 		case <-signals:
-			reconnect = true
+			reconnect, cutOff = true, true
 			shutdown.Store(true)
 			break running
 		}
@@ -377,7 +378,10 @@ drained:
 	}
 	stateWriteMu.Lock()
 	stateMu.Lock()
-	state.ActiveTurn, state.TurnThread, state.TurnID = false, "", ""
+	if !cutOff {
+		state.ActiveTurn, state.TurnThread, state.TurnID = false, "", ""
+		state.Ended = true
+	}
 	state.Attached = false
 	state.AttachedClients = 0
 	state.ClientPIDs = nil

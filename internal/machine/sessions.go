@@ -41,6 +41,13 @@ type Noticer interface {
 	Notice(workspace, message string) error
 }
 
+// Interrupter is a Host that knows how an ended session ended.
+type Interrupter interface {
+	// Interrupted says whether the session was cut off instead of ending by
+	// itself, and whether that was in a turn.
+	Interrupted(workspace string) (cutOff, inTurn bool)
+}
+
 // SessionHost is this build's Host for workers, and ClientHost for
 // clients, which run the workspaces in the user's own folders; nil means
 // the machine runs no sessions.
@@ -68,6 +75,9 @@ type sessions struct {
 	// started marks held leases whose session was started: one still
 	// preparing (cloning) has no session yet, which is not an ended one.
 	started map[string]bool
+	// inherited marks the leases held since before this process started,
+	// until their session is seen running.
+	inherited map[string]bool
 	// ended is when each workspace's lease here ended (Unix seconds), for
 	// evicting a worker's unused copies; 0 once they are.
 	ended map[string]int64
@@ -93,7 +103,7 @@ func leasesPath(dir string) string { return filepath.Join(dir, "leases.json") }
 
 func newSessions(dir string, host Host, logger *log.Logger) *sessions {
 	s := &sessions{dir: dir, host: host, logger: logger, epochs: map[string]int64{}, held: map[string]bool{}, offline: map[string]bool{},
-		pending: map[string]wire.AddParams{}, started: map[string]bool{}, ended: map[string]int64{}, last: map[string]string{}, work: map[string]wire.WorkFiles{},
+		pending: map[string]wire.AddParams{}, started: map[string]bool{}, inherited: map[string]bool{}, ended: map[string]int64{}, last: map[string]string{}, work: map[string]wire.WorkFiles{},
 		sleeping: make(chan chan struct{})}
 	var saved leaseFile
 	if data, err := os.ReadFile(leasesPath(dir)); err == nil && json.Unmarshal(data, &saved) == nil {
@@ -109,7 +119,7 @@ func newSessions(dir string, host Host, logger *log.Logger) *sessions {
 		for w, h := range saved.Held {
 			// Held before a restart: started, or it never will be and
 			// reporting it ended releases the lease.
-			s.held[w], s.started[w] = h, h
+			s.held[w], s.started[w], s.inherited[w] = h, h, h
 		}
 		for w, at := range saved.Ended {
 			s.ended[w] = at
@@ -141,6 +151,7 @@ func (s *sessions) admit(workspace string, epoch int64) error {
 	}
 	s.epochs[workspace], s.held[workspace] = epoch, true
 	delete(s.started, workspace)
+	delete(s.inherited, workspace)
 	delete(s.ended, workspace)
 	return s.save()
 }
@@ -180,6 +191,7 @@ func (s *sessions) dropLocked(workspace string) {
 	}
 	delete(s.held, workspace)
 	delete(s.started, workspace)
+	delete(s.inherited, workspace)
 	delete(s.last, workspace)
 	delete(s.offline, workspace)
 	if err := s.save(); err != nil {

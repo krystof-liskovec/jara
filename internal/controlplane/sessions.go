@@ -208,7 +208,17 @@ func (s *Server) sessionState(ctx context.Context, l *link, st wire.SessionState
 	if st.State != wire.StateEnded {
 		return
 	}
+	lease, _ := s.store.Lease(ctx, st.Workspace)
+	held := lease.Active() && lease.Machine == l.machine.ID && lease.Epoch == st.Epoch
 	err := s.store.SetLeaseState(ctx, st.Workspace, l.machine.ID, st.Epoch, cpstore.LeaseReleased, sessionEnded)
+	if err == nil && held && st.Interrupted {
+		s.log.Printf("%s: came back without the session of %s, which had work to do; continuing it", l.machine.Name, st.Workspace)
+		go func() {
+			if w, err := s.store.Workspace(s.base, st.Workspace); err == nil {
+				s.continueWork(s.base, w, movedNote, "continuation")
+			}
+		}()
+	}
 	if err != nil && !errors.Is(err, cpstore.ErrStaleEpoch) {
 		s.log.Printf("%s: release %s: %v", l.machine.Name, st.Workspace, err)
 	}

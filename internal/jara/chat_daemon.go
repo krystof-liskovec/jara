@@ -45,6 +45,9 @@ type chatDaemonState struct {
 	// until it ends, by agent; the machine keeps them installed meanwhile.
 	AgentLaunchers map[string]string `json:"agent_launchers,omitempty"`
 	CreatedAt      int64             `json:"created_at"`
+	// Ended: the session ended by itself. The state of one that was cut off
+	// says what it was doing.
+	Ended bool `json:"ended,omitempty"`
 	// opened lists the conversations windows opened in this session.
 	opened map[string]bool
 }

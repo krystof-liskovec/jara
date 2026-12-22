@@ -87,6 +87,9 @@ type SessionState struct {
 	Busy       bool   `json:"busy"`
 	Pending    int    `json:"pending"`
 	JournalSeq int64  `json:"journal_seq"`
+	// Interrupted, with StateEnded: the session was cut off in a turn or
+	// with waiting work, by a reboot say. The CP continues it.
+	Interrupted bool `json:"interrupted,omitempty"`
 }
 
 // Heartbeat is a machine's periodic notification.

@@ -89,3 +89,56 @@ func TestAnOldEndLeavesANewLease(t *testing.T) {
 		t.Fatal("the new lease was dropped")
 	}
 }
+
+type cutOffHost struct {
+	*fakeHost
+	cutOff, inTurn bool
+}
+
+func (h cutOffHost) Interrupted(string) (bool, bool) { return h.cutOff, h.inTurn }
+
+// Only a session cut off before this process started, with work to do, is
+// reported as interrupted.
+func TestOnlyASessionLostWithTheMachineIsInterrupted(t *testing.T) {
+	t.Setenv("JARA_DATA", t.TempDir())
+	logger := log.New(io.Discard, "", 0)
+	for name, c := range map[string]struct {
+		cutOff, inTurn, pending, seen, want bool
+	}{
+		"in a turn":             {cutOff: true, inTurn: true, want: true},
+		"with a queued prompt":  {cutOff: true, pending: true, want: true},
+		"idle":                  {cutOff: true},
+		"ended by itself":       {pending: true},
+		"crashed while running": {cutOff: true, inTurn: true, seen: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			host := cutOffHost{&fakeHost{running: map[string]bool{}}, c.cutOff, c.inTurn}
+			before := newSessions(dir, host, logger)
+			if err := call(t, before, wire.MethodWorkspacePrepare, wire.PrepareParams{Workspace: "w", Epoch: 1}); err != nil {
+				t.Fatal(err)
+			}
+			if err := call(t, before, wire.MethodSessionStart, wire.StartParams{Workspace: "w", Epoch: 1}); err != nil {
+				t.Fatal(err)
+			}
+			var files wire.WorkFiles
+			if c.pending {
+				files.Schedules = json.RawMessage(`[{"status":"pending"}]`)
+			}
+			if err := writeWork("w", files); err != nil {
+				t.Fatal(err)
+			}
+			after := newSessions(dir, host, logger)
+			if c.seen {
+				after.heartbeat()
+			}
+			host.mu.Lock()
+			delete(host.running, "w")
+			host.mu.Unlock()
+			all, _ := after.states()
+			if len(all) != 1 || all[0].State != wire.StateEnded || all[0].Interrupted != c.want {
+				t.Fatalf("reported %+v", all)
+			}
+		})
+	}
+}
