@@ -78,6 +78,9 @@ type Writer struct {
 	dir  string
 	mu   sync.Mutex
 	next map[string]int64 // conversation → its next seq
+	// file is each journal file as last written: another one there means
+	// Continue renumbered it.
+	file map[string]os.FileInfo
 	// epoch is the epoch file's value as last read, while it stays the
 	// same file (epochAt).
 	epoch   int64
@@ -91,7 +94,7 @@ func Open(root, workspace string) *Writer {
 	if !validName(workspace) || readInt(filepath.Join(dir, "epoch")) == 0 {
 		return nil
 	}
-	return &Writer{dir: dir, next: map[string]int64{}}
+	return &Writer{dir: dir, next: map[string]int64{}, file: map[string]os.FileInfo{}}
 }
 
 // Append records one event of conversation and syncs it.
@@ -105,7 +108,15 @@ func (w *Writer) Append(conversation, kind string, data any) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	unlock, err := lockJournal(w.dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	path := filepath.Join(w.dir, conversation+".jsonl")
+	if info, statErr := os.Stat(path); statErr == nil && w.file[conversation] != nil && !os.SameFile(info, w.file[conversation]) {
+		delete(w.next, conversation)
+	}
 	seq, ok := w.next[conversation]
 	if !ok {
 		last, err := lastSeq(path)
@@ -121,6 +132,9 @@ func (w *Writer) Append(conversation, kind string, data any) error {
 	}
 	if _, err = f.Write(append(line, '\n')); err == nil {
 		err = f.Sync()
+	}
+	if err == nil {
+		w.file[conversation], err = f.Stat()
 	}
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
@@ -215,16 +229,21 @@ func SetAside(root, workspace, conversation string) error {
 		return err
 	}
 	_ = os.Remove(filepath.Join(dir, conversation+".acked"))
+	_ = os.Remove(forkedPath(dir, conversation))
 	return nil
 }
 
 // Rewind sets the acknowledged seq to what the CP says it has, which may be
-// lower than recorded when the CP lost events (restored from a backup).
-func Rewind(root, workspace, conversation string, seq int64) error {
+// lower than recorded when the CP lost events (restored from a backup). It
+// reports whether that changes what is sent next.
+func Rewind(root, workspace, conversation string, seq int64) (moved bool, err error) {
 	if !validName(workspace) || !validName(conversation) {
-		return fmt.Errorf("invalid journal name")
+		return false, fmt.Errorf("invalid journal name")
 	}
-	return writeInt(filepath.Join(root, workspace, conversation+".acked"), seq)
+	dir := filepath.Join(root, workspace)
+	was := acknowledged(dir, conversation)
+	err = writeInt(filepath.Join(dir, conversation+".acked"), seq)
+	return acknowledged(dir, conversation) != was, err
 }
 
 // Conversations lists the conversations journaled for workspace here.

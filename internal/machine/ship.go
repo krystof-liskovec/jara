@@ -62,12 +62,19 @@ func shipOnce(ctx context.Context, control *wire.Conn, root string, reader *jour
 			}
 			more = more || len(b.Events) == shipBatch
 		case wire.ReasonOf(err) == wire.ReasonGap && asError(err, &e) && e.Data.Expected > 0:
-			// The CP has up to expected-1: continue from there.
-			if err = journal.Rewind(root, b.Workspace, b.Conversation, e.Data.Expected-1); err != nil {
+			// The CP has up to expected-1: continue from there. Events before
+			// these may be in a fork, and never in the CP's line.
+			var moved bool
+			if forked := journal.Forked(root, b.Workspace, b.Conversation); forked > 0 && b.Events[0].Seq > forked {
+				moved, err = true, journal.Continue(root, b.Workspace, b.Conversation, e.Data.Expected)
+			} else {
+				moved, err = journal.Rewind(root, b.Workspace, b.Conversation, e.Data.Expected-1)
+			}
+			if err != nil {
 				logger.Printf("resync %s: %v", b.Conversation, err)
 				return false
 			}
-			more = true
+			more = more || moved // else the same gap would only repeat
 		case wire.ReasonOf(err) == wire.ReasonStaleEpoch:
 			// Written while the control plane's line moved on (this machine
 			// was offline): kept there as a fork.
@@ -82,7 +89,7 @@ func shipOnce(ctx context.Context, control *wire.Conn, root string, reader *jour
 				if err = leaveNotice(Dir(), forkedHere(forked.Conversation)); err != nil {
 					logger.Printf("keep a notice: %v", err)
 				}
-				if err = journal.Ack(root, b.Workspace, b.Conversation, forked.AckedSeq); err != nil {
+				if err = journal.AckFork(root, b.Workspace, b.Conversation, forked.AckedSeq); err != nil {
 					logger.Printf("record an acknowledgement: %v", err)
 					return false
 				}

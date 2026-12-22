@@ -54,7 +54,7 @@ func TestAReaderReadsOnFromWhereTheAcknowledgedEventsEnd(t *testing.T) {
 	}
 
 	// The CP lost events (restored from a backup): it asks from seq 2 on.
-	if err := Rewind(root, "w1", "th", 1); err != nil {
+	if _, err := Rewind(root, "w1", "th", 1); err != nil {
 		t.Fatal(err)
 	}
 	if got := seqs(must(r.Pending(10))); len(got) != 4 || got[0] != 2 {

@@ -356,6 +356,10 @@ like one in a turn.
   event `first_seq - 1`. The ID is the same for every batch, so a fork sent
   again or in parts continues. Events of an older epoch in a conversation
   the new holder never wrote to are not refused; they join its line.
+- The forked events stay in the machine's journal with their seqs. When the
+  conversation later goes on there, the CP answers its first new event with
+  `gap`; the machine then moves the forked events to the journal's `aside/`
+  and numbers the new ones from the seq the CP expects.
 - Both sides are told. The CP sends the workspace's current holder
   `session.notice` (`{workspace, message}`, a notification); its session
   daemon passes it to every window as `jara/notice` (`{message}`), and to
