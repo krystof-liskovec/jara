@@ -13,11 +13,12 @@ import (
 type chatTerminalPicker struct {
 	kind     string
 	selected int
-	provider string // the model picker's chosen provider; "" lists the providers
-	filter   string // typed to search the rows shown
-	prompt   int    // the rewind picker's chosen prompt, from 1; 0 lists the prompts
-	older    bool   // the model picker shows the older models too
-	effort   string // the reasoning effort set with ←/→ in the model picker
+	provider string            // the model picker's chosen provider; "" lists the providers
+	filter   string            // typed to search the rows shown
+	prompt   int               // the rewind picker's chosen prompt, from 1; 0 lists the prompts
+	older    bool              // the model picker shows the older models too
+	list     *chatModelBrowser // the models selected refers to
+	effort   string            // the reasoning effort set with ←/→ in the model picker
 }
 
 func (p *chatTerminalPicker) request(u *chatUI, kind string) error {
@@ -25,6 +26,7 @@ func (p *chatTerminalPicker) request(u *chatUI, kind string) error {
 	p.kind = kind
 	if u.models != nil && u.models.complete && u.models.failure == "" {
 		p.selectCurrent(u)
+		u.refreshChatModels()
 		return nil
 	}
 	u.pickerRequested = kind
@@ -36,6 +38,7 @@ func (p *chatTerminalPicker) request(u *chatUI, kind string) error {
 }
 
 func (p *chatTerminalPicker) sync(u *chatUI) {
+	p.followModels(u)
 	switch u.pickerRequested { // these need no model list
 	case "rewind": // lists this conversation's prompts
 		p.kind, p.selected, p.prompt, u.pickerRequested = "rewind", max(0, len(u.promptLog)-1), 0, ""
@@ -75,7 +78,7 @@ func (p *chatTerminalPicker) close() {
 func (p *chatTerminalPicker) active() bool { return p.kind != "" }
 
 func (p *chatTerminalPicker) selectCurrent(u *chatUI) {
-	p.selected = 0
+	p.selected, p.list = 0, u.models
 	switch p.kind {
 	case "model", "default", "fallback":
 		if u.models == nil {

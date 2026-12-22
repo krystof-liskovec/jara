@@ -122,6 +122,7 @@ func (u *chatUI) completeChatInitialization(sendNotification bool) error {
 	if err := u.requestCustomCommands(); err != nil {
 		return err
 	}
+	u.refreshChatModels()
 	if u.resumeAtStart && u.thread == "" {
 		u.busy = false
 		u.sessionPickerRequested = chatUIIsInteractive(u) && !u.resumeLatest
@@ -197,6 +198,10 @@ func (u *chatUI) response(m appMessage) error {
 	}
 	if chatDefaultRequest(p.method) {
 		u.acceptChatDefaultResponse(m, p)
+		return nil
+	}
+	if p.method == "model/list" && p.action == chatModelRefresh {
+		u.acceptChatModelRefresh(m)
 		return nil
 	}
 	if m.Error != nil {

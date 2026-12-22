@@ -119,6 +119,8 @@ func (u *chatUI) settleLostRequests() {
 			}
 		case pending.method == "turn/start" || pending.method == "turn/steer":
 			u.requeueLostPrompt(pending)
+		case pending.method == "model/list" && pending.action == chatModelRefresh:
+			u.modelRefresh = nil
 		case pending.method == "model/list":
 			u.failChatModelRequest(lost)
 		case pending.method == "thread/list":

@@ -102,7 +102,9 @@ provider's models; Escape goes back to the providers. ←/→ set the reasoning
 effort for the selected model, shown in the picker's last row (tap that row to
 step through the levels), and Enter applies the model and the effort together.
 A model without the level set gets its closest one. Claude's older versions are
-behind "More models"; a search finds them directly. `/reasoning` and F3 open
+behind "More models"; a search finds them directly. The list loads when the
+window connects, so the controls name the model's version from the start, and
+it is refreshed each time the picker opens. `/reasoning` and F3 open
 the selected model's supported reasoning choices. Use the arrow keys and Enter
 to choose, or Escape to close. As in Jara's other menus, typing searches the
 picker's rows (Backspace edits the search, Escape clears it) and, while no

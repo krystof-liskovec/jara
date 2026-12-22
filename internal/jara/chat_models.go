@@ -212,6 +212,7 @@ func compactChatModelText(value string, maxRunes int) string {
 func (u *chatUI) requestModelPicker(kind string) {
 	u.pickerRequested = kind
 	if u.models != nil && u.models.complete && u.models.failure == "" {
+		u.refreshChatModels()
 		return
 	}
 	if err := u.startChatModelList(); err != nil {
@@ -225,6 +226,7 @@ func (u *chatUI) startChatModelList() error {
 		return fmt.Errorf("wait for the Codex connection before listing models")
 	}
 	browser := newChatModelBrowser()
+	u.modelRefresh = nil
 	for id, pending := range u.pending {
 		if pending.method == "model/list" {
 			delete(u.pending, id)

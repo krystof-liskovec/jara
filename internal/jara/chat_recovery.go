@@ -72,6 +72,9 @@ func (u *chatUI) recoverChatRequest(pending chatPending, detail string) bool {
 // expireChatRequest handles a request that got no reply in time.
 func (u *chatUI) expireChatRequest(id string, pending chatPending) error {
 	switch {
+	case pending.method == "model/list" && pending.action == chatModelRefresh:
+		u.dropChatModelRefresh()
+		return nil
 	case u.expireChatDefaultRequest(id, pending), u.expireChatExtraRequest(id, pending), u.expireChatAgentRequest(id, pending),
 		u.expireChatLatency(id, pending):
 		return nil

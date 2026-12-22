@@ -123,6 +123,7 @@ type chatComposerState struct {
 // chatBrowserState covers the pickers and the changes pane.
 type chatBrowserState struct {
 	pickerRequested        string
+	modelRefresh           *chatModelBrowser // the list a refresh is loading
 	sessions               *chatSessionBrowser
 	sessionPickerRequested bool
 	diff                   chatDiffState
