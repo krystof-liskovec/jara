@@ -92,6 +92,11 @@ type Server struct {
 	// homing holds the workspaces returning home now, and when a failed
 	// return may be tried again.
 	homing map[string]time.Time
+	// continuing holds the workspaces whose work waits for a worker
+	// (continueWork), with what ends the attempts.
+	continuing map[string]context.CancelFunc
+	// base is Serve's context, for work that outlives a connection.
+	base context.Context
 	// notices holds what each workspace's windows were told lately, told
 	// again wherever its session starts next (see retell).
 	notices map[string][]notice
@@ -146,7 +151,7 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 	if err = store.ResetLinks(ctx); err != nil {
 		return err
 	}
-	s := &Server{store: store, home: home, log: logger, links: map[string]*link{}, sessions: map[string]wire.SessionState{},
+	s := &Server{base: ctx, store: store, home: home, log: logger, links: map[string]*link{}, sessions: map[string]wire.SessionState{},
 		beat: HeartbeatInterval, offline: OfflineAfter, homing: map[string]time.Time{}, notices: map[string][]notice{}, rollouts: map[string]*rollout{}, shutdown: stop}
 	_ = os.Remove(socket)
 	listener, err := net.Listen("unix", socket)

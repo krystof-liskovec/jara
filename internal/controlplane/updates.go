@@ -262,10 +262,8 @@ func (s *Server) advance(ctx context.Context, r *rollout, p plan) error {
 		}
 	}
 	for _, lease := range busy { // forced: the turns continue elsewhere
-		if status, err := s.open(ctx, lease.Workspace, openOptions{Note: updateNote}); err != nil {
-			s.log.Printf("%s: move %s for the update: %v", r.name, lease.Workspace, err)
-		} else {
-			s.log.Printf("%s: moved %s to %s for the update", r.name, lease.Workspace, status.Machine)
+		if w, err := s.store.Workspace(ctx, lease.Workspace); err == nil {
+			s.continueWork(s.base, w, updateNote, "move for the update of "+r.name)
 		}
 	}
 	r.sent = time.Now()

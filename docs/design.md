@@ -186,6 +186,10 @@ continued without its owner (a failover, an update) never goes to a client.
   on a worker (never a client) from the last checkpoint. The interrupted
   turn continues with a note that its machine went away. At most about one checkpoint interval
   of work is redone. An idle lease is not moved until someone opens it.
+- When no worker can take the work just then, the CP tries again, after 5
+  seconds at first and up to a minute later on, for a day. It stops when the
+  workspace is opened, stopped or deleted, or when its machine is back with
+  the session still running. The attempts do not outlive a restart of the CP.
 - A machine that stops cleanly (logind sleep and shutdown locks, SIGTERM, daemon
   stop) drains: it checkpoints within 3 to 15 seconds and the CP fails over at
   once, without waiting 30 seconds.

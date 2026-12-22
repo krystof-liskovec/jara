@@ -41,7 +41,11 @@ func (s *Server) stop(ctx context.Context, name string) error {
 		return notFound(err, "workspace", name)
 	}
 	lease, err := s.store.Lease(ctx, w.ID)
+	waited := s.stopContinuing(w.ID)
 	if err != nil || !lease.Active() {
+		if waited {
+			return nil // it only waited for a worker
+		}
 		return fmt.Errorf("%s is not running", w.Name)
 	}
 	reason := "stopped by the owner"
@@ -185,8 +189,8 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 		if err == nil && p.Busy {
 			s.log.Printf("%s: shut down during a turn in %s; moving it to a worker", l.machine.Name, p.Workspace)
 			go func() {
-				if _, err := s.open(context.WithoutCancel(ctx), p.Workspace, openOptions{Note: movedNote}); err != nil {
-					s.log.Printf("%s: fail over %s: %v", l.machine.Name, p.Workspace, err)
+				if w, err := s.store.Workspace(s.base, p.Workspace); err == nil {
+					s.continueWork(s.base, w, movedNote, "fail over")
 				}
 			}()
 		}
@@ -204,7 +208,7 @@ func (s *Server) sessionState(ctx context.Context, l *link, st wire.SessionState
 	if st.State != wire.StateEnded {
 		return
 	}
-	err := s.store.SetLeaseState(ctx, st.Workspace, l.machine.ID, st.Epoch, cpstore.LeaseReleased, "the session ended")
+	err := s.store.SetLeaseState(ctx, st.Workspace, l.machine.ID, st.Epoch, cpstore.LeaseReleased, sessionEnded)
 	if err != nil && !errors.Is(err, cpstore.ErrStaleEpoch) {
 		s.log.Printf("%s: release %s: %v", l.machine.Name, st.Workspace, err)
 	}
