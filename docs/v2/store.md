@@ -104,7 +104,8 @@ outside the store, in their own volume (`/var/lib/jara-ssh` in the image).
 | `native_files` | `workspace`, `conversation*`, `agent*`, `backend_id*`, `rel_path` (a Codex rollout's path under `CODEX_HOME`), `length`, `epoch`, `updated_at`, `uploading` (the machine that has more of it to send, empty once it is whole; migration 12) |
 
 - `leases.epoch` only increases. A `released` lease keeps its epoch, so the
-  next claim continues the count.
+  next claim continues the count, above every epoch the workspace's events
+  and checkpoints have.
 - `workspace_paths` maps each machine's checkout path; the CP rewrites paths in
   native files with it, as v1 does, and `cached_seq` tells placement which
   machines already have the repository.
@@ -247,6 +248,8 @@ Sources:
   fails, it copies the WAL with it. A version that does not come up is
   replaced by the previous one on that backup, which also takes the place of
   the WAL. A backup holds the database only: event segments, native files
-  and mirrors only grow or are rewritten atomically, and stay in place.
+  and mirrors only grow or are rewritten atomically, and stay in place. At
+  start the CP takes up the events the database lacks; the machines send the
+  rest (see "A restored control plane" in `docs/design.md`).
 - There is no backup or restore command; copying the directory of a stopped
   CP copies all of it.

@@ -82,6 +82,9 @@ func (s *State) Save(path string) error {
 	return fsutil.WriteJSON(path, s)
 }
 
+// Forget makes the next upload send everything: the CP lost what it had.
+func (s *State) Forget() { s.Files, s.Records = map[string]Sent{}, map[string]string{} }
+
 // Changed says whether s learned something worth saving since Load or
 // Save, though nothing was sent.
 func (s *State) Changed() bool { return s.changed }
@@ -270,9 +273,9 @@ func readFrom(path string, from, to int64) ([]byte, error) {
 	return data, nil
 }
 
-// continues says whether the file at path is larger than one piece and
-// goes on from start.
-func continues(path string, start []byte) (bool, error) {
+// continues says whether the file at path goes on from start, and is larger
+// than one piece or has all sent bytes the CP once had of it.
+func continues(path string, start []byte, sent int64) (bool, error) {
 	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
@@ -280,7 +283,10 @@ func continues(path string, start []byte) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if !info.Mode().IsRegular() || info.Size() <= pieceSize || info.Size() <= int64(len(start)) {
+	if !info.Mode().IsRegular() || info.Size() <= int64(len(start)) {
+		return false, nil
+	}
+	if had := sent > int64(len(start)) && info.Size() >= sent; !had && info.Size() <= pieceSize {
 		return false, nil
 	}
 	have, err := readFrom(path, 0, int64(len(start)))
@@ -328,15 +334,17 @@ func Install(s *State, root string, batch wire.NativeBatch, bodies [][]byte) err
 		local := portable.RewritePath(body, Placeholder, root)
 		// A large file may be here in full while the CP has only its start:
 		// it was still going up in pieces, or was too large for an older
-		// version. It stays, and the rest goes up next.
-		if longer, err := continues(dest, local); err != nil {
+		// version. So may any file the CP once had more of, and lost to a
+		// restore from a backup. It stays, and the rest goes up next.
+		k := key(piece.Conversation, piece.Agent, piece.BackendID)
+		if longer, err := continues(dest, local, s.Files[k].Local); err != nil {
 			return fmt.Errorf("read a %s session: %w", protocol.AgentDisplayName(piece.Agent), err)
 		} else if longer {
 			// kept
 		} else if err := portable.WriteFileAtomic(dest, local); err != nil {
 			return fmt.Errorf("install a %s session: %w", protocol.AgentDisplayName(piece.Agent), err)
 		}
-		s.Files[key(piece.Conversation, piece.Agent, piece.BackendID)] = Sent{Local: int64(len(local)), Canon: int64(len(body)), Tail: tail(body)}
+		s.Files[k] = Sent{Local: int64(len(local)), Canon: int64(len(body)), Tail: tail(body)}
 		restored[piece.Conversation+"/"+piece.Agent+"/"+piece.BackendID] = true
 	}
 	for id, thread := range threads {

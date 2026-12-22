@@ -52,6 +52,7 @@ type space struct {
 	GitDir string              `json:"git_dir,omitempty"` // a copied folder's, outside it
 	Epoch  int64               `json:"epoch"`
 	Last   checkpoint.Snapshot `json:"last"`
+	Seq    int64               `json:"seq,omitempty"` // the checkpoint Last is
 	lastAt time.Time
 	busy   bool
 	mark   int64 // the journal's size at the last turn checkpoint
@@ -102,7 +103,8 @@ func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo c
 	root := repo.Root
 	c.mu.Lock()
 	var handedOver checkpoint.Snapshot // the last checkpoint the control plane took from here
-	if prev := c.spaces[p.Workspace]; prev != nil && prev.Root == root {
+	if prev := c.spaces[p.Workspace]; prev != nil && prev.Root == root &&
+		(p.Checkpoint == nil || p.Checkpoint.Seq >= prev.Seq) { // else it lost that one
 		handedOver = prev.Last
 	}
 	c.mu.Unlock()
@@ -145,7 +147,7 @@ func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo c
 				return fmt.Errorf("restore checkpoint %d: %w", from.Seq, err)
 			}
 		}
-		sp.Last = snapshot
+		sp.Last, sp.Seq = snapshot, from.Seq
 	}
 	if err := c.fetchNative(p.Workspace, p.Epoch, root); err != nil {
 		return fmt.Errorf("install the conversations: %w", err)
@@ -241,11 +243,12 @@ func (c *checkpointer) take(ctx context.Context, workspace string, epoch int64, 
 	if err = pushCheckpoint(sp.repo(), workspace, epoch, s.Commit, ref); err != nil {
 		return err
 	}
-	if _, err = c.commit(ctx, workspace, epoch, kind, ref, s); err != nil {
+	seq, err := c.commit(ctx, workspace, epoch, kind, ref, s)
+	if err != nil {
 		return err
 	}
 	c.mu.Lock()
-	sp.Last = s
+	sp.Last, sp.Seq = s, seq
 	c.save()
 	c.mu.Unlock()
 	return nil

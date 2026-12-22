@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"testing"
+	"time"
 
 	"krystof.liskovec/jara/internal/journal"
 	"krystof.liskovec/jara/internal/wire"
@@ -48,7 +49,7 @@ func TestAConversationContinuesAfterItsFork(t *testing.T) {
 	reader := journal.NewReader(root)
 	ship := func() {
 		t.Helper()
-		for round := 0; shipOnce(context.Background(), control, root, reader, log.New(io.Discard, "", 0), func(string) bool { return false }); round++ {
+		for round := 0; shipOnce(context.Background(), control, root, reader, map[string]time.Time{}, log.New(io.Discard, "", 0), func(string) bool { return false }); round++ {
 			if round > 20 {
 				t.Fatal("shipping never settles")
 			}
@@ -85,5 +86,59 @@ func TestAConversationContinuesAfterItsFork(t *testing.T) {
 	}
 	if !journal.Settled(root, "w") {
 		t.Fatal("events are left to send")
+	}
+}
+
+// Events the control plane lost and no machine has any more leave a gap:
+// the later ones wait for them a while, then follow its line without them.
+func TestLostEventsDoNotBlockLaterOnes(t *testing.T) {
+	t.Setenv("JARA_DATA", t.TempDir())
+	root := journal.Root()
+	last := int64(3) // restored: it had 6
+	ours, theirs := net.Pipe()
+	cp := wire.NewConn(theirs, func(_ context.Context, method string, params json.RawMessage, _ bool) (any, error) {
+		var p wire.AppendParams
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		if p.FirstSeq != last+1 {
+			e := wire.Errorf(wire.ReasonGap, "gap")
+			e.Data.Expected = last + 1
+			return nil, e
+		}
+		last += int64(len(p.Events))
+		return wire.AppendResult{AckedSeq: last}, nil
+	})
+	control := wire.NewConn(ours, nil)
+	defer cp.Close()
+	defer control.Close()
+	if err := journal.Begin(root, "w", 2, map[string]int64{"c": 6}); err != nil {
+		t.Fatal(err)
+	}
+	w := journal.Open(root, "w")
+	reader, gaps := journal.NewReader(root), map[string]time.Time{}
+	send := func(kind string) {
+		t.Helper()
+		if err := w.Append("c", kind, nil); err != nil {
+			t.Fatal(err)
+		}
+		for round := 0; shipOnce(context.Background(), control, root, reader, gaps, log.New(io.Discard, "", 0), func(string) bool { return false }); round++ {
+			if round > 20 {
+				t.Fatal("shipping never settles")
+			}
+		}
+	}
+	send("seven")
+	if last != 3 {
+		t.Fatalf("sent past the gap at once: %d", last)
+	}
+	gaps["c"] = time.Now().Add(-gapWait)
+	send("eight")
+	if last != 5 {
+		t.Fatalf("the control plane has %d events, want both that followed the gap", last)
+	}
+	send("nine")
+	if last != 6 {
+		t.Fatalf("the conversation did not go on: %d", last)
 	}
 }

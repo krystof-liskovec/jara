@@ -201,7 +201,9 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	})
 	helloCtx, helloDone := context.WithTimeout(ctx, 30*time.Second)
 	var welcome wire.Welcome
-	err = control.Call(helloCtx, wire.MethodHello, hello(c, dir), &welcome)
+	greeting := hello(c, dir)
+	greeting.Had = sess.had()
+	err = control.Call(helloCtx, wire.MethodHello, greeting, &welcome)
 	helloDone()
 	if err != nil {
 		if wire.ReasonOf(err) != "" {
@@ -228,12 +230,14 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 	}
 	sess.reconcile(ctx, welcome.Leases, sess.resumeOffline(ctx, control))
 	sess.forgetReported()
+	sess.rewind(welcome.Stored)
 	go sess.serveStreams(ctx, session)
 	go ship(ctx, control, logger, sess.waitsToBeTold)
 	sess.cp.linked(control, welcome)
 	sess.control.Store(control)
 	current.Store(session)
 	defer current.CompareAndSwap(session, nil)
+	go sess.resend(ctx, control, welcome.Resend)
 	go sess.registerPending(ctx, control)
 	if c.Role == "client" {
 		go sess.importMoved()

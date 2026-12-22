@@ -209,6 +209,29 @@ continued without its owner (a failover, an update) never goes to a client.
   windows were given lately are given again where it starts. A home folder
   that is exactly the last checkpoint it handed over is not set aside.
 
+## A restored control plane
+
+A control plane put back from a backup is behind its machines. What it lost
+comes back from them, and from its own disk:
+
+- Events on disk that the database lacks are taken up at start (a backup by
+  the supervisor holds only the database).
+- Every lease comes with a proof, an HMAC under the CP's own key. A machine
+  shows its last lease of each workspace when it links. One the CP does not
+  know becomes the workspace's lease again: a session that runs goes on, and
+  for one that ended the machine sends its files, agent sessions and events
+  anew and then releases the lease.
+- A workspace opened on another machine after the restore stays there. What
+  the first machine wrote becomes a fork.
+- A machine that refuses a lease as older than its last says which epoch it
+  takes, and the CP grants again above it. Its files are newer than the CP's
+  checkpoint then, and are set aside.
+- Events no machine has any more leave a gap. The later ones wait two
+  minutes for them, then follow the CP's line without them.
+
+A workspace added after the backup is not in the store and has to be added
+again. The machines keep its files and journal.
+
 ## Offline clients
 
 - A client that cannot reach the CP keeps running its sessions and may

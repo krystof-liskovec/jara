@@ -160,10 +160,18 @@ the address this link runs through last until it links through one of them.
   the rollout, a limited client offered the release.
 - `leases` lists what the CP believes the machine holds. The machine stops any
   session not listed, after setting its work aside.
+- `workspace.prepare` carries `proof`, the CP's HMAC of the workspace, the
+  machine and the epoch. The hello shows the last ones in `had`:
+  `[{workspace, epoch, proof, running}]`. The welcome answers with `stored`,
+  the last seq the CP has of each conversation of those workspaces, from
+  which the machine sends its events again, and with `resend`, the leases
+  the CP had lost (restored from a backup): the machine checkpoints those
+  workspaces in full, and releases the leases of the ones it does not run.
 - The machine keeps the highest epoch it saw for each workspace on disk
   (`leases.json` in its directory), so it refuses a stale epoch after a
   restart too: `workspace.prepare` below it, and `session.*` or a `session`
-  stream at any epoch but the one it holds.
+  stream at any epoch but the one it holds. The `stale_epoch` error carries
+  in `data.expected` the lowest epoch it takes.
 
 ### Liveness
 
@@ -238,6 +246,8 @@ client runs only what is opened on it by name.
   while no later epoch has written to that conversation. Otherwise it answers
   `stale_epoch`, and the machine moves the conversation's journal aside.
   A gap answers `gap` with `data.expected`; the machine resends from there.
+  When it does not have those events, it waits two minutes for another
+  machine to send them, then renumbers its own to follow the CP's.
 - **Journal.** The session daemon appends each event to
   `journal/<workspace>/<conversation>.jsonl` under the machine's data
   directory and syncs it; the link sends what is not acknowledged and keeps

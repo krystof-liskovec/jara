@@ -64,6 +64,9 @@ func Begin(root, workspace string, epoch int64, conversations map[string]int64) 
 			continue
 		}
 		base := filepath.Join(dir, conversation+".base")
+		if _, err := Restored(root, workspace, conversation, seq); err != nil {
+			return err
+		}
 		if seq > readInt(base) {
 			if err := writeInt(base, seq); err != nil {
 				return err
@@ -235,6 +238,20 @@ func SetAside(root, workspace, conversation string) error {
 	return nil
 }
 
+// Restored rewinds conversation when the CP, which has it up to seq, lacks
+// events it acknowledged: it was restored from a backup. Events it keeps
+// as a fork are not among those. It reports whether some are sent again.
+func Restored(root, workspace, conversation string, seq int64) (bool, error) {
+	if !validName(workspace) || !validName(conversation) {
+		return false, fmt.Errorf("invalid journal name")
+	}
+	seq = max(seq, Forked(root, workspace, conversation))
+	if seq >= acknowledged(filepath.Join(root, workspace), conversation) {
+		return false, nil
+	}
+	return Rewind(root, workspace, conversation, seq)
+}
+
 // Rewind sets the acknowledged seq to what the CP says it has, which may be
 // lower than recorded when the CP lost events (restored from a backup). It
 // reports whether that changes what is sent next.
@@ -244,6 +261,20 @@ func Rewind(root, workspace, conversation string, seq int64) (moved bool, err er
 	}
 	dir := filepath.Join(root, workspace)
 	was := acknowledged(dir, conversation)
+	// The base goes back too, unless new events count on from it: the file
+	// ends before it.
+	base := filepath.Join(dir, conversation+".base")
+	if have := readInt(base); have > seq {
+		last, _, err := lastWhole(filepath.Join(dir, conversation+".jsonl"))
+		if err != nil && !os.IsNotExist(err) {
+			return false, err
+		}
+		if last >= have {
+			if err = writeInt(base, seq); err != nil {
+				return false, err
+			}
+		}
+	}
 	err = writeInt(filepath.Join(dir, conversation+".acked"), seq)
 	return acknowledged(dir, conversation) != was, err
 }

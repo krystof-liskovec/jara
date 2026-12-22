@@ -16,15 +16,19 @@ var shipInterval = 250 * time.Millisecond
 
 const shipBatch = 500
 
+// gapWait is how long events wait for others before them that the CP lost.
+var gapWait = 2 * time.Minute
+
 // ship sends the journal's unacknowledged events until ctx ends: what a
 // session wrote while the link was down goes first, as one queue.
 func ship(ctx context.Context, control *wire.Conn, logger *log.Logger, waiting func(workspace string) bool) {
 	root := journal.Root()
 	reader := journal.NewReader(root) // reads only what changed since
+	gaps := map[string]time.Time{}
 	ticker := time.NewTicker(shipInterval)
 	defer ticker.Stop()
 	for {
-		for shipOnce(ctx, control, root, reader, logger, waiting) {
+		for shipOnce(ctx, control, root, reader, gaps, logger, waiting) {
 		}
 		select {
 		case <-ctx.Done():
@@ -37,8 +41,9 @@ func ship(ctx context.Context, control *wire.Conn, logger *log.Logger, waiting f
 }
 
 // shipOnce sends one round of batches and reports whether more may wait.
-// A workspace waiting (added offline, not yet told) is left for later.
-func shipOnce(ctx context.Context, control *wire.Conn, root string, reader *journal.Reader, logger *log.Logger, waiting func(string) bool) bool {
+// gaps is since when each conversation waits for events the CP lacks and this
+// machine does not have. A workspace waiting (added offline, not yet told) is left for later.
+func shipOnce(ctx context.Context, control *wire.Conn, root string, reader *journal.Reader, gaps map[string]time.Time, logger *log.Logger, waiting func(string) bool) bool {
 	batches, err := reader.Pending(shipBatch)
 	if err != nil {
 		logger.Printf("read the journal: %v", err)
@@ -56,6 +61,7 @@ func shipOnce(ctx context.Context, control *wire.Conn, root string, reader *jour
 		var e *wire.Error
 		switch {
 		case err == nil:
+			delete(gaps, b.Conversation)
 			if err = journal.Ack(root, b.Workspace, b.Conversation, result.AckedSeq); err != nil {
 				logger.Printf("record an acknowledgement: %v", err)
 				return false
@@ -66,9 +72,21 @@ func shipOnce(ctx context.Context, control *wire.Conn, root string, reader *jour
 			// these may be in a fork, and never in the CP's line.
 			var moved bool
 			if forked := journal.Forked(root, b.Workspace, b.Conversation); forked > 0 && b.Events[0].Seq > forked {
-				moved, err = true, journal.Continue(root, b.Workspace, b.Conversation, e.Data.Expected)
+				moved, err = true, journal.Continue(root, b.Workspace, b.Conversation, forked, e.Data.Expected)
 			} else {
 				moved, err = journal.Rewind(root, b.Workspace, b.Conversation, e.Data.Expected-1)
+			}
+			if first := b.Events[0].Seq; err == nil && !moved && first > e.Data.Expected {
+				// Restored from a backup, the CP lacks events only another
+				// machine has, or none any more. The first may still send them.
+				if gaps[b.Conversation].IsZero() {
+					gaps[b.Conversation] = time.Now()
+				}
+				if time.Since(gaps[b.Conversation]) >= gapWait {
+					logger.Printf("conversation %s: events %d to %d are lost; continuing without them", b.Conversation, e.Data.Expected, first-1)
+					delete(gaps, b.Conversation)
+					moved, err = true, journal.Continue(root, b.Workspace, b.Conversation, first-1, e.Data.Expected)
+				}
 			}
 			if err != nil {
 				logger.Printf("resync %s: %v", b.Conversation, err)

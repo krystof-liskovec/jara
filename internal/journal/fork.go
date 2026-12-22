@@ -49,11 +49,11 @@ func Forked(root, workspace, conversation string) int64 {
 	return readInt(forkedPath(filepath.Join(root, workspace), conversation))
 }
 
-// Continue makes conversation's events after the forked ones follow the
-// CP's line, whose next seq is next. The journal as it was stays in aside.
+// Continue makes conversation's events after seq after (the forked ones, or
+// what the CP lost) follow the CP's line, whose next seq is next. The journal as it was stays in aside.
 // Interrupted, it leaves the old journal to be sent, forked and continued
 // again: the CP takes a fork's events once.
-func Continue(root, workspace, conversation string, next int64) error {
+func Continue(root, workspace, conversation string, after, next int64) error {
 	if !validName(workspace) || !validName(conversation) || next < 1 {
 		return fmt.Errorf("invalid journal name or seq")
 	}
@@ -68,11 +68,11 @@ func Continue(root, workspace, conversation string, next int64) error {
 	if err != nil {
 		return err
 	}
-	forked, seq := readInt(forkedPath(dir, conversation)), next
+	seq := next
 	var out bytes.Buffer
 	for _, line := range bytes.Split(data[:bytes.LastIndexByte(data, '\n')+1], []byte{'\n'}) {
 		var e wire.Event
-		if json.Unmarshal(line, &e) != nil || e.Seq <= forked {
+		if json.Unmarshal(line, &e) != nil || e.Seq <= after {
 			continue
 		}
 		e.Seq = seq

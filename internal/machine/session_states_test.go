@@ -81,7 +81,7 @@ func TestASlowFinalCheckpointDoesNotHoldUpTheLink(t *testing.T) {
 // A lease taken again while its old session's end is told stays.
 func TestAnOldEndLeavesANewLease(t *testing.T) {
 	s := newSessions(t.TempDir(), &fakeHost{running: map[string]bool{}}, log.New(io.Discard, "", 0))
-	if err := s.admit("w", 2); err != nil {
+	if err := s.admit("w", 2, ""); err != nil {
 		t.Fatal(err)
 	}
 	s.dropAt("w", 1)

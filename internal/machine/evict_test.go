@@ -53,7 +53,7 @@ func evictionSetup(t *testing.T, worker bool) (*sessions, *evictingHost) {
 			t.Fatal(err)
 		}
 		s.cp.adopt(w, 1, checkpoint.Repo{Root: filepath.Join(host.dir, w)})
-		if err := s.admit(w, 1); err != nil {
+		if err := s.admit(w, 1, ""); err != nil {
 			t.Fatal(err)
 		}
 		if w != "held" {

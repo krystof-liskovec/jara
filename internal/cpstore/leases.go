@@ -58,7 +58,8 @@ func scanLease(scan func(...any) error) (Lease, error) {
 	return l, err
 }
 
-// Grant gives machine a new lease on workspace, one epoch above the last.
+// Grant gives machine a new lease on workspace, one epoch above the last
+// and above what the workspace's history has.
 // An active lease on another machine is refused with a *BusyError unless
 // takeOver is set: the caller has decided that machine lost it.
 func (s *Store) Grant(ctx context.Context, workspace, machine string, takeOver bool, actor string) (Lease, error) {
@@ -73,7 +74,11 @@ func (s *Store) Grant(ctx context.Context, workspace, machine string, takeOver b
 		case old.Active() && old.Machine != machine && !takeOver:
 			return &BusyError{Lease: old}
 		}
-		granted = Lease{Workspace: workspace, Machine: machine, Epoch: old.Epoch + 1, State: LeasePreparing,
+		written, err := lastEpoch(tx, workspace)
+		if err != nil {
+			return err
+		}
+		granted = Lease{Workspace: workspace, Machine: machine, Epoch: max(old.Epoch, written) + 1, State: LeasePreparing,
 			GrantedAt: now, RenewedAt: now, CheckpointSeq: old.CheckpointSeq}
 		if _, err = tx.Exec(`INSERT INTO leases (`+leaseColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, '')
 			ON CONFLICT (workspace) DO UPDATE SET machine = excluded.machine, epoch = excluded.epoch,

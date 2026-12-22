@@ -98,6 +98,9 @@ type openOptions struct {
 	// awayFromHome places it on a worker even when its home client is
 	// linked: that client could not start it.
 	awayFromHome bool
+	// raised: a machine refused the lease as older than one it had, and the
+	// epoch was raised since.
+	raised bool
 }
 
 // atHome is the link of w's home client when an open that names no machine
@@ -130,10 +133,13 @@ func (s *Server) open(ctx context.Context, name string, o openOptions) (Workspac
 			if current, err = s.waitPrepared(ctx, current); err != nil {
 				return WorkspaceStatus{}, err
 			}
-			if !current.Active() {
+			if current.Active() {
+				return s.workspaceStatus(ctx, w)
+			}
+			// A restored lease was only the machine's to send what it had.
+			if previous.Reason != cpstore.ReasonRestored {
 				return WorkspaceStatus{}, fmt.Errorf("%s did not start on %s: %s", w.Name, holder.machine.Name, current.Reason)
 			}
-			return s.workspaceStatus(ctx, w)
 		} else if holder != nil {
 			return WorkspaceStatus{}, wire.Errorf(wire.ReasonBusy, "%s runs on %s; stop it first", w.Name, holder.machine.Name)
 		}
@@ -175,14 +181,24 @@ func (s *Server) open(ctx context.Context, name string, o openOptions) (Workspac
 	if err != nil {
 		return fail("read the waiting work", err)
 	}
+	proof, err := s.store.LeaseProof(w.ID, target.machine.ID, lease.Epoch)
+	if err != nil {
+		return fail("prove the lease", err)
+	}
 	control := target.control.Load()
 	var prepared wire.PrepareResult
 	callCtx, cancel := context.WithTimeout(ctx, prepareTimeout)
 	err = control.Call(callCtx, wire.MethodWorkspacePrepare, wire.PrepareParams{Workspace: w.ID, Epoch: lease.Epoch,
 		Name: w.Name, Kind: w.Kind, Origin: w.Origin, Branch: w.Branch, CheckpointSeq: lease.CheckpointSeq,
-		Path: paths[target.machine.ID], Checkpoint: from, Work: work}, &prepared)
+		Path: paths[target.machine.ID], Checkpoint: from, Work: work, Proof: proof}, &prepared)
 	cancel()
 	if err != nil {
+		if !o.raised {
+			released := s.store.SetLeaseState(ctx, w.ID, target.machine.ID, lease.Epoch, cpstore.LeaseReleased, "older than the machine's last")
+			if o.raised = released == nil && s.behind(ctx, lease, err); o.raised {
+				return s.open(ctx, name, o)
+			}
+		}
 		return fail("prepare the workspace", err)
 	}
 	if err = s.store.SetWorkspacePath(ctx, w.ID, target.machine.ID, prepared.Path); err != nil {

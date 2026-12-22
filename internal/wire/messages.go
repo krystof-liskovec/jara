@@ -40,6 +40,18 @@ type Hello struct {
 	// UpdateFailure says why the last update did not hold: its version was
 	// rolled back.
 	UpdateFailure string `json:"update_failure,omitempty"`
+	// Had are the leases the machine had last, held now or not: the
+	// control plane may have lost them (its store restored from a backup).
+	Had []HadLease `json:"had,omitempty"`
+}
+
+// HadLease is a lease a machine was granted, with the control plane's
+// proof of it (PrepareParams).
+type HadLease struct {
+	Workspace string `json:"workspace"`
+	Epoch     int64  `json:"epoch"`
+	Proof     string `json:"proof"`
+	Running   bool   `json:"running,omitempty"` // the machine still holds it
 }
 
 // Release names the newest release (the control plane's own version when
@@ -70,6 +82,12 @@ type Welcome struct {
 	OfflineAfterSeconds int     `json:"offline_after_seconds"`
 	Release             Release `json:"release"`
 	Leases              []Lease `json:"leases"`
+	// Resend are leases from Hello.Had the control plane had lost: the
+	// machine checkpoints them anew, and releases the ones it does not hold.
+	Resend []Lease `json:"resend,omitempty"`
+	// Stored is the last seq the control plane has of each conversation of
+	// the workspaces in Hello.Had.
+	Stored map[string]map[string]int64 `json:"stored,omitempty"`
 	// Limited: this machine's Jara is too old for the control plane. It
 	// may upload its offline work and fetch the release, nothing else.
 	Limited bool `json:"limited,omitempty"`

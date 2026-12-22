@@ -96,7 +96,8 @@ type Server struct {
 	// (continueWork), with what ends the attempts.
 	continuing map[string]context.CancelFunc
 	// linked are the machines that linked since the control plane started.
-	linked map[string]bool
+	linked  map[string]bool
+	started time.Time // when the control plane started
 	// marked is which sessions the store has as busy, as last written.
 	marked map[string]busyMark
 	// base is Serve's context, for work that outlives a connection.
@@ -155,7 +156,7 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 	if err = store.ResetLinks(ctx); err != nil {
 		return err
 	}
-	s := &Server{base: ctx, store: store, home: home, log: logger, links: map[string]*link{}, sessions: map[string]wire.SessionState{},
+	s := &Server{started: time.Now(), base: ctx, store: store, home: home, log: logger, links: map[string]*link{}, sessions: map[string]wire.SessionState{},
 		beat: HeartbeatInterval, offline: OfflineAfter, homing: map[string]time.Time{}, notices: map[string][]notice{}, rollouts: map[string]*rollout{}, shutdown: stop}
 	_ = os.Remove(socket)
 	listener, err := net.Listen("unix", socket)
@@ -171,6 +172,9 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 		listener.Close()
 	}()
 	_ = os.Remove(filepath.Join(home, "upgrading"))
+	if n, err := store.RecoverEvents(ctx); err != nil || n > 0 {
+		logger.Printf("took up events the database did not have, of %d conversations (errors: %v)", n, err)
+	}
 	s.recallBusy(ctx)
 	s.resumeContinuing(ctx)
 	go s.failoverLost(ctx)

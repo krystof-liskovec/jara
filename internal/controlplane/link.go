@@ -152,6 +152,11 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 		Agents: h.Agents, Capabilities: h.Capabilities, OS: h.Machine.OS, Arch: h.Machine.Arch}); err != nil {
 		return wire.Welcome{}, wire.Errorf(wire.ReasonUnavailable, "the control plane could not record the link")
 	}
+	var resend []wire.Lease
+	var stored map[string]map[string]int64
+	if !limited {
+		resend, stored = s.takeBack(ctx, l, h.Had)
+	}
 	held, err := s.store.ActiveLeases(ctx, l.machine.ID)
 	if err != nil {
 		return wire.Welcome{}, wire.Errorf(wire.ReasonUnavailable, "the control plane could not read the leases")
@@ -187,6 +192,8 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 		OfflineAfterSeconds: int(s.offline / time.Second),
 		Release:             s.releaseFor(ctx, h.Machine.OS, h.Machine.Arch),
 		Leases:              leases,
+		Resend:              resend,
+		Stored:              stored,
 		Limited:             limited,
 		Features:            []string{wire.FeatureNativeZstd, wire.FeatureNativePieces, wire.FeatureWorkspaceMove},
 		Addresses:           s.addresses(ctx),

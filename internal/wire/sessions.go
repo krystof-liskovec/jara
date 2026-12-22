@@ -49,6 +49,8 @@ type PrepareParams struct {
 	Checkpoint *Checkpoint `json:"checkpoint,omitempty"`
 	// Work is the waiting work the session starts with.
 	Work WorkFiles `json:"work"`
+	// Proof is what the machine shows for this lease in later hellos.
+	Proof string `json:"proof,omitempty"`
 }
 
 // PrepareResult says where the workspace is and what it has applied.

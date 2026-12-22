@@ -65,7 +65,9 @@ type sessions struct {
 	logger  *log.Logger
 	mu      sync.Mutex
 	epochs  map[string]int64 // the highest epoch seen per workspace
-	held    map[string]bool  // workspaces whose lease this machine holds
+	// proofs are the control plane's proofs of the leases at these epochs.
+	proofs map[string]string
+	held   map[string]bool // workspaces whose lease this machine holds
 	// offline marks held leases whose session ran while the client was not
 	// linked; the control plane decides on them when it links again.
 	offline map[string]bool
@@ -97,18 +99,22 @@ type leaseFile struct {
 	Offline map[string]bool           `json:"offline,omitempty"`
 	Pending map[string]wire.AddParams `json:"pending,omitempty"`
 	Ended   map[string]int64          `json:"ended,omitempty"`
+	Proofs  map[string]string         `json:"proofs,omitempty"`
 }
 
 func leasesPath(dir string) string { return filepath.Join(dir, "leases.json") }
 
 func newSessions(dir string, host Host, logger *log.Logger) *sessions {
-	s := &sessions{dir: dir, host: host, logger: logger, epochs: map[string]int64{}, held: map[string]bool{}, offline: map[string]bool{},
+	s := &sessions{dir: dir, host: host, logger: logger, epochs: map[string]int64{}, proofs: map[string]string{}, held: map[string]bool{}, offline: map[string]bool{},
 		pending: map[string]wire.AddParams{}, started: map[string]bool{}, inherited: map[string]bool{}, ended: map[string]int64{}, last: map[string]string{}, work: map[string]wire.WorkFiles{},
 		sleeping: make(chan chan struct{})}
 	var saved leaseFile
 	if data, err := os.ReadFile(leasesPath(dir)); err == nil && json.Unmarshal(data, &saved) == nil {
 		for w, e := range saved.Epochs {
 			s.epochs[w] = e
+		}
+		for w, p := range saved.Proofs {
+			s.proofs[w] = p
 		}
 		for w, o := range saved.Offline {
 			s.offline[w] = o
@@ -135,21 +141,26 @@ func newSessions(dir string, host Host, logger *log.Logger) *sessions {
 
 // save writes the leases; the caller holds mu.
 func (s *sessions) save() error {
-	return fsutil.WriteJSON(leasesPath(s.dir), leaseFile{Epochs: s.epochs, Held: s.held, Offline: s.offline, Pending: s.pending, Ended: s.ended})
+	return fsutil.WriteJSON(leasesPath(s.dir), leaseFile{Epochs: s.epochs, Held: s.held, Offline: s.offline, Pending: s.pending, Ended: s.ended, Proofs: s.proofs})
 }
 
 func staleEpoch(workspace string, have, got int64) error {
-	return wire.Errorf(wire.ReasonStaleEpoch, "workspace %s: epoch %d is older than %d", workspace, got, have)
+	err := wire.Errorf(wire.ReasonStaleEpoch, "workspace %s: epoch %d is older than %d", workspace, got, have)
+	err.Data.Expected = have + 1
+	return err
 }
 
-// admit takes a new lease at epoch, refusing an older one.
-func (s *sessions) admit(workspace string, epoch int64) error {
+// admit takes a new lease at epoch, with its proof, refusing an older one.
+func (s *sessions) admit(workspace string, epoch int64, proof string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if have := s.epochs[workspace]; epoch < have {
 		return staleEpoch(workspace, have, epoch)
 	}
 	s.epochs[workspace], s.held[workspace] = epoch, true
+	if delete(s.proofs, workspace); proof != "" {
+		s.proofs[workspace] = proof
+	}
 	delete(s.started, workspace)
 	delete(s.inherited, workspace)
 	delete(s.ended, workspace)
@@ -274,7 +285,7 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 		if err != nil {
 			return nil, err
 		}
-		if err = s.admit(p.Workspace, p.Epoch); err != nil {
+		if err = s.admit(p.Workspace, p.Epoch, p.Proof); err != nil {
 			return nil, err
 		}
 		prepared, err := s.host.Prepare(ctx, p)
