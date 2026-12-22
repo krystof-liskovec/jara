@@ -8,16 +8,41 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"krystof.liskovec/jara/internal/wire"
 )
 
 // Reader finds the events to send. It remembers, per journal file, where
 // the first event not yet acknowledged starts, and reads a file again only
-// from there, and only once it changed or its acknowledgement did.
+// from there, and only once it changed or its acknowledgement did. The
+// files of a quiet workspace are not even looked at: writing an event, like
+// anything else done to a journal, changes the workspace's directory.
 type Reader struct {
-	root  string
-	files map[string]cursor // journal file → what the last read found
+	root   string
+	files  map[string]cursor // journal file → what the last read found
+	spaces map[string]quiet  // workspace directory → its last look
+}
+
+// A quiet workspace is still looked at every quietLook, and is not quiet
+// until quietAfter its last event: sessions started by an older version do
+// not mark the directory.
+const (
+	quietAfter = time.Minute
+	quietLook  = 5 * time.Second
+)
+
+// quiet is what a look at a workspace found.
+type quiet struct {
+	info   os.FileInfo // the directory, taken before the look
+	at     time.Time
+	files  []string
+	idle   bool      // nothing to send
+	newest time.Time // when its last event was written
+}
+
+func (q quiet) holds(info os.FileInfo, now time.Time) bool {
+	return q.idle && unchanged(q.info, info) && now.Sub(q.at) < quietLook && now.Sub(q.newest) > quietAfter
 }
 
 type cursor struct {
@@ -28,27 +53,40 @@ type cursor struct {
 }
 
 // NewReader reads the journals under root.
-func NewReader(root string) *Reader { return &Reader{root: root, files: map[string]cursor{}} }
+func NewReader(root string) *Reader { return &Reader{root: root} }
 
 // Pending lists, per conversation, the next batch to send: up to max
 // events after the acknowledged seq.
 func (r *Reader) Pending(max int) ([]Batch, error) {
 	workspaces, err := os.ReadDir(r.root)
 	if errors.Is(err, os.ErrNotExist) {
-		r.files = map[string]cursor{}
+		r.files, r.spaces = nil, nil
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	var out []Batch
-	seen := map[string]cursor{}
-	defer func() { r.files = seen }()
+	seen, spaces := map[string]cursor{}, map[string]quiet{}
+	defer func() { r.files, r.spaces = seen, spaces }()
 	for _, ws := range workspaces {
 		if !ws.IsDir() || !validName(ws.Name()) {
 			continue
 		}
 		dir := filepath.Join(r.root, ws.Name())
+		dirInfo, err := os.Stat(dir)
+		if err != nil {
+			continue // removed meanwhile
+		}
+		now := time.Now()
+		if q, ok := r.spaces[dir]; ok && q.holds(dirInfo, now) {
+			spaces[dir] = q
+			for _, file := range q.files {
+				seen[file] = r.files[file]
+			}
+			continue
+		}
+		look := quiet{info: dirInfo, at: now, idle: true}
 		files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl"))
 		for _, file := range files {
 			conversation := strings.TrimSuffix(filepath.Base(file), ".jsonl")
@@ -58,6 +96,10 @@ func (r *Reader) Pending(max int) ([]Batch, error) {
 			info, err := os.Stat(file)
 			if err != nil {
 				continue // set aside meanwhile
+			}
+			look.files = append(look.files, file)
+			if info.ModTime().After(look.newest) {
+				look.newest = info.ModTime()
 			}
 			acked := max64(readInt(filepath.Join(dir, conversation+".acked")), readInt(filepath.Join(dir, conversation+".base")))
 			c, known := r.files[file]
@@ -77,8 +119,10 @@ func (r *Reader) Pending(max int) ([]Batch, error) {
 			if len(b.Events) > 0 {
 				b.Workspace, b.Conversation = ws.Name(), conversation
 				out = append(out, b)
+				look.idle = false
 			}
 		}
+		spaces[dir] = look
 	}
 	return out, nil
 }

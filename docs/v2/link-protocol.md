@@ -244,7 +244,9 @@ client runs only what is opened on it by name.
   machine keeps counting. Only workspaces a v2 session runs are journaled.
   The link checks the journal every 250 ms, but reads a file only when it
   or its acknowledgement changed, and then only from the first event not
-  yet acknowledged. A journal of a workspace the machine no longer holds,
+  yet acknowledged. A workspace without events for a minute is looked at
+  when its directory changes, which each new event makes it do, and
+  otherwise every 5 seconds. A journal of a workspace the machine no longer holds,
   all acknowledged and unchanged for 7 days, is emptied: the file stays,
   empty, with its time, and `<conversation>.base` keeps the count.
 - Implemented kinds so far: `user.message` (from the prompt sent to the

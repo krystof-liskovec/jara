@@ -144,6 +144,8 @@ func (w *Writer) Append(conversation, kind string, data any) error {
 		return err
 	}
 	w.next[conversation] = seq + 1
+	now := time.Now()
+	_ = os.Chtimes(w.dir, now, now) // tells a Reader to look; it does so anyway later
 	return nil
 }
 
