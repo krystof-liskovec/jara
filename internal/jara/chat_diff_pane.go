@@ -141,7 +141,17 @@ func chatDiffPaneWidth(d *chatDiffState, width, height int) int {
 type chatDiffLine struct {
 	text, kind string
 	fresh      bool
-	spans      []chatSyntaxSpan // highlighted code after the diff marker
+	path       string // of a row of code, whose language colors it
+}
+
+// spans highlights the code after the diff marker. Only painting a row asks
+// for it: highlighting every row of a large diff takes most of a second.
+func (line chatDiffLine) spans() []chatSyntaxSpan {
+	if line.path == "" {
+		return nil
+	}
+	_, spans := chatDiffSyntax(line.path, line.text[1:])
+	return spans
 }
 
 // buildChatDiffLines lays out every row of the pane; chatDiffLines keeps the
@@ -197,8 +207,7 @@ func buildChatDiffLines(d *chatDiffState) []chatDiffLine {
 			case strings.HasPrefix(raw, "-"):
 				kind = "pane-delete"
 			}
-			_, spans := chatDiffSyntax(path, raw)
-			lines = append(lines, chatDiffLine{text: " " + raw, kind: kind, spans: spans})
+			lines = append(lines, chatDiffLine{text: " " + raw, kind: kind, path: path})
 			shown++
 		}
 	}
@@ -282,14 +291,14 @@ func paintChatDiffLine(line chatDiffLine, width int, flash float64, palette menu
 	case "pane-context", "pane-empty", "pane-more":
 		fg = palette.muted
 	}
-	if len(line.spans) > 0 && line.text != "" {
+	if spans := line.spans(); len(spans) > 0 {
 		// Keep the marker in the diff color and color the code by syntax.
 		marker := line.text[:2]
 		code := fg
 		if line.kind != "pane-context" {
 			code = palette.text
 		}
-		return paintChatSyntax(marker, line.spans, width, bg, fg, code, style, chatColorIsLight(palette.canvas))
+		return paintChatSyntax(marker, spans, width, bg, fg, code, style, chatColorIsLight(palette.canvas))
 	}
 	painted := menuBG(bg) + menuFG(fg) + style + plain
 	if line.kind == "pane-file" {

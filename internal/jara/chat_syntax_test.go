@@ -45,7 +45,7 @@ func TestDiffPaneHighlightsCode(t *testing.T) {
 			added = line
 		}
 	}
-	if len(added.spans) == 0 {
+	if len(added.spans()) == 0 {
 		t.Fatalf("added line must be highlighted: %+v", added)
 	}
 	painted := paintChatDiffLine(added, 60, 0, palette, true)

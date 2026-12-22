@@ -2,7 +2,7 @@ package jara
 
 import "krystof.liskovec/jara/internal/protocol"
 
-// Laying out the changes pane highlights every line of up to 30 files, too
+// Laying out the changes pane goes through every line of up to 30 files, too
 // slow to repeat for each frame. The rows are kept with what they were built
 // from and rebuilt only when that changes.
 
