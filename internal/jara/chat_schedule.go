@@ -138,6 +138,9 @@ func (u *chatUI) acceptChatScheduleResponse(message appMessage, action string) e
 			var b strings.Builder
 			for _, job := range response.Schedules {
 				fmt.Fprintf(&b, "%s  %s  %s  %s\n", job.ID, job.Status, job.RunAt.Local().Format("2006-01-02 15:04 MST"), compactScheduledPrompt(job.Prompt))
+				if job.Status == "pending" && !job.WaitUntil.IsZero() {
+					b.WriteString("  Waiting: " + chatQueueWaits(job.WaitUntil, time.Now()) + "\n")
+				}
 				if job.Error != "" {
 					fmt.Fprintf(&b, "  Error: %s\n", job.Error)
 				}

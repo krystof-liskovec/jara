@@ -126,6 +126,9 @@ func (m *chatScheduleManager) queuedPrompts() []chatSchedule {
 	var jobs []chatSchedule
 	for _, job := range m.jobs {
 		if job.Queued && job.Status == "pending" {
+			if held := m.heldLocked(job.ThreadID); held != nil {
+				job.WaitUntil = held.WaitUntil // for the windows
+			}
 			jobs = append(jobs, job)
 		}
 	}
@@ -141,7 +144,11 @@ func (m *chatScheduleManager) notifyQueue() {
 func chatQueueNotification(jobs []chatSchedule) []byte {
 	prompts := make([]map[string]string, 0, len(jobs))
 	for _, job := range jobs {
-		prompts = append(prompts, map[string]string{"id": job.ID, "threadId": job.ThreadID, "prompt": job.Prompt})
+		prompt := map[string]string{"id": job.ID, "threadId": job.ThreadID, "prompt": job.Prompt}
+		if !job.WaitUntil.IsZero() {
+			prompt["waitUntil"] = job.WaitUntil.UTC().Format(time.RFC3339)
+		}
+		prompts = append(prompts, prompt)
 	}
 	line, _ := json.Marshal(map[string]any{"method": "jara/queue/updated", "params": map[string]any{"prompts": prompts}})
 	return line

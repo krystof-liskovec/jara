@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const chatPromptQueueLimit = 32
@@ -15,6 +16,9 @@ type chatQueuedPrompt struct {
 	text     string
 	images   []string // data URLs of the [Image #N] the prompt mentioned
 	session  string   // the persistent session's ID for this prompt
+	// waits is set while a usage limit holds the prompt: until then, or for
+	// a time not known yet when it has passed.
+	waits time.Time
 }
 
 // queuePrompt queues a prompt from the composer with the attached images it
@@ -202,12 +206,15 @@ func (u *chatUI) queuedPromptByID(id uint64) (int, int, chatQueuedPrompt, bool) 
 // they run (› marks the one being edited).
 func (u *chatUI) queueViewLines(editingID uint64) []chatViewLine {
 	var lines []chatViewLine
-	number := 0
+	number, start := 0, "start when idle"
 	for _, prompt := range u.queuedPrompts {
 		if prompt.threadID != u.thread {
 			continue
 		}
 		number++
+		if !prompt.waits.IsZero() {
+			start = chatQueueWaits(prompt.waits, time.Now())
+		}
 		kind, marker := "queued-prompt", " "
 		if prompt.id == editingID {
 			kind, marker = "queued-prompt-edit", "›"
@@ -220,8 +227,19 @@ func (u *chatUI) queueViewLines(editingID uint64) []chatViewLine {
 	if number == 0 {
 		return nil
 	}
-	header := chatViewLine{text: fmt.Sprintf("Queued · %d · start when idle · /queue edit N", number), kind: "queued-prompt-header"}
+	header := chatViewLine{text: fmt.Sprintf("Queued · %d · %s · /queue edit N", number, start), kind: "queued-prompt-header"}
 	return append([]chatViewLine{header}, lines...)
+}
+
+// chatQueueWaits says what a usage limit until at holds the queue for.
+func chatQueueWaits(at, now time.Time) string {
+	switch {
+	case !at.After(now):
+		return "wait for the usage limit"
+	case at.Sub(now) < 18*time.Hour:
+		return "usage limit until " + at.Local().Format("15:04")
+	}
+	return "usage limit until " + at.Local().Format("Mon 2 Jan 15:04")
 }
 
 func (u *chatUI) dispatchQueuedPrompt() (bool, error) {
@@ -252,6 +270,8 @@ func (u *chatUI) acceptQueueUpdate(params json.RawMessage) {
 			ID       string `json:"id"`
 			ThreadID string `json:"threadId"`
 			Prompt   string `json:"prompt"`
+			// WaitUntil is when the usage limit it waits for resets.
+			WaitUntil time.Time `json:"waitUntil"`
 		} `json:"prompts"`
 	}
 	if json.Unmarshal(params, &update) != nil {
@@ -269,7 +289,7 @@ func (u *chatUI) acceptQueueUpdate(params json.RawMessage) {
 		if id, ok := known[prompt.ID]; ok {
 			entry.id = id
 		}
-		entry.session = prompt.ID
+		entry.session, entry.waits = prompt.ID, prompt.WaitUntil
 		queue = append(queue, entry)
 	}
 	for _, prompt := range u.queuedPrompts {

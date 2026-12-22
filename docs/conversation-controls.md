@@ -16,6 +16,11 @@ cancel it, and `/queue clear` removes queued prompts for this conversation. In a
 persistent session the session keeps the queue: queued prompts run one at a time
 whenever the conversation is idle, also after the window closes, every attached
 window shows them, and they move with the conversation to another machine.
+When a turn meets the usage limit, the queue and the conversation's scheduled
+prompts wait for its reset instead of failing one after another; the header
+above the composer shows until when. The interrupted prompt is then finished
+first. A turn that completes meanwhile, on another model for example, or a
+change of the model makes the session check the limit again at once.
 Prompts typed while a window reconnects wait in that window until it is back.
 
 - `/compose` starts a multiline message; `/send` submits it and `/discard`

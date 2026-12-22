@@ -47,6 +47,11 @@ func serveChatDaemon(listener net.Listener, server *exec.Cmd, input io.WriteClos
 	stopAccept := make(chan struct{})
 	schedules.onQueue = func(line []byte) { clients.broadcast(line, appMessage{Method: "jara/queue/updated"}) }
 	schedules.onPrompt = func(line []byte) { clients.broadcast(line, appMessage{Method: "jara/prompt/started"}) }
+	schedules.limits.onWait = func(message string) {
+		if line, err := json.Marshal(map[string]any{"method": chatNoticeMethod, "params": map[string]string{"message": message}}); err == nil {
+			clients.broadcast(line, appMessage{Method: chatNoticeMethod}) // the windows attached now; later ones see the queue
+		}
+	}
 	schedules.onStart = func(thread, requestID string) {
 		// A queued or scheduled prompt runs as if typed in its conversation.
 		// Its request is tracked so a rejected start clears the busy turn.
@@ -292,6 +297,9 @@ running:
 			}
 			if err := schedules.startDue(input, &inputMu, isScheduleBusy); err != nil {
 				fmt.Fprintf(os.Stderr, "Jara scheduled prompt failed to start: %v\n", err)
+			}
+			if err := schedules.checkLimits(input, &inputMu, isScheduleBusy); err != nil {
+				fmt.Fprintf(os.Stderr, "Jara could not ask about the usage limit: %v\n", err)
 			}
 			isCrunchBusy := func() bool {
 				stateMu.Lock()

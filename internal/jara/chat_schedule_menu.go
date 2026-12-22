@@ -95,6 +95,9 @@ func chatSchedulePickerChoices(u *chatUI, selected int) []chatCompletionChoice {
 		if job.Status != "pending" {
 			description += " · " + job.Status
 		}
+		if job.Status == "pending" && !job.WaitUntil.IsZero() {
+			description += " · " + chatQueueWaits(job.WaitUntil, time.Now())
+		}
 		if job.Error != "" {
 			description += " · " + compactChatSessionText(job.Error, 40)
 		}

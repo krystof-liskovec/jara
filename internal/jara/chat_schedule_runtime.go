@@ -28,6 +28,13 @@ type chatSchedule struct {
 	Queued    bool      `json:"queued,omitempty"` // a queued prompt, run when idle
 	// Images are data URLs sent with the prompt, kept until it has run.
 	Images []string `json:"images,omitempty"`
+	// WaitUntil, when set, holds its conversation's prompts for a usage
+	// limit; see chat_schedule_limits.go.
+	WaitUntil time.Time `json:"waitUntil,omitzero"`
+	// Limits counts the times this prompt met a usage limit, and Interrupted
+	// says its turn had begun by then.
+	Limits      int  `json:"limits,omitempty"`
+	Interrupted bool `json:"interrupted,omitempty"`
 }
 
 type chatScheduleManager struct {
@@ -41,6 +48,7 @@ type chatScheduleManager struct {
 	// onStart runs just before a prompt is sent, as request requestID, to
 	// start a turn in thread.
 	onStart func(thread, requestID string)
+	limits  chatScheduleLimits
 }
 
 func newChatScheduleManager(path string) (*chatScheduleManager, error) {
@@ -236,7 +244,7 @@ func (m *chatScheduleManager) startDue(input io.Writer, inputMu *sync.Mutex, bus
 	now := time.Now()
 	index := -1
 	for i := range m.jobs {
-		if m.jobs[i].Status == "pending" && !m.jobs[i].RunAt.After(now) && (index < 0 || m.jobs[i].RunAt.Before(m.jobs[index].RunAt)) {
+		if m.jobs[i].Status == "pending" && m.heldLocked(m.jobs[i].ThreadID) == nil && !m.jobs[i].RunAt.After(now) && (index < 0 || m.jobs[i].RunAt.Before(m.jobs[index].RunAt)) {
 			index = i
 		}
 	}
@@ -253,7 +261,7 @@ func (m *chatScheduleManager) startDue(input io.Writer, inputMu *sync.Mutex, bus
 		"id": m.requestID, "method": "turn/start",
 		"params": map[string]any{
 			"threadId": job.ThreadID,
-			"input":    chatPromptInput(job.Prompt, job.Images),
+			"input":    chatPromptInput(job.sentPrompt(), job.Images),
 			"summary":  "concise",
 		},
 	})
@@ -312,7 +320,15 @@ func (m *chatScheduleManager) deferStart(requestID string) error {
 
 func (m *chatScheduleManager) handleAppMessage(message appMessage) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.limitMessageLocked(message)
+	m.promptMessageLocked(message)
+	news := m.limits.takeNews()
+	m.mu.Unlock()
+	m.tellLimits(news)
+}
+
+// promptMessageLocked follows the turn of the running prompt.
+func (m *chatScheduleManager) promptMessageLocked(message appMessage) {
 	if m.activeID == "" {
 		return
 	}
@@ -322,8 +338,12 @@ func (m *chatScheduleManager) handleAppMessage(message appMessage) {
 			return
 		}
 		if message.Error != nil {
-			job.Status = "failed"
-			job.Error = chatText(message.Error.Message)
+			if chatCrunchIsUsageLimit(message.Error.Data, message.Error.Message) {
+				m.holdLocked(job)
+			} else {
+				job.Status = "failed"
+				job.Error = chatText(message.Error.Message)
+			}
 			m.activeID, m.requestID = "", ""
 			_ = m.saveLocked()
 			return
@@ -350,8 +370,9 @@ func (m *chatScheduleManager) handleAppMessage(message appMessage) {
 	var event struct {
 		ThreadID string `json:"threadId"`
 		Turn     struct {
-			ID     string `json:"id"`
-			Status string `json:"status"`
+			ID     string           `json:"id"`
+			Status string           `json:"status"`
+			Error  *chatTurnFailure `json:"error"`
 		} `json:"turn"`
 	}
 	if json.Unmarshal(message.Params, &event) != nil {
@@ -368,9 +389,13 @@ func (m *chatScheduleManager) handleAppMessage(message appMessage) {
 	if message.Method != "turn/completed" || job.TurnID == "" || job.TurnID != event.Turn.ID {
 		return
 	}
-	if event.Turn.Status == "completed" {
+	switch {
+	case event.Turn.Status == "completed":
 		job.Status = "completed"
-	} else {
+	case event.Turn.Error.usageLimit():
+		job.Interrupted = true
+		m.holdLocked(job)
+	default:
 		job.Status = "failed"
 		job.Error = "scheduled turn ended with status " + event.Turn.Status
 	}
