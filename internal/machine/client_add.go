@@ -152,7 +152,30 @@ func upload(dir string, repo checkpoint.Repo, granted wire.AddResult) error {
 		return err
 	}
 	var result wire.CheckpointResult
-	return uiCall(dir, localRequest{Action: wire.UICommit, Checkpoint: &wire.CheckpointParams{
+	if err = uiCall(dir, localRequest{Action: wire.UICommit, Checkpoint: &wire.CheckpointParams{
 		Workspace: granted.Workspace, Epoch: granted.Epoch,
-		Checkpoint: wire.Checkpoint{Kind: "final", Ref: ref, Commit: s.Commit, Tree: s.Tree, Branch: s.Branch, Head: s.Head}}}, &result)
+		Checkpoint: wire.Checkpoint{Kind: "final", Ref: ref, Commit: s.Commit, Tree: s.Tree, Branch: s.Branch, Head: s.Head}}}, &result); err != nil {
+		return err
+	}
+	return fsutil.WriteJSON(uploadedPath(dir, granted.Workspace), uploaded{Root: repo.Root, Last: s})
+}
+
+// uploaded is the checkpoint upload made of a folder, by which the
+// workspace's first session here knows the folder as its source.
+type uploaded struct {
+	Root string              `json:"root"`
+	Last checkpoint.Snapshot `json:"last"`
+}
+
+func uploadedPath(dir, workspace string) string {
+	return filepath.Join(dir, "uploaded", workspace+".json")
+}
+
+// uploadedFrom is what upload last recorded of workspace's folder root.
+func uploadedFrom(dir, workspace, root string) checkpoint.Snapshot {
+	var u uploaded
+	if data, err := os.ReadFile(uploadedPath(dir, workspace)); err != nil || json.Unmarshal(data, &u) != nil || u.Root != root {
+		return checkpoint.Snapshot{}
+	}
+	return u.Last
 }

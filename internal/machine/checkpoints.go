@@ -39,6 +39,9 @@ type checkpointer struct {
 	mu      sync.Mutex
 	spaces  map[string]*space
 	visible bool // set work aside on a branch the user sees (a client)
+	// asides are the branches work was set aside on since the workspace's
+	// windows were last told (asideNotice).
+	asides map[string][]string
 	// workSent is each workspace's waiting work as last sent; workSyncing
 	// keeps one round of sending at a time.
 	workSent    map[string]string
@@ -66,7 +69,7 @@ func spacesPath(dir string) string { return filepath.Join(dir, "spaces.json") }
 func (sp *space) repo() checkpoint.Repo { return checkpoint.Repo{Root: sp.Root, GitDir: sp.GitDir} }
 
 func newCheckpointer(dir string, link *atomic.Pointer[wire.Session], logger *log.Logger) *checkpointer {
-	c := &checkpointer{dir: dir, logger: logger, link: link, spaces: map[string]*space{}, workSent: map[string]string{}}
+	c := &checkpointer{dir: dir, logger: logger, link: link, spaces: map[string]*space{}, workSent: map[string]string{}, asides: map[string][]string{}}
 	if data, err := os.ReadFile(spacesPath(dir)); err == nil {
 		_ = json.Unmarshal(data, &c.spaces)
 	}
@@ -108,6 +111,9 @@ func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo c
 		handedOver = prev.Last
 	}
 	c.mu.Unlock()
+	if first := uploadedFrom(c.dir, p.Workspace, root); p.Checkpoint != nil && first.Commit == p.Checkpoint.Commit {
+		handedOver = first // no session ran since the folder was added
+	}
 	sp := &space{Root: root, GitDir: repo.GitDir, Epoch: p.Epoch, lastAt: time.Now(), mark: journal.Size(journal.Root(), p.Workspace)}
 	if from := p.Checkpoint; from != nil {
 		if err := fetchCheckpoint(repo, p.Workspace, p.Epoch, from.Ref); err != nil {
@@ -119,32 +125,18 @@ func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo c
 		if err != nil {
 			return err
 		}
-		stale, err := repo.StaleNow(snapshot, now)
-		if err != nil {
-			return err
-		}
-		// Work the control plane already has, as this folder's last
-		// checkpoint, is not lost: the line continued from it.
-		if stale && (handedOver.Commit == "" || !now.Same(handedOver)) {
-			if err = c.setAside(ctx, p.Workspace, p.Epoch, repo, from.Seq, now); err != nil {
+		// In a user's folder, when nobody changed anything elsewhere since
+		// its last checkpoint, or it has all of that and more, what differs
+		// is the user's work outside Jara. The next checkpoint records it.
+		unmoved := handedOver.Commit != "" && handedOver.Commit == snapshot.Commit
+		ahead := unmoved || !now.Same(handedOver) && repo.Ahead(snapshot, now)
+		switch {
+		case repo.MatchesNow(snapshot, now):
+		case c.visible && ahead:
+			c.logger.Printf("workspace %s: the folder went on from checkpoint %d; left as it is", p.Workspace, from.Seq)
+		default:
+			if err = c.catchUp(ctx, p, repo, snapshot, now, handedOver); err != nil {
 				return err
-			}
-		}
-		// A folder already there (a client's, unchanged) is left as it is.
-		if !repo.MatchesNow(snapshot, now) {
-			// Restore moves the checkpoint's branch, which may hold commits
-			// of the user's while another branch is checked out.
-			lost, err := repo.LostBranch(snapshot, now)
-			if err != nil {
-				return err
-			}
-			if lost.Head != "" && lost.Head != handedOver.Head {
-				if err = c.setAside(ctx, p.Workspace, p.Epoch, repo, from.Seq, lost); err != nil {
-					return err
-				}
-			}
-			if err = repo.Restore(snapshot); err != nil {
-				return fmt.Errorf("restore checkpoint %d: %w", from.Seq, err)
 			}
 		}
 		sp.Last, sp.Seq = snapshot, from.Seq
@@ -156,7 +148,56 @@ func (c *checkpointer) prepare(ctx context.Context, p wire.PrepareParams, repo c
 	c.spaces[p.Workspace] = sp
 	c.save()
 	c.mu.Unlock()
+	_ = os.Remove(uploadedPath(c.dir, p.Workspace))
 	return nil
+}
+
+// catchUp puts snapshot, p's checkpoint, into the folder, which is as now,
+// after setting aside work it would lose.
+func (c *checkpointer) catchUp(ctx context.Context, p wire.PrepareParams, repo checkpoint.Repo, snapshot, now, handedOver checkpoint.Snapshot) error {
+	seq := p.Checkpoint.Seq
+	stale, err := repo.StaleNow(snapshot, now)
+	if err != nil {
+		return err
+	}
+	// Work the control plane already has, as this folder's last
+	// checkpoint, is not lost: the line continued from it.
+	if stale && (handedOver.Commit == "" || !now.Same(handedOver)) {
+		if err = c.setAside(ctx, p.Workspace, p.Epoch, repo, seq, now); err != nil {
+			return err
+		}
+	}
+	// Restore moves the checkpoint's branch, which may hold commits of the
+	// user's while another branch is checked out.
+	lost, err := repo.LostBranch(snapshot, now)
+	if err != nil {
+		return err
+	}
+	if lost.Head != "" && lost.Head != handedOver.Head {
+		if err = c.setAside(ctx, p.Workspace, p.Epoch, repo, seq, lost); err != nil {
+			return err
+		}
+	}
+	if err = repo.Restore(snapshot); err != nil {
+		return fmt.Errorf("restore checkpoint %d: %w", seq, err)
+	}
+	return nil
+}
+
+// asideNotice tells of the work prepare set aside, once; "" when none was.
+func (c *checkpointer) asideNotice(workspace string) string {
+	if c == nil {
+		return ""
+	}
+	c.mu.Lock()
+	branches := c.asides[workspace]
+	delete(c.asides, workspace)
+	c.mu.Unlock()
+	if len(branches) == 0 {
+		return ""
+	}
+	return "This folder differed from where the session went on elsewhere. It now has that state; what was here is kept on " +
+		strings.Join(branches, " and ") + "."
 }
 
 // setAside keeps work the checkpoint does not contain: under a local ref,
@@ -183,6 +224,11 @@ func (c *checkpointer) setAside(ctx context.Context, workspace string, epoch int
 		return fmt.Errorf("set aside the work here: %w", err)
 	}
 	c.logger.Printf("workspace %s: work here that checkpoint %d lacks is kept at %s", workspace, seq, strings.TrimPrefix(local, "refs/heads/"))
+	if c.visible {
+		c.mu.Lock()
+		c.asides[workspace] = append(c.asides[workspace], strings.TrimPrefix(local, "refs/heads/"))
+		c.mu.Unlock()
+	}
 	ref := wire.CheckpointRefs(workspace) + "aside/" + name
 	if err = pushCheckpoint(repo, workspace, epoch, s.Commit, ref); err == nil {
 		_, err = c.commit(ctx, workspace, epoch, "aside", ref, s)

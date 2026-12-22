@@ -207,6 +207,22 @@ func (r Repo) StaleNow(s, now Snapshot) (bool, error) {
 	return status != "" && now.Tree != s.Tree, nil
 }
 
+// Ahead says whether the checkout, as Look read it (now), has everything s
+// has and only commits beyond it: nothing in either is uncommitted, and s's
+// branch goes on from s.
+func (r Repo) Ahead(s, now Snapshot) bool {
+	if s.Head == "" || now.Head == s.Head || now.Branch != s.Branch || now.Index != "" || r.IndexOf(s) != "" {
+		return false
+	}
+	for _, side := range []Snapshot{s, now} {
+		if tree, err := r.git(nil, "rev-parse", side.Head+"^{tree}"); err != nil || tree != side.Tree {
+			return false
+		}
+	}
+	_, err := r.git(nil, "merge-base", "--is-ancestor", s.Head, now.Head)
+	return err == nil
+}
+
 // LostBranch returns the tip of s's branch here when restoring s would
 // leave commits on it that no other branch has: the user committed to it,
 // then checked out another. now is the checkout as Look read it; a branch

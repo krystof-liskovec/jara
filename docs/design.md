@@ -208,6 +208,12 @@ continued without its owner (a failover, an update) never goes to a client.
   (a phone) are told to reconnect and follow it; notices the session's
   windows were given lately are given again where it starts. A home folder
   that is exactly the last checkpoint it handed over is not set aside.
+- **Work outside Jara.** A folder the user committed, pulled or edited in while
+  no session ran there stays as it is when no files changed elsewhere since
+  its last checkpoint, or when its commits contain those changes. The next
+  checkpoint records it. Otherwise the folder's own work is set aside, and
+  the session's windows are told on which branch. A worker's copy is always
+  put back to the checkpoint.
 
 ## A restored control plane
 

@@ -322,6 +322,13 @@ func (s *sessions) handle(ctx context.Context, method string, params json.RawMes
 		s.mu.Lock()
 		s.started[p.Workspace] = true
 		s.mu.Unlock()
+		if message := s.cp.asideNotice(p.Workspace); message != "" {
+			if noticer, ok := s.host.(Noticer); ok {
+				if err = noticer.Notice(p.Workspace, message); err != nil {
+					s.logger.Printf("tell the windows on %s: %v", p.Workspace, err)
+				}
+			}
+		}
 		return struct{}{}, nil
 	case wire.MethodSessionStop:
 		p, err := decode[wire.StopParams](params)
