@@ -69,13 +69,7 @@ func (s *Store) ImportNative(ctx context.Context, f NativeFile, data []byte) err
 		return err
 	}
 	f.Length = int64(len(data))
-	return s.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO native_files (workspace, conversation, agent, backend_id, rel_path, length, epoch, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conversation, agent, backend_id) DO UPDATE SET
-			rel_path = excluded.rel_path, length = excluded.length, epoch = excluded.epoch, updated_at = excluded.updated_at`,
-			f.Workspace, f.Conversation, f.Agent, f.BackendID, f.RelPath, f.Length, f.Epoch, f.UpdatedAt)
-		return err
-	})
+	return s.Write(ctx, func(tx *sql.Tx) error { return putNativeFile(tx, f) })
 }
 
 // ImportRecord stores a conversation's router record, as it was exported.

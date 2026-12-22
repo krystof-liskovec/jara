@@ -203,6 +203,7 @@ func (u *Upload) add(s *State, conversation string, f file, root string) error {
 		return nil
 	}
 	var data []byte
+	more := false
 	for size := pieceSize; ; size *= 2 { // a line may be longer than a piece
 		end := min(info.Size(), sent.Local+size)
 		if data, err = readFrom(f.local, sent.Local, end); err != nil {
@@ -210,7 +211,7 @@ func (u *Upload) add(s *State, conversation string, f file, root string) error {
 		}
 		if cut := bytes.LastIndexByte(data, '\n'); cut >= 0 {
 			data = data[:cut+1]
-			u.More = u.More || end < info.Size()
+			more = end < info.Size()
 			break
 		}
 		if end == info.Size() {
@@ -219,7 +220,8 @@ func (u *Upload) add(s *State, conversation string, f file, root string) error {
 	}
 	canon := portable.RewritePath(data, root, Placeholder)
 	piece := wire.NativePiece{Conversation: conversation, Agent: f.agent, BackendID: f.backend, RelPath: f.rel,
-		Offset: sent.Canon, Size: int64(len(canon)), Tail: sent.Tail}
+		Offset: sent.Canon, Size: int64(len(canon)), Tail: sent.Tail, More: more}
+	u.More = u.More || more
 	u.Batch.Files = append(u.Batch.Files, piece)
 	u.Bodies = append(u.Bodies, canon)
 	u.keys = append(u.keys, k)

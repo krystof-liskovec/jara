@@ -35,7 +35,7 @@ func upload(t *testing.T, batch wire.NativeBatch, bodies [][]byte) *bytes.Buffer
 func get(t *testing.T, s *Server, h wire.NativeHeader) (wire.NativeBatch, [][]byte, int) {
 	t.Helper()
 	var out bytes.Buffer
-	if err := s.sendNative(context.Background(), &out, h); err != nil {
+	if err := s.sendNative(context.Background(), &out, "", h); err != nil {
 		t.Fatal(err)
 	}
 	size := out.Len()
@@ -124,5 +124,49 @@ func TestALargeNativeFileIsSentInPieces(t *testing.T) {
 	batch, _, _ = get(t, s, wire.NativeHeader{Workspace: w.ID, Epoch: 1, Get: true})
 	if len(batch.Files) != 1 {
 		t.Fatalf("an older machine got %d pieces", len(batch.Files))
+	}
+}
+
+// The start of a file whose upload was cut off is only sent back to the
+// machine that has the rest of it.
+func TestAnUnfinishedUploadGoesToNoOtherMachine(t *testing.T) {
+	s, one, two, w := checkpointServer(t)
+	line := []byte(`{"line":"text"}` + "\n")
+	piece := wire.NativePiece{Conversation: "th1", Agent: "codex", BackendID: nativeBackend,
+		RelPath: "sessions/rollout-" + nativeBackend + ".jsonl", Size: int64(len(line)), More: true}
+	send := func(p wire.NativePiece) {
+		t.Helper()
+		if _, err := s.receiveNative(context.Background(), one, upload(t, wire.NativeBatch{Files: []wire.NativePiece{p}}, [][]byte{line}),
+			wire.NativeHeader{Workspace: w.ID, Epoch: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files := func(l *link, have *wire.NativeHave) int {
+		t.Helper()
+		var out bytes.Buffer
+		if err := s.sendNative(context.Background(), &out, l.machine.ID, wire.NativeHeader{Workspace: w.ID, Get: true, Pieces: true, Have: have}); err != nil {
+			t.Fatal(err)
+		}
+		var batch wire.NativeBatch
+		first, err := wire.ReadLine(&out)
+		if err == nil {
+			err = json.Unmarshal(first, &batch)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(batch.Files)
+	}
+	sum := sha256.Sum256(line)
+	have := &wire.NativeHave{Files: []wire.NativeHeld{{Conversation: "th1", Agent: "codex", BackendID: nativeBackend,
+		Length: int64(len(line)), SHA256: hex.EncodeToString(sum[:])}}}
+	send(piece)
+	if got := []int{files(two, nil), files(two, have), files(one, nil), files(one, have)}; got[0]+got[1]+got[2] != 0 || got[3] != 1 {
+		t.Fatalf("sent to another, to another with the start, to its own without the file, to its own: %v", got)
+	}
+	piece.Offset, piece.Tail, piece.More = int64(len(line)), line, false
+	send(piece)
+	if files(two, nil) != 1 {
+		t.Fatal("a finished upload is not sent")
 	}
 }

@@ -75,6 +75,9 @@ func TestALargeFileGoesUpInPieces(t *testing.T) {
 			t.Fatal("a piece did not continue the last")
 		}
 		more = u.More
+		if u.Batch.Files[0].More != more {
+			t.Fatalf("round %d says more %v, with more %v", rounds, u.Batch.Files[0].More, more)
+		}
 	}
 	want := strings.ReplaceAll(string(must(os.ReadFile(rolloutPath(home)))), root, Placeholder)
 	if got := string(server.files[protocol.AgentCodex+backend]); got != want || rounds < 3 {

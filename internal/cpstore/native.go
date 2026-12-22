@@ -29,6 +29,9 @@ type NativeFile struct {
 	Length       int64  `json:"length"`
 	Epoch        int64  `json:"epoch"`
 	UpdatedAt    int64  `json:"updated_at"`
+	// Uploading is the machine that has more of the file to send; until it
+	// did, the stored copy is only its start.
+	Uploading string `json:"uploading,omitempty"`
 }
 
 // TailSize is how many bytes before a delta's offset are compared.
@@ -70,7 +73,7 @@ func (s *Store) lockNative(conversation string) func() {
 
 // NativeFiles lists a workspace's native files.
 func (s *Store) NativeFiles(ctx context.Context, workspace string) ([]NativeFile, error) {
-	rows, err := s.read.QueryContext(ctx, `SELECT workspace, conversation, agent, backend_id, rel_path, length, epoch, updated_at
+	rows, err := s.read.QueryContext(ctx, `SELECT workspace, conversation, agent, backend_id, rel_path, length, epoch, updated_at, uploading
 		FROM native_files WHERE workspace = ? ORDER BY conversation, agent, backend_id`, workspace)
 	if err != nil {
 		return nil, err
@@ -79,7 +82,7 @@ func (s *Store) NativeFiles(ctx context.Context, workspace string) ([]NativeFile
 	var list []NativeFile
 	for rows.Next() {
 		var f NativeFile
-		if err = rows.Scan(&f.Workspace, &f.Conversation, &f.Agent, &f.BackendID, &f.RelPath, &f.Length, &f.Epoch, &f.UpdatedAt); err != nil {
+		if err = rows.Scan(&f.Workspace, &f.Conversation, &f.Agent, &f.BackendID, &f.RelPath, &f.Length, &f.Epoch, &f.UpdatedAt, &f.Uploading); err != nil {
 			return nil, err
 		}
 		list = append(list, f)
@@ -106,7 +109,8 @@ func (s *Store) nativeLength(ctx context.Context, f NativeFile) (int64, error) {
 // AppendNative stores data at offset of f for machine holding f.Workspace's
 // lease at epoch. Offset 0 replaces the stored copy; any other offset must
 // equal the stored length, and tail must equal the stored copy's last bytes
-// (at most TailSize). It returns the stored length.
+// (at most TailSize). It returns the stored length. f.Uploading is kept with
+// the file.
 func (s *Store) AppendNative(ctx context.Context, machine string, epoch int64, f NativeFile, offset int64, tail []byte, data []byte) (int64, error) {
 	if err := nativeOK(f); err != nil {
 		return 0, err
@@ -140,16 +144,21 @@ func (s *Store) AppendNative(ctx context.Context, machine string, epoch int64, f
 		if _, err := holds(tx, f.Workspace, machine, epoch); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO native_files (workspace, conversation, agent, backend_id, rel_path, length, epoch, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conversation, agent, backend_id) DO UPDATE SET
-			rel_path = excluded.rel_path, length = excluded.length, epoch = excluded.epoch, updated_at = excluded.updated_at`,
-			f.Workspace, f.Conversation, f.Agent, f.BackendID, f.RelPath, f.Length, f.Epoch, f.UpdatedAt)
-		return err
+		return putNativeFile(tx, f)
 	})
 	if err != nil {
 		return length, err
 	}
 	return f.Length, nil
+}
+
+func putNativeFile(tx *sql.Tx, f NativeFile) error {
+	_, err := tx.Exec(`INSERT INTO native_files (workspace, conversation, agent, backend_id, rel_path, length, epoch, updated_at, uploading)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (conversation, agent, backend_id) DO UPDATE SET
+		rel_path = excluded.rel_path, length = excluded.length, epoch = excluded.epoch, updated_at = excluded.updated_at,
+		uploading = excluded.uploading`,
+		f.Workspace, f.Conversation, f.Agent, f.BackendID, f.RelPath, f.Length, f.Epoch, f.UpdatedAt, f.Uploading)
+	return err
 }
 
 // SetRecord stores a conversation's router record.

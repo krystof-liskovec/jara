@@ -188,6 +188,10 @@ var migrations = []string{
 		epoch INTEGER NOT NULL,
 		since INTEGER NOT NULL
 	);`,
+	// 12: whether a lease's session was last busy, for a restart; and the
+	// machine that has more of a native file to upload, '' once it is whole.
+	`ALTER TABLE leases ADD COLUMN busy INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE native_files ADD COLUMN uploading TEXT NOT NULL DEFAULT '';`,
 }
 
 // SchemaVersion is the schema this build writes.

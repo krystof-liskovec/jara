@@ -79,7 +79,7 @@ func (s *Server) serveNative(ctx context.Context, l *link, in *wire.Incoming) {
 	}
 	defer in.Close()
 	if h.Get {
-		if err = s.sendNative(ctx, in, h); err != nil {
+		if err = s.sendNative(ctx, in, l.machine.ID, h); err != nil {
 			s.log.Printf("%s: send the native files of %s: %v", l.machine.Name, h.Workspace, err)
 		}
 		return
@@ -123,6 +123,9 @@ func (s *Server) receiveNative(ctx context.Context, l *link, in io.Reader, h wir
 		}
 		f := cpstore.NativeFile{Workspace: h.Workspace, Conversation: piece.Conversation, Agent: piece.Agent,
 			BackendID: piece.BackendID, RelPath: piece.RelPath}
+		if piece.More {
+			f.Uploading = l.machine.ID
+		}
 		length, err := s.store.AppendNative(ctx, l.machine.ID, h.Epoch, f, piece.Offset, piece.Tail, data)
 		switch {
 		case errors.Is(err, cpstore.ErrRepair):
@@ -140,8 +143,10 @@ func (s *Server) receiveNative(ctx context.Context, l *link, in io.Reader, h wir
 var nativePieceSize = wire.NativePieceSize
 
 // sendNative writes the workspace's records and native files: of what the
-// machine said it has (h.Have), only what it lacks.
-func (s *Server) sendNative(ctx context.Context, w io.Writer, h wire.NativeHeader) error {
+// machine said it has (h.Have), only what it lacks. A file whose upload was
+// cut off goes only to the machine that has the rest of it: another agent
+// would go on without what is missing, and nobody would know.
+func (s *Server) sendNative(ctx context.Context, w io.Writer, machine string, h wire.NativeHeader) error {
 	workspace := h.Workspace
 	files, err := s.store.NativeFiles(ctx, workspace)
 	if err != nil {
@@ -191,6 +196,10 @@ func (s *Server) sendNative(ctx context.Context, w io.Writer, h wire.NativeHeade
 		if start, ok := held[f.Conversation+"/"+f.Agent+"/"+f.BackendID]; ok && start.Length > 0 &&
 			start.Length <= int64(len(data)) && sha256Hex(data[:start.Length]) == start.SHA256 {
 			offset, data = start.Length, data[start.Length:]
+		}
+		if f.Uploading != "" && (f.Uploading != machine || offset == 0) {
+			s.log.Printf("workspace %s: the upload of the %s session %s was cut off; the agent is briefed on the transcript instead", workspace, f.Agent, f.BackendID)
+			continue
 		}
 		if !h.Pieces && len(data) > wire.MaxNativeBody {
 			// An older machine would refuse the whole batch. Without the

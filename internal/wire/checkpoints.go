@@ -124,6 +124,9 @@ type NativePiece struct {
 	Offset       int64  `json:"offset"`
 	Size         int64  `json:"size"`
 	Tail         []byte `json:"tail,omitempty"`
+	// More, in an upload: the machine has more of the file, sent next. Until
+	// then the stored copy is unfinished.
+	More bool `json:"more,omitempty"`
 }
 
 // NativeAnswer answers an upload: per file, the stored length, or Repair

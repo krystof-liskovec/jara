@@ -99,9 +99,9 @@ outside the store, in their own volume (`/var/lib/jara-ssh` in the image).
 |---|---|
 | `workspaces` | `id*`, `name`, `kind` (`git`/`copy`), `origin` URL, `branch`, `home_client`, `away_from` (the home client it left, by failover or a window opened elsewhere; it returns there), `labels` JSON (placement requirements), `created_at`, `deleted_at` |
 | `workspace_paths` | `workspace*`, `machine*`, `path`, `cached_seq` |
-| `leases` | `workspace*`, `machine`, `epoch`, `state` (`preparing`/`running`/`draining`/`released`/`lost`), `granted_at`, `renewed_at`, `checkpoint_seq`, `reason` |
+| `leases` | `workspace*`, `machine`, `epoch`, `state` (`preparing`/`running`/`draining`/`released`/`lost`), `granted_at`, `renewed_at`, `checkpoint_seq`, `reason`, `busy` (the session last had work to do; migration 12) |
 | `checkpoints` | `workspace*`, `seq*`, `epoch`, `machine`, `kind`, `ref`, `commit_id`, `tree`, `branch`, `head`, `created_at` |
-| `native_files` | `workspace`, `conversation*`, `agent*`, `backend_id*`, `rel_path` (a Codex rollout's path under `CODEX_HOME`), `length`, `epoch`, `updated_at` |
+| `native_files` | `workspace`, `conversation*`, `agent*`, `backend_id*`, `rel_path` (a Codex rollout's path under `CODEX_HOME`), `length`, `epoch`, `updated_at`, `uploading` (the machine that has more of it to send, empty once it is whole; migration 12) |
 
 - `leases.epoch` only increases. A `released` lease keeps its epoch, so the
   next claim continues the count.

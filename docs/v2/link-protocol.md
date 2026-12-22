@@ -267,7 +267,10 @@ client runs only what is opened on it by name.
    `repair` for that file, and the machine sends the file whole. When the
    welcome named `native-zstd`, the batch line says `"zstd":true` and the
    bodies follow as one zstd stream. A piece carries at most 32 MiB (or one
-   longer line), so a large file goes up in several rounds. When the welcome
+   longer line), so a large file goes up in several rounds; all pieces but
+   the last say `"more":true`, and until the last came a `get` sends the file
+   only to the machine that uploads it, as another's agent would go on
+   without the rest: that one is briefed on the transcript instead. When the welcome
    did not name `native-pieces`, files over 48 MiB are not sent. A `get`
    with `"pieces":true` is answered with large files as several pieces in a
    row; without it, a file whose body would pass 64 MiB is left out and the
