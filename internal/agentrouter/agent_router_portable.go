@@ -69,6 +69,30 @@ func (t *Thread) rebriefAfterMove(failure json.RawMessage) bool {
 	return true
 }
 
+// openForTurn starts a turn in a saved conversation this process has not
+// opened, such as a scheduled prompt's after the session restarted. Codex
+// only runs a turn in a thread it has loaded, so its thread is resumed first.
+func (r *agentRouter) openForTurn(id json.RawMessage, thread *Thread, params json.RawMessage) error {
+	r.threads[thread.ID] = thread
+	segment := thread.Current()
+	if segment.Agent != protocol.AgentCodex || thread.Rebrief {
+		return r.startTurn(id, params)
+	}
+	r.codexToVirtual[segment.BackendID] = thread.ID
+	request, _ := json.Marshal(thread.codexOpenParams(map[string]any{"threadId": segment.BackendID}))
+	return r.callCodex(codexCall{method: "thread/resume", callback: func(_, failure json.RawMessage) {
+		if failure != nil && !thread.rebriefAfterMove(failure) {
+			delete(r.threads, thread.ID) // still not open: the next turn tries again
+			r.finishTurnSelection(id, false)
+			r.send(rpcMessage{ID: id, Error: failure})
+			return
+		}
+		if err := r.startTurn(id, params); err != nil {
+			r.fail(id, err.Error())
+		}
+	}}, request)
+}
+
 // missingRollout reports Codex's resume error for a thread that was started
 // but never wrote a rollout, which Codex does only once a turn runs.
 func missingRollout(failure json.RawMessage, backendID string) bool {

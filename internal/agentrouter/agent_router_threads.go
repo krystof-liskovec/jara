@@ -247,6 +247,9 @@ func (r *agentRouter) startTurn(id json.RawMessage, params json.RawMessage) erro
 	_ = json.Unmarshal(params, &request)
 	thread := r.threads[request.ThreadID]
 	if thread == nil {
+		if saved := LoadThread(request.ThreadID); saved != nil {
+			return r.openForTurn(id, saved, params)
+		}
 		// A Codex-only conversation not seen before: start tracking it.
 		thread = &Thread{ID: request.ThreadID, Created: time.Now().Unix(), Segments: []ThreadSegment{{Agent: protocol.AgentCodex, BackendID: request.ThreadID, StartTurn: 1}},
 			Portable: portableThreads()}
