@@ -31,6 +31,8 @@ type chatComparePatch struct {
 	Patch string              `json:"patch,omitempty"`
 	Stat  checkpoint.DiffStat `json:"stat"`
 	How   string              `json:"how,omitempty"` // apply: how it applied
+	// Conflicts are the files the three-way merge left markers in.
+	Conflicts []string `json:"conflicts,omitempty"`
 }
 
 // answerChatCompare answers a compare request off the client's reader:
@@ -113,12 +115,27 @@ func chatCompareApply(cwd, patch string) (chatComparePatch, error) {
 	}
 	result := chatComparePatch{How: "applied"}
 	if plain := gitApply(top, file.Name()); plain != nil {
-		if threeWay := gitApply(top, file.Name(), "--3way"); threeWay != nil {
+		before := gitUnmerged(top)
+		threeWay := gitApply(top, file.Name(), "--3way")
+		// Git fails too when it applied everything but left conflicts.
+		if threeWay != nil && len(before) == 0 {
+			result.Conflicts = gitUnmerged(top)
+		}
+		if threeWay != nil && len(result.Conflicts) == 0 {
 			return chatComparePatch{}, fmt.Errorf("the changes do not apply to this workspace, which changed since: %v", threeWay)
 		}
-		result.How = "merged three-way; files with conflicts have markers and are staged as unmerged"
+		result.How = "merged three-way"
 	}
 	return result, nil
+}
+
+// gitUnmerged lists the files with conflicts in the checkout.
+func gitUnmerged(dir string) []string {
+	out, err := checkpoint.Git(dir, "-c", "core.quotepath=off", "diff", "--name-only", "--diff-filter=U")
+	if err != nil {
+		return nil
+	}
+	return strings.FieldsFunc(out, func(r rune) bool { return r == '\n' })
 }
 
 func gitApply(dir, patch string, extra ...string) error {

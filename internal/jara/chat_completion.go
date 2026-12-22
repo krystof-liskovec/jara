@@ -202,6 +202,16 @@ func argumentCompletions(text string, context chatCompletionContext) []chatEdito
 				replacement: command.name + " " + option.Value,
 			})
 		}
+		// What is typed in full comes first, so Enter sends it.
+		slices.SortStableFunc(candidates, func(a, b chatEditorCandidate) int {
+			exact := func(c chatEditorCandidate) int {
+				if strings.EqualFold(c.replacement, text) {
+					return 0
+				}
+				return 1
+			}
+			return exact(a) - exact(b)
+		})
 		return candidates
 	}
 	return nil

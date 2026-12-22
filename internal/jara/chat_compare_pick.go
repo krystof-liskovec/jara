@@ -124,6 +124,16 @@ func (u *chatUI) acceptChatCompareApply(m appMessage, _ chatPending) {
 	}
 	var applied chatComparePatch
 	_ = json.Unmarshal(m.Result, &applied)
+	if count := len(applied.Conflicts); count > 0 {
+		// Both worktrees stay until the conflicts are resolved here.
+		u.compare.busy = false
+		u.printRole("system", fmt.Sprintf("Brought %s's changes here, uncommitted, but %d %s with changes made here since: %s. "+
+			"Resolve the conflict markers in %s; the other changes applied.\nNothing was deleted: /compare forget closes the comparison, and its worktrees stay in the launcher.\n",
+			chatCompareSideTitle(pick.chosen), count, chatPlural(count, "file conflicts", "files conflict"),
+			chatText(strings.Join(applied.Conflicts, ", ")), chatPlural(count, "it", "them")))
+		u.refreshGitDiff()
+		return
+	}
 	stat := pick.changes.Stat
 	u.printRole("system", fmt.Sprintf("Brought %s's changes here, uncommitted: %d %s +%d −%d (%s). Review them with /diff.\n",
 		chatCompareSideTitle(pick.chosen), stat.Files, chatPlural(stat.Files, "file", "files"), stat.Added, stat.Deleted, applied.How))

@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"net"
 	"os"
@@ -35,7 +36,7 @@ func main() {
 		linkLatency := func() (time.Duration, error) { return machine.LinkLatency(machine.Dir()) }
 		return jara.RunLinkedWindow(conn, reconnect, conversation, newConversation, linkLatency)
 	}
-	if err := dispatch(os.Args); err != nil {
+	if err := dispatch(os.Args); err != nil && !errors.Is(err, flag.ErrHelp) { // flag printed the help
 		if errors.Is(err, jara.ErrUIQuit) {
 			os.Exit(130)
 		}
@@ -58,6 +59,9 @@ func run(args []string) error {
 	if len(args) > 0 {
 		if handled, err := controlplane.Internal(args); handled {
 			return err
+		}
+		if helped(args) {
+			return nil
 		}
 		switch args[0] {
 		case "worker":

@@ -66,6 +66,7 @@ type chatEditor struct {
 	history             []string
 	historyIndex        int
 	historyDraft        string
+	prompts             func() []string // the open conversation's, oldest first; may be nil
 	context             chatCompletionContext
 	candidates          []chatEditorCandidate
 	selected            int
@@ -178,7 +179,7 @@ func (e *chatEditor) Apply(input chatEditorInput) chatEditorResult {
 	case chatEditorTab:
 		result.Changed = e.applySelectedCompletion()
 	case chatEditorEnter:
-		if !e.dismissed && len(e.candidates) > 0 {
+		if !e.dismissed && len(e.candidates) > 0 && !e.completionTyped() {
 			result.Changed = e.applySelectedCompletion()
 			break
 		}
@@ -378,9 +379,10 @@ func (e *chatEditor) applySelectedCompletion() bool {
 	if len(updated) > e.maxBytes {
 		return false
 	}
+	e.removePastePreviewsInRange(candidate.start, candidate.end)
+	e.shiftPastePreviewsForInsert(candidate.start, len(replacement))
 	e.text = updated
 	e.cursor = candidate.start + len(replacement)
-	e.pastePreviews = nil
 	e.dismissed = !candidate.keepOpen
 	e.candidates = nil
 	e.historyIndex = len(e.history)
@@ -389,6 +391,13 @@ func (e *chatEditor) applySelectedCompletion() bool {
 		e.refreshCompletions(true) // the folder's entries, once listed
 	}
 	return true
+}
+
+// completionTyped reports whether the selected completion is a command that
+// is already typed in full, so there is nothing to complete.
+func (e *chatEditor) completionTyped() bool {
+	c := e.candidates[e.selected]
+	return strings.HasPrefix(e.text, "/") && c.start == 0 && c.end == len(e.text) && strings.EqualFold(c.replacement+c.append, e.text)
 }
 
 func (e *chatEditor) remember(text string) {

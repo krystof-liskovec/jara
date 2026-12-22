@@ -234,4 +234,21 @@ func TestChatCompareCarriesAWorktreesChangesAsAPatch(t *testing.T) {
 	if _, err = handleChatCompare(chatCompareApplyMethod, params, original); err == nil {
 		t.Fatal("a patch applied twice")
 	}
+
+	// Where this checkout changed the same lines, the conflicts are named.
+	write(original, "a.txt", "one\nmine\n")
+	if err = os.Remove(filepath.Join(original, "b.txt")); err != nil {
+		t.Fatal(err)
+	}
+	git(original, "commit", "-qam", "mine")
+	got, err = handleChatCompare(chatCompareApplyMethod, params, original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if applied := got.(chatComparePatch); len(applied.Conflicts) != 1 || applied.Conflicts[0] != "a.txt" {
+		t.Fatalf("conflicts %+v", applied)
+	}
+	if text, _ := os.ReadFile(filepath.Join(original, "a.txt")); !strings.Contains(string(text), "<<<<<<<") {
+		t.Fatalf("a.txt = %q", text)
+	}
 }

@@ -131,8 +131,10 @@ Prompts typed while a window reconnects wait in that window until it is back.
   stays until you delete it. Its branch is not merged: the worktrees share
   history only through the control plane's mirror, not this checkout, and
   agents mostly leave their work uncommitted, so a patch carries it where a
-  merge would not. `/compare forget` drops a run. It needs a window opened
-  through the control plane (the launcher, or `jara` on a client).
+  merge would not. When this workspace changed the same lines, the
+  conflicting files are named and keep their markers, and no worktree is
+  deleted. `/compare forget` drops a run. It needs a window opened through
+  the control plane (the launcher, or `jara` on a client).
 - `/rewind` opens a list of this conversation's prompts (`/rewind N` picks one
   directly). The agent forgets the chosen prompt and everything after it, the
   transcript reloads, and the prompt returns to the input box to edit and send.
@@ -235,8 +237,8 @@ Prompts typed while a window reconnects wait in that window until it is back.
   `(history) query: match`. Typing narrows the match (any part of a prompt,
   ignoring case, newest first); Ctrl+R or ↑ goes to older matches and ↓ to
   newer ones; Enter puts the match in the input box without sending it, and
-  Escape cancels. It searches the prompts typed in this window, which ↑ steps
-  through, and this conversation's earlier prompts.
+  Escape cancels. It searches what ↑ steps through: the
+  prompts typed in this window and this conversation's earlier ones.
 - `/crunch PROMPT` works on the task until it is complete, then stops. If the
   agent stops because usage is exhausted, Jara waits for the reported
   rate-limit reset and continues from the saved conversation. `/goalcrunch

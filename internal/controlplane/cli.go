@@ -102,6 +102,9 @@ func Internal(args []string) (handled bool, err error) {
 
 // Main runs `jara-cp …`, the owner's commands on the control plane's host.
 func Main(args []string) error {
+	if len(args) > 1 && (slices.Contains(args[1:], "--help") || slices.Contains(args[1:], "-h")) {
+		args = args[:0] // `jara-cp upgrade --help` must not upgrade
+	}
 	home := Home()
 	if err := becomeHomeOwner(home); err != nil {
 		return err

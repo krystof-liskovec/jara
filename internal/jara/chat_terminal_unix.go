@@ -83,6 +83,13 @@ func newChatTerminal(u *chatUI, output *os.File) *chatTerminal {
 		lastActivityFrame:   -1, dirty: true,
 	}
 	u.out = t.transcript
+	t.editor.prompts = func() []string {
+		prompts := make([]string, len(u.promptLog))
+		for index, entry := range u.promptLog {
+			prompts[index] = entry.text
+		}
+		return prompts
+	}
 	u.vimCommand = t.editor.vimCommand
 	u.vimOn = func() bool { return t.editor.vim != chatVimOff }
 	u.prefs = loadChatPrefs()
