@@ -22,6 +22,32 @@ type claudeRateLimits struct {
 		ResetsAt    int64   `json:"resetsAt"`
 		Status      string  `json:"status"`
 	} `json:"unifiedWindows"`
+
+	retryAt int64 // when to try again after a rejection without a known reset
+}
+
+// claudeLimitRetry is how long to wait when Claude does not say when a
+// limit resets.
+const claudeLimitRetry = 15 * time.Minute
+
+// blockedUntil is when a rejected limit ends, or 0 once it has. Only a turn
+// brings a new report, and none runs while crunch waits, so the passing of
+// that time is what ends it.
+func (l *claudeRateLimits) blockedUntil(now time.Time) int64 {
+	if l == nil || l.Status != "rejected" {
+		return 0
+	}
+	if until := max(l.ResetsAt, l.retryAt); until > now.Unix() {
+		return until
+	}
+	return 0
+}
+
+// noteRejection sets when to try again if the report names no coming reset.
+func (l *claudeRateLimits) noteRejection(now time.Time) {
+	if l.Status == "rejected" && l.ResetsAt <= now.Unix() {
+		l.retryAt = now.Add(claudeLimitRetry).Unix()
+	}
 }
 
 var claudeLimitText = regexp.MustCompile(`(?i)usage limit|hit your limit|limit reached|rate.?limit`)
@@ -35,6 +61,7 @@ func (r *agentRouter) observeClaudeRateLimits(raw json.RawMessage) {
 		return
 	}
 	wasRejected := r.claudeLimits != nil && r.claudeLimits.Status == "rejected"
+	info.noteRejection(time.Now())
 	r.claudeLimits = &info
 	saveClaudeUsage(&info)
 	if wasRejected && info.Status != "rejected" {
@@ -45,7 +72,7 @@ func (r *agentRouter) observeClaudeRateLimits(raw json.RawMessage) {
 // claudeUsageLimited reports whether a failed turn hit a subscription limit,
 // and extends the known reset time from Claude's message when it carries one.
 func (r *agentRouter) claudeUsageLimited(message string) bool {
-	limited := r.claudeLimits != nil && r.claudeLimits.Status == "rejected" || claudeLimitText.MatchString(message)
+	limited := r.claudeLimits.blockedUntil(time.Now()) > 0 || claudeLimitText.MatchString(message)
 	if !limited {
 		return false
 	}
@@ -58,6 +85,7 @@ func (r *agentRouter) claudeUsageLimited(message string) bool {
 			r.claudeLimits.ResetsAt = reset
 		}
 	}
+	r.claudeLimits.noteRejection(time.Now())
 	saveClaudeUsage(r.claudeLimits)
 	return true
 }
@@ -87,11 +115,7 @@ func claudeLimitBucket(info *claudeRateLimits) map[string]any {
 	primary := window([]string{"five_hour"}, 300)
 	secondary := window([]string{"seven_day", "seven_day_opus", "seven_day_sonnet"}, 7*24*60)
 	var reached any
-	if info.Status == "rejected" {
-		reset := info.ResetsAt
-		if reset <= time.Now().Unix() {
-			reset = time.Now().Add(15 * time.Minute).Unix() // unknown reset: check again later
-		}
+	if reset := info.blockedUntil(time.Now()); reset > 0 {
 		reached = "primary"
 		if strings.HasPrefix(info.RateLimitType, "seven_day") {
 			reached = "secondary"
