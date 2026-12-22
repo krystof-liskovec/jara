@@ -128,3 +128,31 @@ func TestAStoppedTurnIsNotContinuedAfterARestart(t *testing.T) {
 		t.Fatalf("a stopped session went on: %+v", ws.Lease)
 	}
 }
+
+// A worker lost while the control plane is down has its turn continued too;
+// one that comes back with its session keeps it.
+func TestAWorkerLostDuringARestart(t *testing.T) {
+	for _, lost := range []bool{true, false} {
+		t.Run(map[bool]string{true: "lost", false: "back"}[lost], func(t *testing.T) {
+			cpHome, _ := setup(t)
+			one := startWorker(t, cpHome, "build-1", "JARA_FAKE_ROLLOUTS=1")
+			startWorker(t, cpHome, "build-2", "JARA_FAKE_ROLLOUTS=1")
+			startLongTurn(t, cpHome, "build-1")
+			stopCP()
+			if lost {
+				one.kill()
+				killSessionDaemons(one.data)
+			}
+			runCP(t, cpHome, "cp.test:2222")
+			if lost {
+				waitFor(t, "the turn continues on build-2", continuedOn(t, cpHome, "build-2"))
+			} else {
+				time.Sleep(2*offlineAfter + time.Second)
+				if ws := admin(t, cpHome, controlplane.AdminRequest{Command: "workspaces"}).Workspaces[0]; ws.Machine != "build-1" || ws.Lease.Epoch != 1 || ws.Session != "busy" {
+					t.Fatalf("a session that lived on moved: %s %+v", ws.Machine, ws.Lease)
+				}
+			}
+			admin(t, cpHome, controlplane.AdminRequest{Command: "stop", Target: "demo"})
+		})
+	}
+}

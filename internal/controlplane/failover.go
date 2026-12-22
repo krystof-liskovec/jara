@@ -59,5 +59,85 @@ func (s *Server) busyAt(lease cpstore.Lease) bool {
 	s.mu.Lock()
 	st, ok := s.sessions[lease.Workspace]
 	s.mu.Unlock()
-	return ok && st.Epoch == lease.Epoch && (st.State == wire.StateBusy || st.State == wire.StateWaiting || st.Pending > 0)
+	return ok && st.Epoch == lease.Epoch && hasWork(st)
+}
+
+func hasWork(st wire.SessionState) bool {
+	return st.State == wire.StateBusy || st.State == wire.StateWaiting || st.Pending > 0
+}
+
+// reported takes in what machine said of a session. Whether it has work is
+// stored too, when that changed, for failoverLost.
+func (s *Server) reported(ctx context.Context, machine string, st wire.SessionState) {
+	mark := busyMark{st.Epoch, hasWork(st)}
+	s.mu.Lock()
+	s.sessions[st.Workspace] = st
+	same := s.marked[st.Workspace] == mark
+	s.mu.Unlock()
+	if same || st.State == wire.StateEnded { // its lease is released next
+		return
+	}
+	if err := s.store.SetLeaseBusy(ctx, st.Workspace, machine, st.Epoch, mark.busy); err != nil {
+		s.log.Printf("record whether %s is busy: %v", st.Workspace, err)
+		return
+	}
+	s.mu.Lock()
+	if s.marked == nil {
+		s.marked = map[string]busyMark{}
+	}
+	s.marked[st.Workspace] = mark
+	s.mu.Unlock()
+}
+
+// busyMark is what the store has of a session: whether it has work, at epoch.
+type busyMark struct {
+	epoch int64
+	busy  bool
+}
+
+// restartGrace is how long after its start the control plane waits for the
+// machines to link again. They try every 38 seconds at worst.
+func (s *Server) restartGrace() time.Duration { return s.offline + s.offline/2 }
+
+// recallBusy takes up which sessions had work when the control plane
+// stopped, until their machines report again.
+func (s *Server) recallBusy(ctx context.Context) {
+	leases, err := s.store.BusyLeases(ctx)
+	if err != nil {
+		s.log.Printf("read the busy sessions: %v", err)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, lease := range leases {
+		s.sessions[lease.Workspace] = wire.SessionState{Workspace: lease.Workspace, Epoch: lease.Epoch, State: wire.StateBusy, Busy: true}
+	}
+}
+
+// failoverLost fails over the machines that went away while the control
+// plane was down, or so shortly before that it had not done so: those that
+// did not link since it started.
+func (s *Server) failoverLost(ctx context.Context) {
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(s.restartGrace()):
+	}
+	leases, err := s.store.BusyLeases(ctx)
+	if err != nil {
+		s.log.Printf("fail over what was lost: %v", err)
+		return
+	}
+	done := map[string]bool{}
+	for _, lease := range leases {
+		m, err := s.store.Machine(ctx, lease.Machine)
+		s.mu.Lock()
+		linked := s.linked[lease.Machine]
+		s.mu.Unlock()
+		if err != nil || done[m.ID] || linked {
+			continue // one that linked and went away again has its own failover
+		}
+		done[m.ID] = true
+		s.failover(ctx, m, movedNote)
+	}
 }

@@ -106,11 +106,9 @@ func (s *Server) serveLink(ctx context.Context, conn net.Conn, machineID string)
 			l.lastBeat.Store(time.Now().UnixNano())
 			var beat wire.Heartbeat
 			if json.Unmarshal(params, &beat) == nil {
-				s.mu.Lock()
 				for _, st := range beat.Sessions {
-					s.sessions[st.Workspace] = st
+					s.reported(ctx, l.machine.ID, st)
 				}
-				s.mu.Unlock()
 			}
 			s.recordSeen(ctx, l, false)
 			return nil, nil
@@ -167,6 +165,10 @@ func (s *Server) hello(ctx context.Context, l *link, params json.RawMessage) (wi
 	s.mu.Lock()
 	old := s.links[l.machine.ID]
 	s.links[l.machine.ID] = l
+	if s.linked == nil {
+		s.linked = map[string]bool{}
+	}
+	s.linked[l.machine.ID] = true
 	s.mu.Unlock()
 	if old != nil {
 		old.end("replaced by a new link")

@@ -202,9 +202,7 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 // sessionState records a session's reported state; an ended session
 // releases its lease.
 func (s *Server) sessionState(ctx context.Context, l *link, st wire.SessionState) {
-	s.mu.Lock()
-	s.sessions[st.Workspace] = st
-	s.mu.Unlock()
+	s.reported(ctx, l.machine.ID, st)
 	if st.State != wire.StateEnded {
 		return
 	}

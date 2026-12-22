@@ -73,7 +73,7 @@ func (s *Server) resumeContinuing(ctx context.Context) {
 		s.log.Printf("%s still waits for a worker", w.Name)
 		go func() {
 			defer done()
-			s.retryWork(ctx, w, c, lease, "", max(s.offline, continueRetry))
+			s.retryWork(ctx, w, c, lease, "", max(s.restartGrace(), continueRetry))
 		}()
 	}
 }

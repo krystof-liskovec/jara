@@ -77,7 +77,7 @@ func (s *Store) Grant(ctx context.Context, workspace, machine string, takeOver b
 			GrantedAt: now, RenewedAt: now, CheckpointSeq: old.CheckpointSeq}
 		if _, err = tx.Exec(`INSERT INTO leases (`+leaseColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, '')
 			ON CONFLICT (workspace) DO UPDATE SET machine = excluded.machine, epoch = excluded.epoch,
-			state = excluded.state, granted_at = excluded.granted_at, renewed_at = excluded.renewed_at, reason = ''`,
+			state = excluded.state, granted_at = excluded.granted_at, renewed_at = excluded.renewed_at, reason = '', busy = 0`,
 			granted.Workspace, granted.Machine, granted.Epoch, granted.State, now, now, granted.CheckpointSeq); err != nil {
 			return err
 		}
@@ -114,6 +114,20 @@ func (s *Store) SetLeaseState(ctx context.Context, workspace, machine string, ep
 	})
 }
 
+// SetLeaseBusy records whether the session under the lease (workspace,
+// machine, epoch) has work to do; a lease that moved on is left as it is.
+func (s *Store) SetLeaseBusy(ctx context.Context, workspace, machine string, epoch int64, busy bool) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`UPDATE leases SET busy = ? WHERE workspace = ? AND machine = ? AND epoch = ?`, busy, workspace, machine, epoch)
+		return err
+	})
+}
+
+// BusyLeases lists the active leases last recorded as busy.
+func (s *Store) BusyLeases(ctx context.Context) ([]Lease, error) {
+	return s.activeLeases(ctx, `busy = 1`)
+}
+
 // Lease returns workspace's lease, active or not.
 func (s *Store) Lease(ctx context.Context, workspace string) (Lease, error) {
 	l, err := scanLease(s.read.QueryRowContext(ctx, `SELECT `+leaseColumns+` FROM leases WHERE workspace = ?`, workspace).Scan)
@@ -125,8 +139,12 @@ func (s *Store) Lease(ctx context.Context, workspace string) (Lease, error) {
 
 // ActiveLeases lists the active leases, of one machine or ("") all.
 func (s *Store) ActiveLeases(ctx context.Context, machine string) ([]Lease, error) {
+	return s.activeLeases(ctx, `(? = '' OR machine = ?)`, machine, machine)
+}
+
+func (s *Store) activeLeases(ctx context.Context, condition string, args ...any) ([]Lease, error) {
 	rows, err := s.read.QueryContext(ctx, `SELECT `+leaseColumns+` FROM leases
-		WHERE state IN ('preparing', 'running', 'draining') AND (? = '' OR machine = ?) ORDER BY workspace`, machine, machine)
+		WHERE state IN ('preparing', 'running', 'draining') AND `+condition+` ORDER BY workspace`, args...)
 	if err != nil {
 		return nil, err
 	}

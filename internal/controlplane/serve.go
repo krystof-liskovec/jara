@@ -95,6 +95,10 @@ type Server struct {
 	// continuing holds the workspaces whose work waits for a worker
 	// (continueWork), with what ends the attempts.
 	continuing map[string]context.CancelFunc
+	// linked are the machines that linked since the control plane started.
+	linked map[string]bool
+	// marked is which sessions the store has as busy, as last written.
+	marked map[string]busyMark
 	// base is Serve's context, for work that outlives a connection.
 	base context.Context
 	// notices holds what each workspace's windows were told lately, told
@@ -167,7 +171,9 @@ func Serve(ctx context.Context, home string, logger *log.Logger) error {
 		listener.Close()
 	}()
 	_ = os.Remove(filepath.Join(home, "upgrading"))
+	s.recallBusy(ctx)
 	s.resumeContinuing(ctx)
+	go s.failoverLost(ctx)
 	go s.homeLoop(ctx)
 	go s.updateLoop(ctx)
 	go s.agentLoop(ctx)
