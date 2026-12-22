@@ -66,6 +66,11 @@ func startMachine(t *testing.T, cpHome, role, name string, env ...string) *worke
 		killSessionDaemons(w.data)
 		if t.Failed() {
 			t.Logf("%s log:\n%s", name, w.log.String())
+			logs, _ := filepath.Glob(filepath.Join(w.data, "chat", "*.log"))
+			for _, file := range logs {
+				text, _ := os.ReadFile(file)
+				t.Logf("%s session log:\n%s", name, text)
+			}
 		}
 	})
 	w.run()

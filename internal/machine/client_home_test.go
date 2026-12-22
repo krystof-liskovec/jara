@@ -2,6 +2,7 @@ package machine
 
 import (
 	"bufio"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,6 +42,12 @@ func TestAWorkspaceReturnsHomeAfterFailover(t *testing.T) {
 		_, _ = controlplane.Admin(cpHome, controlplane.AdminRequest{Command: "open", Target: "project", Prompt: "[slow] a long job"})
 	}()
 	waitFor(t, "the turn runs on the laptop", func() bool { return status().Session == "busy" })
+	// Its agent's session is on the control plane, for the worker to continue.
+	waitFor(t, "the turn's start is uploaded", func() bool {
+		sent, _ := os.ReadFile(filepath.Join(laptop.dir, "native", added.Workspace+".json"))
+		var state struct{ Files map[string]any }
+		return json.Unmarshal(sent, &state) == nil && len(state.Files) > 0
+	})
 	laptop.kill()
 	killSessionDaemons(laptop.data)
 	waitFor(t, "a worker continues the turn", func() bool {
