@@ -171,7 +171,12 @@ func linkOnce(ctx context.Context, dir string, c Config, address string, timeout
 	}
 	defer func() { cancel(); _ = cmd.Wait() }()
 	failed := func(err error) error {
-		if detail := strings.TrimSpace(stderr.String()); err != nil && detail != "" && wire.ReasonOf(err) == "" {
+		if err == nil || wire.ReasonOf(err) != "" {
+			return err
+		}
+		cancel()
+		_ = cmd.Wait() // stderr is complete, and no longer written, after it
+		if detail := strings.TrimSpace(stderr.String()); detail != "" {
 			return fmt.Errorf("ssh: %s", lastLine(detail))
 		}
 		return err
