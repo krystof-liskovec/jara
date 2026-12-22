@@ -29,7 +29,8 @@ type Host interface {
 	Start(ctx context.Context, p wire.StartParams) error
 	// Stop stops the session (mode: wire.StopNow, …); no session is not an error.
 	Stop(ctx context.Context, workspace, mode string) error
-	// State is the session's state: wire.StateIdle, StateBusy or StateEnded.
+	// State is the session's state: wire.StateIdle, StateBusy, StateWaiting
+	// or StateEnded.
 	State(workspace string) string
 	// Attach carries one window on the session until either side ends.
 	Attach(ctx context.Context, workspace string, window io.ReadWriteCloser) error
@@ -161,6 +162,19 @@ func (s *sessions) current(workspace string, epoch int64) error {
 func (s *sessions) drop(workspace string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.dropLocked(workspace)
+}
+
+// dropAt is drop, unless the workspace was leased here again since epoch.
+func (s *sessions) dropAt(workspace string, epoch int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.epochs[workspace] == epoch {
+		s.dropLocked(workspace)
+	}
+}
+
+func (s *sessions) dropLocked(workspace string) {
 	if s.held[workspace] {
 		s.ended[workspace] = time.Now().Unix()
 	}
@@ -328,51 +342,6 @@ func (s *sessions) reconcile(ctx context.Context, leases []wire.Lease, resumed m
 		}
 		s.drop(workspace)
 	}
-}
-
-// states reports the held sessions, and which changed since the last call.
-// Only its caller reports the changes: an ended session must reach the
-// control plane as a session state, which releases the lease.
-func (s *sessions) states() (all, changed []wire.SessionState) { return s.collect(true) }
-
-// heartbeat reports the held sessions, leaving their changes to states.
-func (s *sessions) heartbeat() []wire.SessionState {
-	all, _ := s.collect(false)
-	return all
-}
-
-func (s *sessions) collect(mark bool) (all, changed []wire.SessionState) {
-	work := map[string]wire.WorkFiles{}
-	defer func() {
-		s.mu.Lock()
-		s.work = work
-		s.mu.Unlock()
-	}()
-	for workspace, epoch := range s.startedNow() {
-		state := wire.StateEnded
-		if s.host != nil {
-			state = s.host.State(workspace)
-		}
-		st := wire.SessionState{Workspace: workspace, Epoch: epoch, State: state, Busy: state == wire.StateBusy}
-		if state != wire.StateEnded {
-			work[workspace], st.Pending = readWork(workspace)
-		}
-		all = append(all, st)
-		s.mu.Lock()
-		if mark && s.last[workspace] != state {
-			s.last[workspace] = state
-			changed = append(changed, st)
-		}
-		s.mu.Unlock()
-	}
-	return all, changed
-}
-
-// workRead is the waiting work the last states call read, by workspace.
-func (s *sessions) workRead() map[string]wire.WorkFiles {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.work
 }
 
 // serveStreams accepts the control plane's session streams.

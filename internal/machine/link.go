@@ -269,18 +269,8 @@ func runLink(parent context.Context, dir string, c Config, address string, sess 
 			}
 			return true, fmt.Errorf("the link closed")
 		case <-stateTicker.C:
-			all, changed := sess.states()
-			sess.cp.tick(ctx, all, sess.workRead())
-			for _, st := range changed {
-				if st.State == wire.StateEnded {
-					sess.cp.final(ctx, st.Workspace, st.Epoch) // before the lease ends
-				}
-				if err := control.Notify(wire.MethodSessionState, st); err != nil {
-					return true, fmt.Errorf("report a session state: %w", err)
-				}
-				if st.State == wire.StateEnded {
-					sess.drop(st.Workspace)
-				}
+			if err := sess.report(ctx, control); err != nil {
+				return true, err
 			}
 		case <-ticker.C:
 			all := sess.heartbeat()
