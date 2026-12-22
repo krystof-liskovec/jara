@@ -2,6 +2,7 @@ package jara
 
 import (
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rivo/uniseg"
@@ -270,8 +271,10 @@ func wrapChatComposer(text string, cursorLine, cursorColumn, width int) ([]strin
 	cursorColumn = max(0, cursorColumn)
 	var visual []string
 	cursorVisualLine, cursorVisualColumn := 0, 0
+	wrapped := chatComposerWraps.next(width)
+	defer chatComposerWraps.Unlock()
 	for lineIndex, line := range lines {
-		chunks, starts := wrapChatHardWithStarts(line, width)
+		chunks, starts := wrapped(line)
 		if lineIndex == cursorLine {
 			segment := 0
 			for i := range starts {
@@ -288,6 +291,42 @@ func wrapChatComposer(text string, cursorLine, cursorColumn, width int) ([]strin
 		visual = append(visual, chunks...)
 	}
 	return visual, cursorVisualLine, cursorVisualColumn
+}
+
+// chatComposerWraps keeps how the draft's lines wrapped when last drawn: each
+// key redraws the input box, and changes one line of it at most.
+var chatComposerWraps chatWrapCache
+
+type chatWrapCache struct {
+	sync.Mutex
+	width int
+	lines map[string]chatWrappedLine
+}
+
+type chatWrappedLine struct {
+	chunks []string
+	starts []int
+}
+
+// next locks the cache for one drawing and returns its wrap function. Lines
+// that are not asked for again are forgotten.
+func (c *chatWrapCache) next(width int) func(line string) ([]string, []int) {
+	c.Lock()
+	last := c.lines
+	if c.width != width {
+		last = nil
+	}
+	c.width, c.lines = width, map[string]chatWrappedLine{}
+	return func(line string) ([]string, []int) {
+		w, ok := c.lines[line]
+		if !ok {
+			if w, ok = last[line]; !ok {
+				w.chunks, w.starts = wrapChatHardWithStarts(line, width)
+			}
+			c.lines[line] = w
+		}
+		return w.chunks, w.starts
+	}
 }
 
 func wrapChatHardWithStarts(text string, width int) ([]string, []int) {

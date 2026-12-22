@@ -270,20 +270,7 @@ func (e *chatEditor) moveLeft() bool {
 			return true
 		}
 	}
-	previous := 0
-	graphemes := uniseg.NewGraphemes(e.text)
-	for graphemes.Next() {
-		start, end := graphemes.Positions()
-		if end >= e.cursor {
-			e.cursor = start
-			e.afterCursorMove()
-			return true
-		}
-		previous = start
-	}
-	e.cursor = previous
-	e.afterCursorMove()
-	return true
+	return e.moveCursorTo(chatGraphemeBefore(e.text, e.cursor))
 }
 
 func (e *chatEditor) moveRight() bool {
@@ -297,16 +284,7 @@ func (e *chatEditor) moveRight() bool {
 			return true
 		}
 	}
-	graphemes := uniseg.NewGraphemes(e.text)
-	for graphemes.Next() {
-		start, end := graphemes.Positions()
-		if start <= e.cursor && end > e.cursor {
-			e.cursor = end
-			e.afterCursorMove()
-			return true
-		}
-	}
-	return false
+	return e.moveCursorTo(chatGraphemeAfter(e.text, e.cursor))
 }
 
 func (e *chatEditor) moveHome() bool {
