@@ -88,7 +88,8 @@ func Holding(s *State, root string) *Held {
 
 // Complete makes what the CP sent whole: a kept record becomes the record
 // held, and the rest of a file follows the start held. A CP that ignored
-// what the machine has sent everything whole, which stays as it is.
+// what the machine has sent everything whole, which stays as it is. The
+// pieces of a large file become one.
 func (h *Held) Complete(batch wire.NativeBatch, bodies [][]byte) (wire.NativeBatch, [][]byte, error) {
 	if len(bodies) != len(batch.Records)+len(batch.Files) {
 		return batch, bodies, fmt.Errorf("the native batch has %d bodies for %d items", len(bodies), len(batch.Records)+len(batch.Files))
@@ -106,17 +107,33 @@ func (h *Held) Complete(batch wire.NativeBatch, bodies [][]byte) (wire.NativeBat
 		out.Records[i].Kept, out.Records[i].Size = false, int64(len(record))
 		whole[i] = record
 	}
-	for i, piece := range out.Files {
-		if piece.Offset == 0 {
-			continue
+	out.Files, whole = nil, whole[:len(out.Records)]
+	at := map[string]int{} // key → its place in out.Files
+	for i, piece := range batch.Files {
+		k, body := key(piece.Conversation, piece.Agent, piece.BackendID), bodies[len(batch.Records)+i]
+		n, begun := at[k]
+		start := h.files[k]
+		if begun {
+			start = whole[len(out.Records)+n]
 		}
-		start, ok := h.files[key(piece.Conversation, piece.Agent, piece.BackendID)]
-		if !ok || int64(len(start)) != piece.Offset {
+		if piece.Offset != 0 && int64(len(start)) != piece.Offset || piece.Offset == 0 && begun {
 			return batch, bodies, fmt.Errorf("the control plane continued a %s session at %d bytes, which this machine lacks", piece.Agent, piece.Offset)
 		}
-		at := len(out.Records) + i
-		whole[at] = append(append(make([]byte, 0, len(start)+len(bodies[at])), start...), bodies[at]...)
-		out.Files[i].Offset, out.Files[i].Size = 0, int64(len(whole[at]))
+		switch {
+		case begun:
+			body = append(start, body...)
+		case piece.Offset != 0:
+			body = append(start[:len(start):len(start)], body...)
+		default:
+			body = body[:len(body):len(body)] // appending must copy it
+		}
+		piece.Offset, piece.Size = 0, int64(len(body))
+		if begun {
+			out.Files[n], whole[len(out.Records)+n] = piece, body
+			continue
+		}
+		at[k] = len(out.Files)
+		out.Files, whole = append(out.Files, piece), append(whole, body)
 	}
 	return out, whole, nil
 }

@@ -48,8 +48,10 @@ type State struct {
 	// (thread ID → path), so the sessions are walked again only for one
 	// not seen yet or no longer there.
 	Rollouts map[string]string `json:"rollouts,omitempty"`
-	walked   map[string]string // this round's walk of the sessions
-	changed  bool              // Rollouts changed since Load
+	// Pieces: the CP sends large files in pieces, so files of any size go up.
+	Pieces  bool              `json:"-"`
+	walked  map[string]string // this round's walk of the sessions
+	changed bool              // Rollouts changed since Load
 }
 
 func key(conversation, agent, backend string) string {
@@ -142,6 +144,8 @@ func files(thread *agentrouter.Thread, rollout func(id string) (string, bool)) [
 type Upload struct {
 	Batch  wire.NativeBatch
 	Bodies [][]byte
+	// More says a file has more to send than this upload's piece of it.
+	More bool
 	// after is the state each piece leaves once stored, by Batch.Files index.
 	after   []Sent
 	keys    []string
@@ -181,10 +185,13 @@ func Collect(s *State, root string, conversations []string) (*Upload, error) {
 	return u, nil
 }
 
-// add appends the piece of f that the CP lacks.
+// pieceSize is how much of a file one upload sends; tests lower it.
+var pieceSize int64 = wire.NativePieceSize
+
+// add appends the piece of f that the CP lacks, up to pieceSize and a line.
 func (u *Upload) add(s *State, conversation string, f file, root string) error {
 	info, err := os.Stat(f.local)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > portable.MaxNativeFile {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > portable.MaxNativeFile && !s.Pieces {
 		return nil
 	}
 	k := key(conversation, f.agent, f.backend)
@@ -195,14 +202,20 @@ func (u *Upload) add(s *State, conversation string, f file, root string) error {
 	if sent.Local == info.Size() {
 		return nil
 	}
-	data, err := readFrom(f.local, sent.Local, info.Size())
-	if err != nil {
-		return err
-	}
-	if cut := bytes.LastIndexByte(data, '\n'); cut < 0 {
-		return nil // no whole line yet
-	} else {
-		data = data[:cut+1]
+	var data []byte
+	for size := pieceSize; ; size *= 2 { // a line may be longer than a piece
+		end := min(info.Size(), sent.Local+size)
+		if data, err = readFrom(f.local, sent.Local, end); err != nil {
+			return err
+		}
+		if cut := bytes.LastIndexByte(data, '\n'); cut >= 0 {
+			data = data[:cut+1]
+			u.More = u.More || end < info.Size()
+			break
+		}
+		if end == info.Size() {
+			return nil // no whole line yet
+		}
 	}
 	canon := portable.RewritePath(data, root, Placeholder)
 	piece := wire.NativePiece{Conversation: conversation, Agent: f.agent, BackendID: f.backend, RelPath: f.rel,
@@ -255,6 +268,23 @@ func readFrom(path string, from, to int64) ([]byte, error) {
 	return data, nil
 }
 
+// continues says whether the file at path is larger than one piece and
+// goes on from start.
+func continues(path string, start []byte) (bool, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() || info.Size() <= pieceSize || info.Size() <= int64(len(start)) {
+		return false, nil
+	}
+	have, err := readFrom(path, 0, int64(len(start)))
+	return bytes.Equal(have, start), err
+}
+
 // Install writes what the CP sent for a workspace kept at root, and records
 // it in s. A conversation whose current agent session did not arrive
 // continues from a briefing on its transcript.
@@ -294,7 +324,14 @@ func Install(s *State, root string, batch wire.NativeBatch, bodies [][]byte) err
 			continue
 		}
 		local := portable.RewritePath(body, Placeholder, root)
-		if err := portable.WriteFileAtomic(dest, local); err != nil {
+		// A large file may be here in full while the CP has only its start:
+		// it was still going up in pieces, or was too large for an older
+		// version. It stays, and the rest goes up next.
+		if longer, err := continues(dest, local); err != nil {
+			return fmt.Errorf("read a %s session: %w", protocol.AgentDisplayName(piece.Agent), err)
+		} else if longer {
+			// kept
+		} else if err := portable.WriteFileAtomic(dest, local); err != nil {
 			return fmt.Errorf("install a %s session: %w", protocol.AgentDisplayName(piece.Agent), err)
 		}
 		s.Files[key(piece.Conversation, piece.Agent, piece.BackendID)] = Sent{Local: int64(len(local)), Canon: int64(len(body)), Tail: tail(body)}

@@ -57,6 +57,10 @@ type CheckpointResult struct {
 // Kept, without a body, and of a file the machine has the start of only the
 // rest, at the Offset of the machine's copy. An older CP ignores both and
 // sends everything whole, uncompressed.
+//
+// With Pieces the machine also takes a large file as several pieces in a
+// row, each at the offset where the one before ends. Without it, a CP
+// leaves out a file whose body would pass MaxNativeBody.
 type NativeHeader struct {
 	Type      string      `json:"type"`
 	Workspace string      `json:"workspace"`
@@ -64,6 +68,7 @@ type NativeHeader struct {
 	Get       bool        `json:"get,omitempty"`
 	Have      *NativeHave `json:"have,omitempty"`
 	Zstd      bool        `json:"zstd,omitempty"`
+	Pieces    bool        `json:"pieces,omitempty"`
 }
 
 // NativeHave is what a machine has of a workspace's conversations, in
@@ -86,6 +91,11 @@ type NativeHeld struct {
 // FeatureNativeZstd, in a Welcome's Features, says the CP reads uploads
 // whose bodies are compressed (NativeBatch.Zstd).
 const FeatureNativeZstd = "native-zstd"
+
+// FeatureNativePieces, in a Welcome's Features, says the CP sends large
+// native files in pieces (NativeHeader.Pieces), so it can be given files
+// of any size.
+const FeatureNativePieces = "native-pieces"
 
 // NativeBatch lists conversation records and native file pieces. With Zstd
 // the bodies that follow are one zstd stream.
@@ -131,6 +141,9 @@ type NativeStored struct {
 
 // MaxNativeBody bounds one record or file body on a native stream.
 const MaxNativeBody = 64 << 20
+
+// NativePieceSize is how much of a native file one piece carries.
+const NativePieceSize = 32 << 20
 
 // NativeBodies writes a native stream's bodies, compressed with zstd;
 // closing it ends the compressed stream, not w.

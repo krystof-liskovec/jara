@@ -136,6 +136,9 @@ func (s *Server) receiveNative(ctx context.Context, l *link, in io.Reader, h wir
 	return answer, nil
 }
 
+// nativePieceSize is how much of a file one piece sends; tests lower it.
+var nativePieceSize = wire.NativePieceSize
+
 // sendNative writes the workspace's records and native files: of what the
 // machine said it has (h.Have), only what it lacks.
 func (s *Server) sendNative(ctx context.Context, w io.Writer, h wire.NativeHeader) error {
@@ -189,9 +192,22 @@ func (s *Server) sendNative(ctx context.Context, w io.Writer, h wire.NativeHeade
 			start.Length <= int64(len(data)) && sha256Hex(data[:start.Length]) == start.SHA256 {
 			offset, data = start.Length, data[start.Length:]
 		}
-		batch.Files = append(batch.Files, wire.NativePiece{Conversation: f.Conversation, Agent: f.Agent,
-			BackendID: f.BackendID, RelPath: f.RelPath, Offset: offset, Size: int64(len(data))})
-		bodies = append(bodies, data)
+		if !h.Pieces && len(data) > wire.MaxNativeBody {
+			// An older machine would refuse the whole batch. Without the
+			// file it briefs the agent on the transcript instead.
+			s.log.Printf("workspace %s: the %s session %s is too large for a machine of this version", workspace, f.Agent, f.BackendID)
+			continue
+		}
+		for first := true; first || len(data) > 0; first = false {
+			size := len(data)
+			if h.Pieces {
+				size = min(size, nativePieceSize)
+			}
+			batch.Files = append(batch.Files, wire.NativePiece{Conversation: f.Conversation, Agent: f.Agent,
+				BackendID: f.BackendID, RelPath: f.RelPath, Offset: offset, Size: int64(size)})
+			bodies = append(bodies, data[:size])
+			offset, data = offset+int64(size), data[size:]
+		}
 	}
 	if err = wire.WriteJSONLine(w, batch); err != nil {
 		return err

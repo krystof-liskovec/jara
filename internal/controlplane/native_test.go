@@ -103,3 +103,26 @@ func TestNativeFilesTravelCompressedAndOnlyWhatIsMissing(t *testing.T) {
 		t.Fatalf("a get with what differs: %+v", batch)
 	}
 }
+
+func TestALargeNativeFileIsSentInPieces(t *testing.T) {
+	defer func(size int) { nativePieceSize = size }(nativePieceSize)
+	nativePieceSize = 100
+	s, one, _, w := checkpointServer(t)
+	whole := []byte(strings.Repeat(`{"line":"text"}`+"\n", 20)) // 320 bytes
+	batch := wire.NativeBatch{Files: []wire.NativePiece{{Conversation: "th1", Agent: "codex", BackendID: nativeBackend,
+		RelPath: "sessions/rollout-" + nativeBackend + ".jsonl", Size: int64(len(whole))}}}
+	if _, err := s.receiveNative(context.Background(), one, upload(t, batch, [][]byte{whole}), wire.NativeHeader{Workspace: w.ID, Epoch: 1}); err != nil {
+		t.Fatal(err)
+	}
+	batch, bodies, _ := get(t, s, wire.NativeHeader{Workspace: w.ID, Epoch: 1, Get: true, Zstd: true, Pieces: true})
+	if len(batch.Files) != 4 || batch.Files[3].Offset != 300 || batch.Files[3].Size != 20 {
+		t.Fatalf("pieces: %+v", batch.Files)
+	}
+	if got := bytes.Join(bodies[len(batch.Records):], nil); !bytes.Equal(got, whole) {
+		t.Fatalf("the pieces make %d bytes of %d", len(got), len(whole))
+	}
+	batch, _, _ = get(t, s, wire.NativeHeader{Workspace: w.ID, Epoch: 1, Get: true})
+	if len(batch.Files) != 1 {
+		t.Fatalf("an older machine got %d pieces", len(batch.Files))
+	}
+}

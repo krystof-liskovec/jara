@@ -21,11 +21,14 @@ func (c *checkpointer) openNative(h wire.NativeHeader) (io.ReadWriteCloser, erro
 }
 
 // sendNative uploads what the control plane lacks of the workspace's
-// conversations, sending a file whole again when it asks for a repair.
+// conversations, large files in several rounds, and sends a file whole
+// again when it asks for a repair.
 func (c *checkpointer) sendNative(workspace string, epoch int64, root string) error {
 	path := c.nativePath(workspace)
 	state := nativestate.Load(path)
-	for attempt := 0; attempt < 2; attempt++ {
+	state.Pieces = c.pieces.Load()
+	repaired := false
+	for {
 		upload, err := nativestate.Collect(state, root, journal.Conversations(journal.Root(), workspace))
 		if err == nil && upload.Empty() && state.Changed() {
 			err = state.Save(path) // where the rollouts are
@@ -43,11 +46,11 @@ func (c *checkpointer) sendNative(workspace string, epoch int64, root string) er
 			return err
 		}
 		repair := upload.Stored(state, answer)
-		if err = state.Save(path); err != nil || !repair {
+		if err = state.Save(path); err != nil || !repair && !upload.More || repair && repaired {
 			return err
 		}
+		repaired = repaired || repair
 	}
-	return nil
 }
 
 // exchangeNative sends an upload, its bodies compressed when the control
@@ -87,7 +90,7 @@ func (c *checkpointer) fetchNative(workspace string, epoch int64, root string) e
 	path := c.nativePath(workspace)
 	state := nativestate.Load(path)
 	held := nativestate.Holding(state, root)
-	stream, err := c.openNative(wire.NativeHeader{Workspace: workspace, Epoch: epoch, Get: true, Have: &held.Have, Zstd: true})
+	stream, err := c.openNative(wire.NativeHeader{Workspace: workspace, Epoch: epoch, Get: true, Have: &held.Have, Zstd: true, Pieces: true})
 	if err != nil {
 		return err
 	}

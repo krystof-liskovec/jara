@@ -34,9 +34,11 @@ type checkpointer struct {
 	control atomic.Pointer[wire.Conn]
 	// compress: the control plane reads compressed native uploads.
 	compress atomic.Bool
-	mu       sync.Mutex
-	spaces   map[string]*space
-	visible  bool // set work aside on a branch the user sees (a client)
+	// pieces: the control plane takes and sends large native files in pieces.
+	pieces  atomic.Bool
+	mu      sync.Mutex
+	spaces  map[string]*space
+	visible bool // set work aside on a branch the user sees (a client)
 	// workSent is each workspace's waiting work as last sent; workSyncing
 	// keeps one round of sending at a time.
 	workSent    map[string]string
@@ -254,6 +256,7 @@ func nextIdle(idle time.Duration, kind string, changed bool) time.Duration {
 func (c *checkpointer) linked(control *wire.Conn, welcome wire.Welcome) {
 	if c != nil {
 		c.compress.Store(slices.Contains(welcome.Features, wire.FeatureNativeZstd))
+		c.pieces.Store(slices.Contains(welcome.Features, wire.FeatureNativePieces))
 		c.control.Store(control)
 	}
 }

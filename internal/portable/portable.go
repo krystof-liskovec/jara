@@ -20,7 +20,8 @@ import (
 	"krystof.liskovec/jara/internal/fsutil"
 )
 
-// MaxNativeFile bounds a single native conversation file that Jara moves.
+// MaxNativeFile bounds a single native conversation file that Jara moves
+// through a control plane that does not send files in pieces.
 const MaxNativeFile = 48 << 20
 
 var backendIDRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,80}$`)

@@ -137,7 +137,7 @@ The CP answers `welcome`, or an error:
   "release":{"version":"2.0.1","min_link_version":1,
              "artifact":{"version":"2.0.1","name":"jara-linux-amd64","sha256":"…","size":31154030}},
   "leases":[{"workspace":"ws-12","epoch":41}],
-  "features":["native-zstd"], "addresses":["cp.lan:2222","100.64.0.1:2222"]
+  "features":["native-zstd","native-pieces"], "addresses":["cp.lan:2222","100.64.0.1:2222"]
 }}
 ```
 
@@ -262,7 +262,12 @@ client runs only what is opened on it by name.
    equals its copy's length and the bytes match; otherwise it answers
    `repair` for that file, and the machine sends the file whole. When the
    welcome named `native-zstd`, the batch line says `"zstd":true` and the
-   bodies follow as one zstd stream.
+   bodies follow as one zstd stream. A piece carries at most 32 MiB (or one
+   longer line), so a large file goes up in several rounds. When the welcome
+   did not name `native-pieces`, files over 48 MiB are not sent. A `get`
+   with `"pieces":true` is answered with large files as several pieces in a
+   row; without it, a file whose body would pass 64 MiB is left out and the
+   agent is briefed on the transcript instead.
 2. It builds the checkpoint commit locally (an index of Jara's own in the
    Git directory, `jara/index`, never the checkout's; it is kept between
    checkpoints so only changed files are hashed again, and starts over from
