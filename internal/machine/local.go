@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"krystof.liskovec/jara/internal/protocol"
 	"krystof.liskovec/jara/internal/termout"
 	"krystof.liskovec/jara/internal/wire"
 )
@@ -219,7 +220,13 @@ func uiCall(dir string, r localRequest, v any) error {
 	}
 	defer conn.Close()
 	_ = conn.SetReadDeadline(time.Now().Add(time.Minute))
-	return readUIAnswer(conn, v)
+	// An answer may carry a patch or many conversations: more than a
+	// stream header may have.
+	lines := protocol.NewLineScanner(conn)
+	if !lines.Scan() {
+		return fmt.Errorf("the control plane did not answer: %w", errors.Join(lines.Err(), io.ErrUnexpectedEOF))
+	}
+	return decodeUIAnswer(lines.Bytes(), v)
 }
 
 // readUIAnswer reads the control plane's one-line answer on a ui stream
@@ -229,6 +236,10 @@ func readUIAnswer(conn net.Conn, v any) error {
 	if err != nil {
 		return fmt.Errorf("the control plane did not answer: %w", err)
 	}
+	return decodeUIAnswer(line, v)
+}
+
+func decodeUIAnswer(line []byte, v any) error {
 	var failure struct {
 		Method string `json:"method"`
 		Params struct {
@@ -238,7 +249,7 @@ func readUIAnswer(conn net.Conn, v any) error {
 	if json.Unmarshal(line, &failure) == nil && failure.Method == "jara/error" {
 		return errors.New(failure.Params.Message)
 	}
-	if err = json.Unmarshal(line, v); err != nil {
+	if err := json.Unmarshal(line, v); err != nil {
 		return fmt.Errorf("invalid answer from the control plane")
 	}
 	return nil

@@ -57,6 +57,7 @@ type AdminAnswer struct {
 	Usage         *usage.Report           `json:"usage,omitempty"`
 	Folders       []wire.FolderInfo       `json:"folders,omitempty"`
 	Siblings      map[string][]Sibling    `json:"siblings,omitempty"` // by workspace ID
+	Changes       *SiblingChanges         `json:"changes,omitempty"`
 }
 
 // MachineStatus is a machine and whether it is linked now.
@@ -216,10 +217,8 @@ func (s *Server) admin(ctx context.Context, r AdminRequest, a *AdminAnswer) erro
 		return s.folderAdmin(ctx, r, a)
 	case "workspace-add", "workspaces", "open", "stop", "workspace-delete", "workspace-branch":
 		return s.workspaceAdmin(ctx, r, a)
-	case "siblings":
-		siblings, err := s.siblings(ctx)
-		a.Siblings = siblings
-		return err
+	case "siblings", "sibling-changes":
+		return s.siblingAdmin(ctx, r, a)
 	case "conversations", "events":
 		return s.conversationAdmin(ctx, r, a)
 	case "version", "store-copy", "upgrade":

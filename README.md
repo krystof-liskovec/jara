@@ -97,7 +97,9 @@ it; otherwise the worker's work is kept on a `jara/aside-…` branch.
 
 A repository cloned on two machines is a workspace on each: when the name is
 taken, `jara add` calls the second one after its machine (`app-pc`). The
-launcher lists them together and says how they differ.
+launcher lists them together and says how they differ. `/bring app-pc` (or
+`/bring pc`) in a chat window merges the other clone's changes, committed or
+not, into this one as uncommitted changes; the other machine may be off.
 
 ## Add workers
 

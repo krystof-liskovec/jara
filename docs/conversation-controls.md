@@ -140,6 +140,16 @@ Prompts typed while a window reconnects wait in that window until it is back.
   conflicting files are named and keep their markers, and no worktree is
   deleted. `/compare forget` drops a run. It needs a window opened through
   the control plane (the launcher, or `jara` on a client).
+- `/bring NAME` merges the changes of another workspace of this repository,
+  named by its workspace or its machine, into this one as uncommitted
+  changes; `/bring` lists them. It takes everything since the commit both
+  share, committed or not, from the other's latest checkpoint, so that
+  machine may be off, but edits made there without a session since are not in
+  it: the message says when it was recorded. The merge is three-way with this
+  workspace's own changes, uncommitted ones too, and leaves HEAD and the index
+  alone. Files changed at the same place get conflict markers and are named; a
+  binary one keeps this workspace's version. It needs Git 2.38 or later where
+  the session runs, and a window opened through the control plane.
 - `/rewind` opens a list of this conversation's prompts (`/rewind N` picks one
   directly). The agent forgets the chosen prompt and everything after it, the
   transcript reloads, and the prompt returns to the input box to edit and send.

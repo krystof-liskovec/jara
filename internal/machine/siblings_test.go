@@ -6,11 +6,13 @@ import (
 	"strings"
 	"testing"
 
+	"krystof.liskovec/jara/internal/checkpoint"
 	"krystof.liskovec/jara/internal/controlplane"
 )
 
 // A repository cloned on the laptop and on the PC, changed on both: each
-// clone is a workspace, and they know each other.
+// clone is a workspace, they know each other, and one takes over the
+// other's changes from the control plane with that machine's files alone.
 func TestClonesOnTwoClientsAreSiblings(t *testing.T) {
 	cpHome, _ := setup(t)
 	laptop, onLaptop := laptopWithFolder(t, cpHome)
@@ -52,5 +54,18 @@ func TestClonesOnTwoClientsAreSiblings(t *testing.T) {
 	}
 	if got := siblings[onPC.Workspace]; len(got) != 1 || got[0].Name != "project" || got[0].Changed != 0 || got[0].Ahead != 0 || got[0].Behind != 1 {
 		t.Fatalf("the pc sees %+v", got)
+	}
+
+	// Over the laptop's link, as its window asks.
+	answer, err := clientAdmin(laptop.dir, "laptop", controlplane.AdminRequest{Command: "sibling-changes", Target: "project", Name: "pc"})
+	if err != nil || answer.Changes == nil || answer.Changes.At == 0 {
+		t.Fatalf("changes: %+v %v", answer.Changes, err)
+	}
+	merged, err := checkpoint.Merge(onLaptop.Path, answer.Changes.Base, answer.Changes.Patch)
+	if err != nil || merged.Stat.Files != 2 || len(merged.Conflicts) != 0 {
+		t.Fatalf("merge: %+v %v", merged, err)
+	}
+	if readText(t, filepath.Join(onLaptop.Path, "pc.txt")) != "committed on the pc\n" || readText(t, filepath.Join(onLaptop.Path, "draft.txt")) != big {
+		t.Fatal("the laptop lacks the pc's changes")
 	}
 }

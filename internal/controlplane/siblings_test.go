@@ -58,3 +58,12 @@ func TestTheLauncherGroupsARepositorysWorkspaces(t *testing.T) {
 	}
 	t.Fatalf("no sibling row: %+v", l.Projects[0].Rows)
 }
+
+func TestASiblingIsNamedByWorkspaceOrMachine(t *testing.T) {
+	list := []Sibling{{Name: "app-pc", Machine: "pc"}, {Name: "app-2", Machine: "build-1"}, {Name: "app-3", Machine: "build-1"}}
+	for name, want := range map[string]string{"app-3": "app-3", "pc": "app-pc", "build-1": "", "app": ""} {
+		if b, err := chooseSibling(list, "app", name); b.Name != want || (err == nil) != (want != "") {
+			t.Errorf("%s: %q %v", name, b.Name, err)
+		}
+	}
+}

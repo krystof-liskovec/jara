@@ -62,7 +62,7 @@ func HostBackend(home string) LauncherBackend {
 var LauncherCommands = map[string]bool{
 	"workspaces": true, "conversations": true, "machines": true, "folders": true,
 	"stop": true, "workspace-delete": true, "folder-add": true, "workspace-branch": true, "search": true,
-	"workspace-add": true, "siblings": true,
+	"workspace-add": true, "siblings": true, "sibling-changes": true,
 }
 
 // loadLauncher reads what the launcher shows.
