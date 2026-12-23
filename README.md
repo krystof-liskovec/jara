@@ -101,6 +101,10 @@ launcher lists them together and says how they differ. `/bring app-pc` (or
 `/bring pc`) in a chat window merges the other clone's changes, committed or
 not, into this one as uncommitted changes; the other machine may be off.
 
+`/land` finishes work: it catches up with the main branch, runs the tests,
+commits and pushes there. Conflicts and failing tests go to the agent first
+([details](docs/conversation-controls.md)).
+
 ## Add workers
 
 ```sh

@@ -48,17 +48,13 @@ func Merge(root, base string, patch []byte) (Merged, error) {
 	if err != nil {
 		return result, err
 	}
-	change, err := r.gitRaw(nil, nil, "diff-tree", "-r", "-p", "--binary", ours, merged)
-	if err != nil {
-		return result, err
-	}
-	if len(change) == 0 {
+	if ours == merged {
 		return Merged{Conflicts: conflicts}, nil // none, or only in binary files
 	}
 	if result.Stat, err = TreeDiffStat(top, ours, merged); err != nil {
 		return result, err
 	}
-	if _, err = r.gitRaw(nil, bytes.NewReader(change), "apply", "--whitespace=nowarn", "-"); err != nil {
+	if err = r.changeFiles(ours, merged); err != nil {
 		return Merged{}, err
 	}
 	result.Conflicts = conflicts
@@ -82,8 +78,8 @@ func (r Repo) patchedTree(base string, patch []byte) (string, error) {
 	return r.git(env, "write-tree")
 }
 
-// mergeTrees merges two trees that both come from base, and names the
-// files with conflicts.
+// mergeTrees merges two trees that both come from commit base, and names
+// the files with conflicts.
 func (r Repo) mergeTrees(base, ours, theirs string) (tree string, conflicts []string, err error) {
 	// Commits on base tell git merge-tree the merge base: Git before 2.40
 	// has no option for it.

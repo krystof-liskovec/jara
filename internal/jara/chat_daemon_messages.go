@@ -118,7 +118,7 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 			if chatWorkflowRequest(message.Method) {
 				if len(message.ID) > 0 {
 					stateMu.Lock()
-					env := chatWorkflowEnv{paths: paths, cwd: state.CWD, workspace: state.WorkspaceID, busy: state.ActiveTurn}
+					env := chatWorkflowEnv{paths: paths, cwd: state.CWD, workspace: state.WorkspaceID, name: state.Workspace, busy: state.ActiveTurn}
 					stateMu.Unlock()
 					env.busy = env.busy || schedules.running() || crunch.running()
 					go handleChatWorkflowRequest(message, client, env) // tests and pushes take a while

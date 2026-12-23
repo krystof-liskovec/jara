@@ -10,6 +10,7 @@ type chatAgentTools struct {
 	taskPlan chatTaskPlan
 	tokens   chatTokenBreakdown // the latest token usage, for /context
 	compare  chatCompareState
+	landing  string // the /land flags its commit message is being written for
 }
 
 // chatToolReply handles the reply to a request a tool made, and gives up

@@ -31,7 +31,8 @@ func chatWorkflowRequest(method string) bool {
 type chatWorkflowEnv struct {
 	paths          chatDaemonPaths
 	cwd, workspace string
-	busy           bool // a turn, a scheduled prompt or a crunch is running
+	name           string // the workspace's, which its delegated tasks go by
+	busy           bool   // a turn, a scheduled prompt or a crunch is running
 }
 
 // handleChatWorkflowRequest answers one request; it runs off the client's

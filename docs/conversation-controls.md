@@ -175,6 +175,22 @@ Prompts typed while a window reconnects wait in that window until it is back.
   message from the diff in a side request, as `/btw` asks, so it stays out of
   the conversation; the message is shown and committed. A clean tree is
   refused.
+- `/land [MESSAGE]` gets this workspace's work onto origin's default branch.
+  It fetches the branch, replays this workspace's commits on top and keeps
+  the uncommitted changes, runs the tests as `/test` does, commits exactly
+  the files it tested (the commit hooks run) and pushes, never by force. When
+  someone landed meanwhile it does so again, up to three times. Without
+  MESSAGE the agent writes one for what is uncommitted, and in the terminal it
+  comes back to the input box to read; Enter lands it. Failing tests stop it
+  and go to the agent. On a conflict nothing is pushed: all of the workspace's
+  changes are left uncommitted on top of the branch, with conflict markers,
+  the agent is asked to resolve them, and `/land` goes on from there. Commits
+  undone that way, or because the history has merges, are kept under
+  `refs/jara/land/` (the last 20). `--no-test` skips the tests; without a test
+  command it lands and says that nothing was tested. `--on BRANCH` lands on
+  another branch, and is needed from a branch that is neither the default one
+  nor `jara/…`. A branch that takes no direct pushes needs `/pr`. It needs
+  Git 2.38 or later where the session runs.
 - `/pr [TITLE]` pushes the current branch to origin and opens a pull request
   against the default branch. The origin decides how: GitHub uses `gh pr
   create` and GitLab `glab mr create` (each installed and signed in where the
