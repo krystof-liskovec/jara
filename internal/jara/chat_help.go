@@ -76,7 +76,7 @@ var chatHelpSections = []struct {
 		{"/redo", "", "Put back the files the last /undo restored"},
 		{"/bring", "[NAME]", "Merge the changes of this repository's clone on another machine here, uncommitted; bare /bring lists them"},
 		{"/commit", "[MESSAGE]", "Commit all changes; without MESSAGE the agent writes one for you to review in the input box"},
-		{"/land", "[MESSAGE]", "Catch up with the main branch, run the tests, commit and push there; --no-test skips them, --on BRANCH picks another"},
+		{"/land", "[MESSAGE]", "Catch up with the main branch, run the tests, commit and push there; --no-test skips them, --on BRANCH picks another; /land agents off keeps agents from it"},
 		{"/pr", "[TITLE]", "Push this branch and open a pull request (GitHub, GitLab, Gitea, Forgejo); the agent's text waits for review"},
 		{"/test", "[COMMAND or set COMMAND]", "Run the tests; when they fail, the agent is asked to fix them"},
 		{"/init", "", "Have the agent write or improve the project's AGENTS.md"},

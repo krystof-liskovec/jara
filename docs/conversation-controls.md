@@ -189,8 +189,10 @@ Prompts typed while a window reconnects wait in that window until it is back.
   `refs/jara/land/` (the last 20). `--no-test` skips the tests; without a test
   command it lands and says that nothing was tested. `--on BRANCH` lands on
   another branch, and is needed from a branch that is neither the default one
-  nor `jara/…`. A branch that takes no direct pushes needs `/pr`. It needs
-  Git 2.38 or later where the session runs.
+  nor `jara/…`. A branch that takes no direct pushes needs `/pr`. Agents can
+  land too, with fewer options ([agent delegation](agent-delegation.md#landing));
+  `/land agents off` keeps them from it in this workspace. It needs Git
+  2.38 or later where the session runs.
 - `/pr [TITLE]` pushes the current branch to origin and opens a pull request
   against the default branch. The origin decides how: GitHub uses `gh pr
   create` and GitLab `glab mr create` (each installed and signed in where the

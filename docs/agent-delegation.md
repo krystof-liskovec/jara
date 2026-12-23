@@ -31,6 +31,7 @@ agent runs in.
 | `list_tasks` | Recent tasks in this workspace. |
 | `merge_task` | Commit a worktree task's changes on its branch and merge it into the caller's checkout. |
 | `cancel_task` | Stop a running task. |
+| `land` | Get the session's checkout onto the main branch, as `/land` does ([below](#landing)). |
 
 `delegate_task` options:
 
@@ -55,6 +56,26 @@ agent runs in.
   Questions the agent asks are refused: it works from its brief.
 - `model`, `cwd`, and `wait_seconds`: the default wait is 45 seconds and the
   maximum 3000. Longer work returns a task ID to poll with `task_status`.
+
+## Landing
+
+`land` takes a commit `message` and does what `/land` does
+([conversation controls](conversation-controls.md)): it catches up with
+origin's default branch, runs the tests, commits what it tested and pushes.
+The session does the work, not the agent's tool server, so Git and the tests
+have the session's environment. A conflict or a failing test comes back to
+the agent as the tool's result, with nothing pushed, to fix and call again.
+
+The tool tells agents to land only when the user wants the work on the main
+branch, but Jara asks no approval of its own: only the agent's approval mode
+(`/auto`) may. Jara holds the tool to less than `/land`:
+
+- the tests always run, and it lands only on the default branch, from that
+  branch or a `jara/…` one;
+- a delegated task has no `land`: its work comes back with `merge_task`;
+- `/land agents off` turns it off for the workspace on this machine, `/land
+  agents on` back on, and `/land agents` says which it is. That stops the
+  tool, not an agent running `git push` in a shell it is allowed to use.
 
 ## How a task runs
 

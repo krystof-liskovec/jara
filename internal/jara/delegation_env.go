@@ -10,6 +10,9 @@ import (
 // session runs: delegated tasks belong to it.
 const workspaceEnv = "JARA_WORKSPACE"
 
+// sessionSocketEnv is where the session that started an agent listens.
+const sessionSocketEnv = "JARA_SESSION_SOCKET"
+
 // jaraMCPName is the name every session's agents know Jara's server by; an
 // MCP server the control plane defines under it takes its place.
 const jaraMCPName = "jara"
@@ -20,7 +23,7 @@ const jaraMCPName = "jara"
 // task that started the agent. Codex starts MCP servers with only a few of
 // its own variables, so these are passed explicitly.
 var delegationEnvNames = []string{
-	"HOME", "PATH", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "JARA_DATA", "JARA_CREDENTIAL_SOCKET", workspaceEnv, cpSessionEnv,
+	"HOME", "PATH", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "JARA_DATA", "JARA_CREDENTIAL_SOCKET", workspaceEnv, sessionSocketEnv, cpSessionEnv,
 	"JARA_TASK_ID", "JARA_DELEGATION_DEPTH", "JARA_MAX_DELEGATED_TASKS", "JARA_MAX_DELEGATION_DEPTH",
 	"JARA_CODEX_BIN", "JARA_CLAUDE_BIN", "JARA_CODEX_ARGS", "JARA_CLAUDE_ARGS", "JARA_FAKE_AGENT", "JARA_FAKE_LOG",
 }

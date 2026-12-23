@@ -47,6 +47,7 @@ func serveChatDaemonSession(q Request) error {
 	}
 	_ = os.Setenv(workspaceEnv, name) // the agents' delegated tasks belong to it
 	defer stopWorkspaceTasks(name)    // and end with the session on this machine
+	_ = os.Setenv(sessionSocketEnv, paths.socket)
 	if err = waitForChatDaemonPID(paths); err != nil {
 		return err
 	}

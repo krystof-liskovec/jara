@@ -63,6 +63,10 @@ func (u *chatUI) runChatLandCommand(args string) error {
 	if !u.chatWorkflowReady("/land") {
 		return nil
 	}
+	if word, state, _ := strings.Cut(strings.Join(strings.Fields(args), " "), " "); word == "agents" && (state == "" || state == "on" || state == "off") {
+		_, err := u.requestTracked(chatLandAgentsMethod, map[string]string{"set": state}, chatPending{})
+		return err
+	}
 	request, err := parseChatLand(args)
 	if err != nil {
 		u.printRole("system", err.Error()+". Use /land [--on BRANCH] [--no-test] [MESSAGE].\n")

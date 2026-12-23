@@ -120,7 +120,12 @@ func TestSessionsDelegateThroughJarasMCPServer(t *testing.T) {
 	giveKeeperLogin(t, cpHome)
 	admin(t, cpHome, controlplane.AdminRequest{Command: "credential-set", Target: "claude", Role: "setup-token", Value: "sk-ant-oat-test"})
 	w := startWorker(t, cpHome, "build-1", "JARA_CLAUDE_BIN="+must(os.Executable()))
-	admin(t, cpHome, controlplane.AdminRequest{Command: "workspace-add", Name: "demo", Origin: originRepo(t)})
+	origin := originRepo(t)
+	originDir := strings.TrimPrefix(origin, "file://")
+	if out, err := exec.Command("git", "-C", originDir, "config", "receive.denyCurrentBranch", "ignore").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	admin(t, cpHome, controlplane.AdminRequest{Command: "workspace-add", Name: "demo", Origin: origin})
 	if a := admin(t, cpHome, controlplane.AdminRequest{Command: "open", Target: "demo", Prompt: "hello"}); a.Reply != "codex: hello" {
 		t.Fatalf("reply = %q", a.Reply)
 	}
@@ -196,6 +201,22 @@ func TestSessionsDelegateThroughJarasMCPServer(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatal("the cancelled run kept running")
 		}
+	}
+
+	// The agent lands its work through the session that started it.
+	for key, value := range map[string]string{"user.name": "t", "user.email": "t@example.com"} {
+		if out, err := exec.Command("git", "-C", root, "config", key, value).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "landed.txt"), []byte("work\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if text = c.tool("land", map[string]any{"message": "feat: landed by the agent"}); !strings.Contains(text, "on main") {
+		t.Fatalf("landed:\n%s", text)
+	}
+	if out, err := exec.Command("git", "-C", originDir, "log", "-1", "--format=%s", "main").CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != "feat: landed by the agent" {
+		t.Fatalf("origin's main: %v %s", err, out)
 	}
 	admin(t, cpHome, controlplane.AdminRequest{Command: "stop", Target: "demo"})
 }

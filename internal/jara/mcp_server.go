@@ -94,7 +94,7 @@ func handleMCP(message mcpMessage) (any, *mcpError) {
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": delegationTools()}, nil
+		return map[string]any{"tools": agentTools()}, nil
 	case "tools/call":
 		var params struct {
 			Name      string          `json:"name"`
@@ -106,7 +106,7 @@ func handleMCP(message mcpMessage) (any, *mcpError) {
 		if len(params.Arguments) == 0 {
 			params.Arguments = json.RawMessage("{}")
 		}
-		text, err := callDelegationTool(params.Name, params.Arguments)
+		text, err := callAgentTool(params.Name, params.Arguments)
 		if err != nil {
 			return map[string]any{"content": []map[string]string{{"type": "text", "text": err.Error()}}, "isError": true}, nil
 		}
@@ -119,7 +119,8 @@ func handleMCP(message mcpMessage) (any, *mcpError) {
 const mcpInstructions = "Jara runs coding agents on this machine. Use delegate_task to hand a self-contained job to Claude Code or Codex " +
 	"(including another instance of yourself). By default it works in its own Git worktree branched from your HEAD, so your uncommitted " +
 	"changes are not visible to it; review its result with task_status, ask follow-ups with continue_task, and bring its work into your " +
-	"checkout with merge_task. Each task's log is in its task_status."
+	"checkout with merge_task. Each task's log is in its task_status. When the user wants finished work on the main branch, " +
+	"use land instead of merging, rebasing and pushing with git."
 
 func schema(properties map[string]any, required ...string) map[string]any {
 	if required == nil {
