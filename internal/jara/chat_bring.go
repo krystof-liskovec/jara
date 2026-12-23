@@ -37,10 +37,25 @@ func init() {
 		if err := json.Unmarshal(params, &request); err != nil || request.Base == "" {
 			return nil, errors.New("invalid changes")
 		}
-		merged, err := checkpoint.Merge(env.cwd, request.Base, request.Patch)
-		return chatBringResult{Name: request.Name, Merged: merged}, err
+		return bringChanges(env, request)
 	}}
 	chatWorkflowReplies[chatBringMethod] = chatWorkflowReply{"Bringing the changes", (*chatUI).acceptChatBring}
+}
+
+// bringChanges merges the changes into the session's checkout, which
+// nothing else may be changing as a whole meanwhile.
+func bringChanges(env chatWorkflowEnv, request chatBringRequest) (chatBringResult, error) {
+	result := chatBringResult{Name: request.Name}
+	unlock, err := chatLandLock(func(args ...string) (string, error) { return checkpoint.Git(env.cwd, args...) })
+	if err != nil {
+		return result, err
+	}
+	defer unlock()
+	if err = noSharedTasks(env.name); err != nil {
+		return result, err
+	}
+	result.Merged, err = checkpoint.Merge(env.cwd, request.Base, request.Patch)
+	return result, err
 }
 
 func (u *chatUI) runChatBringCommand(args string) error {

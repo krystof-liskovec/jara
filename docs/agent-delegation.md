@@ -32,6 +32,8 @@ agent runs in.
 | `merge_task` | Commit a worktree task's changes on its branch and merge it into the caller's checkout. |
 | `cancel_task` | Stop a running task. |
 | `land` | Get the session's checkout onto the main branch, as `/land` does ([below](#landing)). |
+| `workspace_status` | The other workspaces of the repository, what changed there, and which of those files changed here too. |
+| `bring` | Merge another workspace's changes into the session's checkout, as `/bring` does ([below](#other-workspaces)). |
 
 `delegate_task` options:
 
@@ -76,6 +78,23 @@ branch, but Jara asks no approval of its own: only the agent's approval mode
 - `/land agents off` turns it off for the workspace on this machine, `/land
   agents on` back on, and `/land agents` says which it is. That stops the
   tool, not an agent running `git push` in a shell it is allowed to use.
+
+## Other workspaces
+
+`workspace_status` and `bring` let the agent take up work the user has in
+another workspace of the repository, such as its clone on the laptop. Both
+use the other's latest checkpoint, so its machine may be off; the answer says
+how old that is and whether an agent is working there. Files changed on both
+sides are told from this checkout as it is now.
+
+`bring` changes files only, never commits, and leaves conflict markers for
+the agent to resolve. It does not run beside a landing, or while a delegated
+task edits the same checkout. The other workspace is only read.
+
+The session asks through its machine (`siblings.list`, `siblings.changes`),
+and the control plane answers a machine only for a workspace it runs. A
+worker running one workspace can so read the uncommitted work in the others
+of that repository. Delegated tasks have neither tool.
 
 ## How a task runs
 

@@ -162,6 +162,8 @@ func (s *Server) machineRequest(ctx context.Context, l *link, method string, par
 			return nil, &wire.Error{Code: wire.CodeInvalidParams, Message: "invalid parameters"}
 		}
 		return s.agentsUpdateFor(ctx, l, p)
+	case (method == wire.MethodSiblings || method == wire.MethodSiblingChanges) && !note:
+		return s.machineSiblings(ctx, l, method, params)
 	case method == wire.MethodUpdateStatus && !note:
 		return s.updateStatus(), nil
 	case method == wire.MethodUsageReport && !note:

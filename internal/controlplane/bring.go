@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"krystof.liskovec/jara/internal/cpstore"
 	"krystof.liskovec/jara/internal/wire"
 )
 
@@ -36,23 +37,12 @@ func (s *Server) siblingChanges(ctx context.Context, workspace, name string) (*S
 	if err != nil {
 		return nil, err
 	}
-	mine, err := s.store.LatestCheckpoint(ctx, w.ID)
+	base, theirs, err := s.siblingBase(ctx, w, sibling)
 	if err != nil {
-		return nil, notFound(err, "checkpoint of", w.Name)
-	}
-	theirs, err := s.store.LatestCheckpoint(ctx, sibling.ID)
-	if err != nil {
-		return nil, notFound(err, "checkpoint of", sibling.Name)
+		return nil, err
 	}
 	both := []string{w.ID, sibling.ID}
-	out, err := s.readMirrors(ctx, both, "merge-base", mine.Head, theirs.Head)
-	if err != nil {
-		if err == errMirrorBusy {
-			return nil, fmt.Errorf("%v; try again in a moment", err)
-		}
-		return nil, fmt.Errorf("%s and %s share no commit", w.Name, sibling.Name)
-	}
-	changes := &SiblingChanges{Sibling: sibling, Base: strings.TrimSpace(out), At: theirs.CreatedAt}
+	changes := &SiblingChanges{Sibling: sibling, Base: base, At: theirs.CreatedAt, Working: s.siblingWorking(ctx, sibling.ID)}
 	// diff-tree: the owner's diff settings and drivers do not apply.
 	patch, err := s.readMirrors(ctx, both, "diff-tree", "-r", "-p", "--binary", changes.Base, theirs.Tree)
 	if err != nil {
@@ -62,13 +52,37 @@ func (s *Server) siblingChanges(ctx context.Context, workspace, name string) (*S
 		return nil, fmt.Errorf("the changes of %s are too large to carry over (%d MiB); merge them with Git instead", sibling.Name, len(patch)>>20)
 	}
 	changes.Patch = []byte(patch)
-	s.mu.Lock()
-	changes.Working = s.sessions[sibling.ID].State == wire.StateBusy
-	s.mu.Unlock()
-	if lease, err := s.store.Lease(ctx, sibling.ID); err != nil || !lease.Active() {
-		changes.Working = false
-	}
 	return changes, nil
+}
+
+// siblingBase is the commit w and sibling share, by their latest
+// checkpoints, and the sibling's checkpoint.
+func (s *Server) siblingBase(ctx context.Context, w cpstore.Workspace, sibling Sibling) (string, cpstore.Checkpoint, error) {
+	mine, err := s.store.LatestCheckpoint(ctx, w.ID)
+	if err != nil {
+		return "", mine, notFound(err, "checkpoint of", w.Name)
+	}
+	theirs, err := s.store.LatestCheckpoint(ctx, sibling.ID)
+	if err != nil {
+		return "", theirs, notFound(err, "checkpoint of", sibling.Name)
+	}
+	out, err := s.readMirrors(ctx, []string{w.ID, sibling.ID}, "merge-base", mine.Head, theirs.Head)
+	if err == errMirrorBusy {
+		return "", theirs, fmt.Errorf("%v; try again in a moment", err)
+	}
+	if err != nil {
+		return "", theirs, fmt.Errorf("%s and %s share no commit", w.Name, sibling.Name)
+	}
+	return strings.TrimSpace(out), theirs, nil
+}
+
+// siblingWorking says whether a turn runs in the workspace now.
+func (s *Server) siblingWorking(ctx context.Context, workspace string) bool {
+	s.mu.Lock()
+	busy := s.sessions[workspace].State == wire.StateBusy
+	s.mu.Unlock()
+	lease, err := s.store.Lease(ctx, workspace)
+	return busy && err == nil && lease.Active()
 }
 
 func chooseSibling(siblings []Sibling, workspace, name string) (Sibling, error) {

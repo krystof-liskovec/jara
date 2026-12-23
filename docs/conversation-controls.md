@@ -149,7 +149,9 @@ Prompts typed while a window reconnects wait in that window until it is back.
   workspace's own changes, uncommitted ones too, and leaves HEAD and the index
   alone. Files changed at the same place get conflict markers and are named; a
   binary one keeps this workspace's version. It needs Git 2.38 or later where
-  the session runs, and a window opened through the control plane.
+  the session runs, and a window opened through the control plane. Agents
+  can look at the other workspaces and bring changes themselves
+  ([agent delegation](agent-delegation.md#other-workspaces)).
 - `/rewind` opens a list of this conversation's prompts (`/rewind N` picks one
   directly). The agent forgets the chosen prompt and everything after it, the
   transcript reloads, and the prompt returns to the input box to edit and send.

@@ -4,13 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"strings"
-	"time"
 
 	"krystof.liskovec/jara/internal/fsutil"
-	"krystof.liskovec/jara/internal/protocol"
 )
 
 // The land tool lets the session's agent land its work as /land does. The
@@ -82,28 +79,16 @@ func init() {
 	}}
 }
 
-// agentTools are the tools Jara gives the agent this server runs for. A
-// delegated task cannot land: its work goes back to the agent that asked.
-func agentTools() []map[string]any {
-	tools := delegationTools()
-	if os.Getenv("JARA_TASK_ID") != "" {
-		return tools
-	}
-	return append(tools, map[string]any{"name": "land", "title": "Land on the main branch",
+func landTool() map[string]any {
+	return map[string]any{"name": "land", "title": "Land on the main branch",
 		"description": "Get this workspace's finished work onto the main branch: catches up with origin, runs the tests, commits all uncommitted changes and pushes. " +
 			"Use it only when the user asked for the work to be landed, merged, shipped or pushed, or told you to do so when done. It replaces git fetch, merge, rebase, commit and push. " +
 			"If it reports a conflict or failing tests, nothing was pushed: fix that and call it again. Others' work may change files here, so read a file again before editing it.",
 		"inputSchema": schema(map[string]any{"message": map[string]any{"type": "string",
-			"description": "Commit message for the uncommitted changes, in the repository's style: a summary line, then why if needed. Commits you made already keep theirs."}}, "message")})
+			"description": "Commit message for the uncommitted changes, in the repository's style: a summary line, then why if needed. Commits you made already keep theirs."}}, "message")}
 }
 
-func callAgentTool(name string, raw json.RawMessage) (string, error) {
-	if name != "land" {
-		return callDelegationTool(name, raw)
-	}
-	if os.Getenv("JARA_TASK_ID") != "" {
-		return "", errors.New("a delegated task cannot land; finish the work here, and the agent that delegated it merges it")
-	}
+func callLand(raw json.RawMessage) (string, error) {
 	var args struct {
 		Message string `json:"message"`
 	}
@@ -113,50 +98,12 @@ func callAgentTool(name string, raw json.RawMessage) (string, error) {
 	if strings.TrimSpace(args.Message) == "" {
 		return "", errors.New("give a commit message")
 	}
-	socket := os.Getenv(sessionSocketEnv)
-	if socket == "" {
-		return "", errors.New("land works only in a Jara session")
-	}
-	result, err := askSessionToLand(socket, args.Message)
+	var result chatLandResult
+	err := askSession(chatLandAgentMethod, map[string]string{"message": args.Message}, chatLandAttempts*(chatTestTimeout+chatLandGitTime), &result)
 	if err != nil {
 		return "", err
 	}
 	return describeLanding(result)
-}
-
-// askSessionToLand attaches to the session as a window does, for the one
-// request.
-func askSessionToLand(socket, message string) (chatLandResult, error) {
-	var result chatLandResult
-	conn, err := net.DialTimeout("unix", socket, 5*time.Second)
-	if err != nil {
-		return result, fmt.Errorf("reach the session: %w", err)
-	}
-	defer func() {
-		_, _ = conn.Write([]byte(`{"method":"jara/detach"}` + "\n")) // the session goes on
-		conn.Close()
-	}()
-	_ = conn.SetDeadline(time.Now().Add(chatLandAttempts * (chatTestTimeout + chatLandGitTime)))
-	id := json.RawMessage(`"land"`)
-	request, err := json.Marshal(map[string]any{"id": id, "method": chatLandAgentMethod, "params": map[string]string{"message": message}})
-	if err != nil {
-		return result, err
-	}
-	if _, err = conn.Write(append(request, '\n')); err != nil {
-		return result, err
-	}
-	lines := protocol.NewLineScanner(conn)
-	for lines.Scan() { // the session's events come too
-		var m appMessage
-		if json.Unmarshal(lines.Bytes(), &m) != nil || m.Method != "" || string(m.ID) != string(id) {
-			continue
-		}
-		if m.Error != nil {
-			return result, errors.New(m.Error.Message)
-		}
-		return result, json.Unmarshal(m.Result, &result)
-	}
-	return result, errors.New("the session ended before it had landed; look at git log and git status")
 }
 
 // describeLanding tells the agent how it went; what it has to fix first is

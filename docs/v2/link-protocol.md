@@ -404,6 +404,8 @@ after any helper the machine's own Git configuration names.
 | Method | Direction | Purpose |
 |---|---|---|
 | `credential.lease {provider, refresh?, host?}` | machine → CP | only from a machine holding a lease; result `{access_token, account_id, expires_at}` (Codex), `{token, expires_at}` (Claude Code) or `{username, token}` (provider `git`, for `host`; empty when the CP has none). `refresh` when Codex reported the token refused: the keeper refreshes, once a minute at most whoever asks. Recorded in the audit log |
+| `siblings.list {workspace}` | machine → CP | only from the machine holding the workspace's lease; result: the other workspaces of its repository, each with the files changed since the commit both share |
+| `siblings.changes {workspace, name}` | machine → CP | the same condition; result `{base, patch, at, working}`: what the sibling `name` (or the one on the machine `name`) changed since `base` |
 | `release.available {version, name, sha256, size}` (notification) | CP → client | a newer release for the client's platform; the client offers it to its owner |
 | `cp.addresses {addresses}` (notification) | CP → worker or client | the owner changed the addresses: the machine saves them as it does from a welcome |
 | `agents.install {versions, artifacts}` | CP → worker or client | when the CP's agent versions change, or the machine links on others: fetch each package on an `agent` stream, install it beside the versions running sessions use, check that it runs, and select it for new sessions; no restart. Result `{agents}`, the versions new sessions now run; an error keeps the selection before |

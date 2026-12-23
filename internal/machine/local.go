@@ -43,6 +43,9 @@ type localRequest struct {
 	Agent *wire.AgentArtifact `json:"agent,omitempty"`
 	// Versions are the agent versions to take, with wire.MethodAgentsUpdate.
 	Versions map[string]string `json:"versions,omitempty"`
+	// Siblings is what a session asks, with wire.MethodSiblings or
+	// MethodSiblingChanges.
+	Siblings *wire.SiblingsParams `json:"siblings,omitempty"`
 	// Add and Checkpoint go into the ui header (see wire.UIHeader).
 	Add        *wire.AddParams        `json:"add,omitempty"`
 	Checkpoint *wire.CheckpointParams `json:"checkpoint,omitempty"`
@@ -115,6 +118,10 @@ func serveLocalConn(ctx context.Context, conn net.Conn, machineID string, curren
 	}
 	if r.Action == wire.MethodUpdateStatus && sess != nil {
 		sess.forwardControl(ctx, conn, r.Action, nil, 30*time.Second)
+		return
+	}
+	if (r.Action == wire.MethodSiblings || r.Action == wire.MethodSiblingChanges) && r.Siblings != nil && sess != nil {
+		sess.forwardControl(ctx, conn, r.Action, r.Siblings, 90*time.Second)
 		return
 	}
 	if r.Action == wire.MethodCredentialLease && r.Credential != nil && sess != nil {

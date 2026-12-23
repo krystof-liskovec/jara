@@ -120,7 +120,8 @@ const mcpInstructions = "Jara runs coding agents on this machine. Use delegate_t
 	"(including another instance of yourself). By default it works in its own Git worktree branched from your HEAD, so your uncommitted " +
 	"changes are not visible to it; review its result with task_status, ask follow-ups with continue_task, and bring its work into your " +
 	"checkout with merge_task. Each task's log is in its task_status. When the user wants finished work on the main branch, " +
-	"use land instead of merging, rebasing and pushing with git."
+	"use land instead of merging, rebasing and pushing with git. The user may have the same repository on other machines: workspace_status " +
+	"shows that work and bring merges it here."
 
 func schema(properties map[string]any, required ...string) map[string]any {
 	if required == nil {

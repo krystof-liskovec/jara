@@ -140,7 +140,7 @@ func landChat(env chatWorkflowEnv, request chatLandRequest) (chatLandResult, err
 	}
 }
 
-// chatLandLock keeps a checkout to one landing at a time.
+// chatLandLock keeps a checkout to one landing or /bring at a time.
 func chatLandLock(git func(...string) (string, error)) (func(), error) {
 	dir, err := git("rev-parse", "--absolute-git-dir")
 	if err != nil {
@@ -148,7 +148,7 @@ func chatLandLock(git func(...string) (string, error)) (func(), error) {
 	}
 	unlock, err := fsutil.LockFile(filepath.Join(dir, "jara-land.lock"), 0)
 	if errors.Is(err, fsutil.ErrLockTimeout) {
-		return nil, errors.New("this workspace is landing already")
+		return nil, errors.New("a landing or a merge from another workspace is running here already")
 	}
 	return unlock, err
 }

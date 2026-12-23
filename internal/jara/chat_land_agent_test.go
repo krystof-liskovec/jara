@@ -91,7 +91,7 @@ func TestDelegatedTasksDoNotLand(t *testing.T) {
 	if slices.Contains(toolNames(), "land") {
 		t.Fatal("a delegated task has the land tool")
 	}
-	if _, err := callAgentTool("land", json.RawMessage(`{"message":"m"}`)); err == nil || !strings.Contains(err.Error(), "delegated task cannot land") {
+	if _, err := callAgentTool("land", json.RawMessage(`{"message":"m"}`)); err == nil || !strings.Contains(err.Error(), "delegated task cannot use land") {
 		t.Fatalf("a delegated task landed: %v", err)
 	}
 
@@ -113,7 +113,7 @@ func TestOneLandingAtATime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = landChat(mine, chatLandRequest{}); err == nil || !strings.Contains(err.Error(), "landing already") {
+	if _, err = landChat(mine, chatLandRequest{}); err == nil || !strings.Contains(err.Error(), "running here already") {
 		t.Fatalf("a second landing: %v", err)
 	}
 	unlock()
