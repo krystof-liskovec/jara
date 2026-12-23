@@ -190,6 +190,9 @@ type AddParams struct {
 	Origin string   `json:"origin,omitempty"`
 	Branch string   `json:"branch,omitempty"`
 	Labels []string `json:"labels,omitempty"`
+	// AutoName: Name came from the folder, so the control plane may choose
+	// another when a clone of the same repository has it.
+	AutoName bool `json:"auto_name,omitempty"`
 }
 
 // AddResult is the added workspace and the lease the client holds on it.
@@ -200,6 +203,8 @@ type AddResult struct {
 	// Offline: the client added it without the control plane, which it
 	// tells at its next link (AddParams.ID).
 	Offline bool `json:"offline,omitempty"`
+	// Siblings are the other workspaces of the same repository.
+	Siblings []string `json:"siblings,omitempty"`
 }
 
 // WorkspaceInfo is a workspace as a client's interface lists it.

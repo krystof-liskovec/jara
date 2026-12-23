@@ -26,6 +26,7 @@ var QuitError error
 type launcherData struct {
 	Workspaces    []WorkspaceStatus
 	Conversations map[string][]cpstore.Conversation // by workspace ID
+	Siblings      map[string][]Sibling              // the others of its repository, by workspace ID
 	Machines      []MachineStatus
 	Folders       map[string][]wire.FolderInfo // what each serving client offers, by name
 	Self          string                       // the machine running the launcher; "" on the control plane's host
@@ -234,6 +235,10 @@ func buildLauncher(d launcherData, now time.Time) (tui.Launcher, [][][]LauncherA
 				add(tui.Item{Icon: "⑂", Title: "New conversation in a new worktree", Detail: "a workspace of its own, on a new branch",
 					Ask: question}, acts...)
 			}
+		}
+		for _, other := range d.Siblings[ws.ID] {
+			add(tui.Item{Icon: "⇄", Title: "Same repository: " + other.Name, Detail: other.Describe()},
+				LauncherAction{Kind: "open", Workspace: other.Name})
 		}
 		conversations := append([]cpstore.Conversation(nil), d.Conversations[ws.ID]...)
 		sort.SliceStable(conversations, func(i, j int) bool { return conversations[i].UpdatedAt > conversations[j].UpdatedAt })

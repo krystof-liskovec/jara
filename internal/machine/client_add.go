@@ -25,6 +25,8 @@ type Added struct {
 	// Offline: added without the control plane, which learns of it at the
 	// next link; until then it runs only here.
 	Offline bool `json:"-"`
+	// Siblings are the other workspaces of its repository, when just added.
+	Siblings []string `json:"-"`
 }
 
 func addedPath(dir string) string { return filepath.Join(dir, "workspaces.json") }
@@ -71,13 +73,14 @@ func Add(dir string, o AddOptions) (Added, error) {
 	add.Name = o.Name
 	if add.Name == "" {
 		add.Name = folderName(path)
+		add.AutoName = !isAdded(dir, path) // else it is taken by this folder
 	}
 
 	var granted wire.AddResult
 	if err = uiCall(dir, localRequest{Action: wire.UIAdd, Add: &add}, &granted); err != nil {
 		return Added{}, err
 	}
-	added := Added{Workspace: granted.Workspace, Name: granted.Name, Path: path}
+	added := Added{Workspace: granted.Workspace, Name: granted.Name, Path: path, Siblings: granted.Siblings}
 	repo := checkpoint.Repo{Root: path}
 	if add.Kind == "copy" {
 		added.GitDir = filepath.Join(dir, "gitdirs", granted.Workspace+".git")
@@ -120,6 +123,24 @@ func folders(dir string) map[string]Added {
 		_ = json.Unmarshal(data, &list)
 	}
 	return list
+}
+
+// isAdded says whether the folder at path is a workspace's already.
+func isAdded(dir, path string) bool {
+	for _, f := range folders(dir) {
+		if f.Path == path {
+			return true
+		}
+	}
+	return false
+}
+
+// siblingsHint tells of a new workspace's siblings; "" when it has none.
+func (a Added) siblingsHint() string {
+	if len(a.Siblings) == 0 {
+		return ""
+	}
+	return "Of the same repository: " + strings.Join(a.Siblings, ", ") + ". Each keeps its own files and conversations"
 }
 
 // Folder is this client's folder for workspace, given by ID or name.

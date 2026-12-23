@@ -100,7 +100,10 @@ below.
   first checkpoint over `git-receive`, then `commit {checkpoint}` records it
   and releases the lease; `release` releases it after a failed upload.
   Adding the same name again from the same client continues an add that
-  never got a checkpoint.
+  never got a checkpoint. With `auto_name` (the name is only the folder's) a
+  name taken by a workspace of the same repository is not refused: the new
+  one is called `NAME-MACHINE`, or `NAME-2` and on. The answer's `siblings`
+  names the repository's other workspaces.
 - Each window is its own `session` stream; the session daemon already sends
   every window the same notifications, so the CP does not fan out itself.
 

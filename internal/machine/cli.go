@@ -195,6 +195,9 @@ func addCommand(dir string, args []string) error {
 		return nil
 	}
 	out.Success("Added %s from %s", added.Name, added.Path)
+	if hint := added.siblingsHint(); hint != "" {
+		out.Hint(hint)
+	}
 	out.Hint("Open it with `jara open " + added.Name + "`")
 	return nil
 }

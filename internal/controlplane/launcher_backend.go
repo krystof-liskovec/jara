@@ -62,7 +62,7 @@ func HostBackend(home string) LauncherBackend {
 var LauncherCommands = map[string]bool{
 	"workspaces": true, "conversations": true, "machines": true, "folders": true,
 	"stop": true, "workspace-delete": true, "folder-add": true, "workspace-branch": true, "search": true,
-	"workspace-add": true,
+	"workspace-add": true, "siblings": true,
 }
 
 // loadLauncher reads what the launcher shows.
@@ -72,13 +72,17 @@ func loadLauncher(b LauncherBackend) (launcherData, error) {
 	if err != nil {
 		return d, err
 	}
-	d.Workspaces = a.Workspaces
+	d.Workspaces = groupSiblings(a.Workspaces)
 	for _, ws := range d.Workspaces {
 		c, err := b.Admin(AdminRequest{Command: "conversations", Target: ws.ID})
 		if err != nil {
 			return d, err
 		}
 		d.Conversations[ws.ID] = c.Conversations
+	}
+	// An older control plane has no siblings to tell.
+	if g, err := b.Admin(AdminRequest{Command: "siblings"}); err == nil {
+		d.Siblings = g.Siblings
 	}
 	m, err := b.Admin(AdminRequest{Command: "machines"})
 	d.Machines = m.Machines

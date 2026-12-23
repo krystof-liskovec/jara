@@ -28,18 +28,33 @@ func (s *Server) addWorkspace(ctx context.Context, l *link, p *wire.AddParams) (
 			}
 		}
 	}
-	w, err := s.store.CreateWorkspace(ctx, cpstore.Workspace{ID: p.ID, Name: p.Name, Kind: p.Kind, Origin: p.Origin, Branch: p.Branch,
-		HomeClient: l.machine.ID, Labels: p.Labels}, l.machine.Name)
-	if errors.Is(err, cpstore.ErrExists) && p.ID != "" {
-		// Someone took the name while the client was offline: it gets the next.
-		var name string
-		if name, err = s.freeName(ctx, p.Name); err == nil {
-			w, err = s.store.CreateWorkspace(ctx, cpstore.Workspace{ID: p.ID, Name: name, Kind: p.Kind, Origin: p.Origin, Branch: p.Branch,
-				HomeClient: l.machine.ID, Labels: p.Labels}, l.machine.Name)
+	create := func(name string) (cpstore.Workspace, error) {
+		return s.store.CreateWorkspace(ctx, cpstore.Workspace{ID: p.ID, Name: name, Kind: p.Kind, Origin: p.Origin, Branch: p.Branch,
+			HomeClient: l.machine.ID, Labels: p.Labels}, l.machine.Name)
+	}
+	w, err := create(p.Name)
+	if errors.Is(err, cpstore.ErrExists) {
+		var taken cpstore.Workspace
+		if taken, err = s.store.Workspace(ctx, p.Name); err != nil {
+			return wire.AddResult{}, err
 		}
-	} else if errors.Is(err, cpstore.ErrExists) {
-		if w, err = s.store.Workspace(ctx, p.Name); err == nil && !s.unfinished(ctx, w, l) {
-			err = fmt.Errorf("a workspace named %s already exists", p.Name)
+		online := p.ID == ""
+		switch {
+		case online && s.unfinished(ctx, taken, l):
+			w = taken
+		case !online || p.AutoName && sameRepository(taken.Origin, p.Origin):
+			// Taken while the client was offline, or by another clone.
+			var name string
+			if name, err = s.siblingName(ctx, l, taken, p.Origin, online); err != nil {
+				break
+			}
+			if w, err = create(name); online && errors.Is(err, cpstore.ErrExists) {
+				if w, err = s.store.Workspace(ctx, name); err == nil && !s.unfinished(ctx, w, l) {
+					err = fmt.Errorf("a workspace named %s already exists", name)
+				}
+			}
+		default:
+			err = fmt.Errorf("a workspace named %s already exists; give this one another name: jara add --name NAME", p.Name)
 		}
 	}
 	if err != nil {
@@ -53,7 +68,7 @@ func (s *Server) addWorkspace(ctx context.Context, l *link, p *wire.AddParams) (
 		return wire.AddResult{}, err
 	}
 	s.log.Printf("%s: adding workspace %s (%s)", l.machine.Name, w.Name, w.Kind)
-	return wire.AddResult{Workspace: w.ID, Name: w.Name, Epoch: lease.Epoch}, nil
+	return wire.AddResult{Workspace: w.ID, Name: w.Name, Epoch: lease.Epoch, Siblings: s.siblingNames(ctx, w)}, nil
 }
 
 // unfinished says whether w is one the client began adding: its own, with

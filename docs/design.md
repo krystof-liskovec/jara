@@ -70,6 +70,7 @@ project toolchains through mise, and editor handling stay as they are.
 | Home | The client a workspace returns to by itself: the one that started it, or none. |
 | Window | A Jara interface attached to a session: a client's terminal, or `jara connect` on the CP (a phone). |
 | Worktree | A workspace made from another's latest checkpoint on a branch of its own (`jara/NAME`), running beside it. `/compare` makes two, one per agent, and carries the chosen one's changes back as a patch. |
+| Sibling | Another workspace of the same repository (its origin, whether SSH or HTTPS): a clone on another client, or a worktree. Each keeps its own files, checkpoints and conversations. |
 
 ## Architecture
 

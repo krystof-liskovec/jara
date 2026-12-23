@@ -149,6 +149,9 @@ func folderWorkspace(dir, path string, yes bool, in io.Reader, out io.Writer) (A
 		return added, nil
 	}
 	p.Success("Added %s as %s", root, added.Name)
+	if hint := added.siblingsHint(); hint != "" {
+		p.Hint(hint)
+	}
 	return added, nil
 }
 
