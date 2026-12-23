@@ -9,9 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -47,15 +48,63 @@ func TestMain(m *testing.M) {
 	// nothing in this process or the machines it starts reaches the user's
 	// real Jara, Codex or Claude Code data.
 	isolated := testenv.Isolate()
+	_ = os.Setenv(testRunEnv, dir) // all it starts inherits it
 	code := m.Run()
-	// A fake agent (this binary as Codex) whose daemon ended as a test
-	// cleaned up can outlive it.
-	if self, err := os.Executable(); err == nil {
-		_ = exec.Command("pkill", "-KILL", "-f", "^"+regexp.QuoteMeta(self)+" app-server").Run()
-	}
+	killFakeAgents(dir)
 	os.RemoveAll(dir)
 	isolated()
 	os.Exit(code)
+}
+
+// testRunEnv marks what one run of this binary started: another run of the
+// same binary may be going on beside it.
+const testRunEnv = "JARA_TEST_RUN"
+
+// killFakeAgents ends the fake agents (this binary as Codex) of run: one
+// whose daemon ended as a test cleaned up can outlive it.
+func killFakeAgents(run string) {
+	self, _ := os.Executable()
+	processes, _ := filepath.Glob("/proc/[0-9]*")
+	for _, dir := range processes {
+		args, _ := os.ReadFile(filepath.Join(dir, "cmdline"))
+		env, _ := os.ReadFile(filepath.Join(dir, "environ"))
+		if strings.HasPrefix(string(args), self+"\x00app-server\x00") && strings.Contains("\x00"+string(env), "\x00"+testRunEnv+"="+run+"\x00") {
+			if pid, err := strconv.Atoi(filepath.Base(dir)); err == nil {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	}
+}
+
+// A run that ends beside this one must leave this one's agents alone.
+func TestARunEndsOnlyItsOwnAgents(t *testing.T) {
+	start := func(run string) (exited chan struct{}) {
+		agent := exec.Command(must(os.Executable()), "app-server", "--listen", "stdio://")
+		agent.Env = append(os.Environ(), "JARA_FAKE_AGENT=1", "JARA_FAKE_LOG="+filepath.Join(t.TempDir(), "log"), testRunEnv+"="+run)
+		in, out := must(agent.StdinPipe()), must(agent.StdoutPipe())
+		if err := agent.Start(); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.WriteString(in, `{"id":1,"method":"initialize"}`+"\n")
+		_, _ = out.Read(make([]byte, 1)) // it runs
+		exited = make(chan struct{})
+		go func() { _ = agent.Wait(); close(exited) }()
+		t.Cleanup(func() { _ = agent.Process.Kill(); <-exited })
+		return exited
+	}
+	one, other := t.TempDir(), t.TempDir()
+	ended, stays := start(one), start(other)
+	killFakeAgents(one)
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the run's own agent lives on")
+	}
+	select {
+	case <-stays:
+		t.Fatal("another run's agent was ended")
+	case <-time.After(300 * time.Millisecond):
+	}
 }
 
 // fakeSSH stands in for ssh and sshd: it runs the forced command the
