@@ -121,7 +121,8 @@ const mcpInstructions = "Jara runs coding agents on this machine. Use delegate_t
 	"changes are not visible to it; review its result with task_status, ask follow-ups with continue_task, and bring its work into your " +
 	"checkout with merge_task. Each task's log is in its task_status. When the user wants finished work on the main branch, " +
 	"use land instead of merging, rebasing and pushing with git. The user may have the same repository on other machines: workspace_status " +
-	"shows that work and bring merges it here."
+	"shows that work and bring merges it here. To wait for something slow, such as a deploy, set yourself a follow-up with continue_later " +
+	"and end your turn instead of sleeping."
 
 func schema(properties map[string]any, required ...string) map[string]any {
 	if required == nil {

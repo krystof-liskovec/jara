@@ -4,10 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
-
-	"krystof.liskovec/jara/internal/fsutil"
 )
 
 // The land tool lets the session's agent land its work as /land does. The
@@ -20,23 +17,11 @@ const (
 	chatLandAgentsMethod = "jara/git/land/agents" // the user's setting
 )
 
-type chatLandSetting struct {
-	AgentsOff bool `json:"agentsOff"`
-}
-
 func (env chatWorkflowEnv) landFile() string {
 	return strings.TrimSuffix(env.paths.state, ".json") + ".land.json"
 }
 
-// agentsMayLand reads the setting; one that cannot be read means no.
-func (env chatWorkflowEnv) agentsMayLand() bool {
-	data, err := os.ReadFile(env.landFile())
-	if errors.Is(err, os.ErrNotExist) {
-		return true
-	}
-	var setting chatLandSetting
-	return err == nil && json.Unmarshal(data, &setting) == nil && !setting.AgentsOff
-}
+func (env chatWorkflowEnv) agentsMayLand() bool { return agentsMay(env.landFile()) }
 
 func init() {
 	// The agent asks in its own turn, so the session is busy.
@@ -58,7 +43,7 @@ func init() {
 		}
 		_ = json.Unmarshal(params, &request)
 		if request.Set != "" {
-			if err := fsutil.WriteJSON(env.landFile(), chatLandSetting{AgentsOff: request.Set == "off"}); err != nil {
+			if err := setAgentsMay(env.landFile(), request.Set == "on"); err != nil {
 				return nil, err
 			}
 		}

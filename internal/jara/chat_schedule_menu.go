@@ -101,7 +101,7 @@ func chatSchedulePickerChoices(u *chatUI, selected int) []chatCompletionChoice {
 		if job.Error != "" {
 			description += " · " + compactChatSessionText(job.Error, 40)
 		}
-		choices = append(choices, chatCompletionChoice{Value: compactScheduledPrompt(job.Prompt), Description: description,
+		choices = append(choices, chatCompletionChoice{Value: job.byAgent() + compactScheduledPrompt(job.Prompt), Description: description,
 			Selected: index == selected, Index: index, Total: len(u.scheduled)})
 	}
 	return choices

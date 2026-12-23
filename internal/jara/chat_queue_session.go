@@ -36,6 +36,7 @@ func (m *chatScheduleManager) handleQueueRequest(method string, params json.RawM
 	var err error
 	switch method {
 	case "jara/queue/add":
+		m.userWrote(currentThread)
 		if request.ThreadID == "" || request.ThreadID != currentThread {
 			return nil, fmt.Errorf("the conversation changed; queue the prompt again")
 		}

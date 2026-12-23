@@ -273,6 +273,7 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 				_ = client.write(response)
 				continue
 			}
+			schedules.userWrote(turnThread)
 			noteChatTurnStart(paths, state, stateMu, turnThread) // for /undo, before the agent changes anything
 			stateWriteMu.Lock()
 			stateMu.Lock()
@@ -284,6 +285,8 @@ func readChatDaemonClient(client *chatDaemonClient, input io.WriteCloser, inputM
 			stateMu.Unlock()
 			_ = writeChatDaemonState(paths, snapshot)
 			stateWriteMu.Unlock()
+		} else if message.Method == "turn/steer" {
+			schedules.userWrote(turnThread)
 		} else if message.Method == "thread/start" || message.Method == "thread/resume" {
 			stateWriteMu.Lock()
 			stateMu.Lock()

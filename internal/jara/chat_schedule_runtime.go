@@ -1,8 +1,6 @@
 package jara
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -35,6 +33,10 @@ type chatSchedule struct {
 	// says its turn had begun by then.
 	Limits      int  `json:"limits,omitempty"`
 	Interrupted bool `json:"interrupted,omitempty"`
+	// Agent marks a follow-up the agent set itself, the Chain-th since the
+	// user last wrote; see chat_schedule_later.go.
+	Agent bool `json:"agent,omitempty"`
+	Chain int  `json:"chain,omitempty"`
 }
 
 type chatScheduleManager struct {
@@ -103,6 +105,7 @@ func (m *chatScheduleManager) handleClientRequest(method string, params json.Raw
 		if err != nil {
 			return nil, err
 		}
+		m.userWrote(currentThread)
 		return map[string]any{"schedule": job}, nil
 	case "jara/schedule/list":
 		return map[string]any{"schedules": m.list(currentThread)}, nil
@@ -119,6 +122,9 @@ func (m *chatScheduleManager) handleClientRequest(method string, params json.Raw
 		}
 		return map[string]any{"schedule": job}, nil
 	default:
+		if chatLaterRequest(method) {
+			return m.handleLaterRequest(method, params, currentThread)
+		}
 		if chatQueueRequest(method) {
 			return m.handleQueueRequest(method, params, currentThread)
 		}
@@ -138,12 +144,8 @@ func (m *chatScheduleManager) add(threadID, prompt string, runAt time.Time) (cha
 	if !runAt.After(now) || runAt.After(now.AddDate(1, 0, 0)) {
 		return chatSchedule{}, fmt.Errorf("schedule time must be in the future and within one year")
 	}
-	bytes := make([]byte, 5)
-	if _, err := rand.Read(bytes); err != nil {
-		return chatSchedule{}, err
-	}
 	job := chatSchedule{
-		ID: "sc-" + hex.EncodeToString(bytes), ThreadID: threadID,
+		ID: newChatScheduleID(), ThreadID: threadID,
 		Prompt: prompt, RunAt: runAt, CreatedAt: now, Status: "pending",
 	}
 	m.mu.Lock()
@@ -269,7 +271,7 @@ func (m *chatScheduleManager) startDue(input io.Writer, inputMu *sync.Mutex, bus
 		err = m.saveLocked()
 	}
 	requestID, queued, thread := m.requestID, job.Queued, job.ThreadID
-	started, _ := json.Marshal(map[string]any{"method": "jara/prompt/started", "params": map[string]any{"threadId": job.ThreadID, "prompt": job.Prompt}})
+	started, _ := json.Marshal(map[string]any{"method": "jara/prompt/started", "params": map[string]any{"threadId": job.ThreadID, "prompt": job.shownPrompt()}})
 	if err != nil {
 		job.Status = "failed"
 		job.Error = err.Error()

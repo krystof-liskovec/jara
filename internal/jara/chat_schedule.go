@@ -8,7 +8,7 @@ import (
 	"unicode"
 )
 
-const chatScheduleUsage = "Usage: /schedule in DURATION PROMPT | /schedule at TIME PROMPT | /schedule (the menu) | /schedule cancel ID\nExamples: /schedule in 30m summarize the open issues; /schedule at 9:00 check the deployment; /schedule at tomorrow 2pm …\n"
+const chatScheduleUsage = "Usage: /schedule in DURATION PROMPT | /schedule at TIME PROMPT | /schedule (the menu) | /schedule cancel ID | /schedule agents [on|off]\nExamples: /schedule in 30m summarize the open issues; /schedule at 9:00 check the deployment; /schedule at tomorrow 2pm …\n"
 
 func isChatScheduleCommand(line string) bool {
 	return line == "/schedule" || strings.HasPrefix(line, "/schedule ") || strings.HasPrefix(line, "/schedule\t")
@@ -19,7 +19,7 @@ func chatScheduleRequest(method string) bool {
 	case "jara/schedule/create", "jara/schedule/list", "jara/schedule/cancel":
 		return true
 	default:
-		return false
+		return chatLaterRequest(method)
 	}
 }
 
@@ -42,6 +42,9 @@ func (u *chatUI) runChatScheduleCommand(line string) error {
 			return nil
 		}
 		return u.requestWithAction("jara/schedule/cancel", map[string]string{"id": id}, "cancel")
+	}
+	if word, set, _ := strings.Cut(strings.Join(strings.Fields(args), " "), " "); word == "agents" && (set == "" || set == "on" || set == "off") {
+		return u.requestWithAction(chatLaterAgentsMethod, map[string]string{"set": set}, "agents")
 	}
 	mode, rest, ok := takeChatScheduleToken(args)
 	if !ok {
@@ -113,6 +116,7 @@ func (u *chatUI) acceptChatScheduleResponse(message appMessage, action string) e
 	var response struct {
 		Schedule  chatSchedule   `json:"schedule"`
 		Schedules []chatSchedule `json:"schedules"`
+		On        bool           `json:"on"` // agents may set follow-ups
 	}
 	if err := json.Unmarshal(message.Result, &response); err != nil {
 		return err
@@ -129,6 +133,11 @@ func (u *chatUI) acceptChatScheduleResponse(message appMessage, action string) e
 		return u.requestWithAction("jara/schedule/list", map[string]any{}, "menu-refresh")
 	case "create":
 		output = fmt.Sprintf("Scheduled %s for %s.\nPrompt: %s\n", response.Schedule.ID, response.Schedule.RunAt.Local().Format("2006-01-02 15:04 MST"), compactScheduledPrompt(response.Schedule.Prompt))
+	case "agents":
+		output = "Agents may not set follow-ups in this workspace. /schedule agents on allows it.\n"
+		if response.On {
+			output = "Agents may set themselves a follow-up in this workspace. /schedule agents off stops that and cancels the waiting one.\n"
+		}
 	case "cancel":
 		output = "Canceled scheduled prompt " + response.Schedule.ID + ".\n"
 	case "list":
@@ -137,7 +146,7 @@ func (u *chatUI) acceptChatScheduleResponse(message appMessage, action string) e
 		} else {
 			var b strings.Builder
 			for _, job := range response.Schedules {
-				fmt.Fprintf(&b, "%s  %s  %s  %s\n", job.ID, job.Status, job.RunAt.Local().Format("2006-01-02 15:04 MST"), compactScheduledPrompt(job.Prompt))
+				fmt.Fprintf(&b, "%s  %s  %s  %s\n", job.ID, job.Status, job.RunAt.Local().Format("2006-01-02 15:04 MST"), job.byAgent()+compactScheduledPrompt(job.Prompt))
 				if job.Status == "pending" && !job.WaitUntil.IsZero() {
 					b.WriteString("  Waiting: " + chatQueueWaits(job.WaitUntil, time.Now()) + "\n")
 				}

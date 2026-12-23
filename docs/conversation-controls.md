@@ -291,7 +291,9 @@ Prompts typed while a window reconnects wait in that window until it is back.
   one-time prompt for this conversation. Use `/schedule list` to review jobs and
   `/schedule cancel ID` to cancel a pending one. Scheduled prompts run when the
   conversation is idle, including after you disconnect. Scheduling requires a
-  persistent Jara session.
+  persistent Jara session. Agents can set themselves a follow-up the same way
+  ([agent delegation](agent-delegation.md#follow-ups)); `/schedule agents off`
+  keeps them from it in this workspace.
 - `/models` loads the runtime's model catalog without interrupting a turn.
   `/model N` selects a listed model, and `/model ID` selects an explicit model.
   `/reasoning` lists effort values supported by the selected model, while

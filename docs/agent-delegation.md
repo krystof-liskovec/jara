@@ -34,6 +34,7 @@ agent runs in.
 | `land` | Get the session's checkout onto the main branch, as `/land` does ([below](#landing)). |
 | `workspace_status` | The other workspaces of the repository, what changed there, and which of those files changed here too. |
 | `bring` | Merge another workspace's changes into the session's checkout, as `/bring` does ([below](#other-workspaces)). |
+| `continue_later` | Set a follow-up prompt for the agent itself, minutes from now ([below](#follow-ups)). |
 
 `delegate_task` options:
 
@@ -95,6 +96,23 @@ The session asks through its machine (`siblings.list`, `siblings.changes`),
 and the control plane answers a machine only for a workspace it runs. A
 worker running one workspace can so read the uncommitted work in the others
 of that repository. Delegated tasks have neither tool.
+
+## Follow-ups
+
+With `continue_later` the agent sets itself a follow-up, such as checking a
+deploy in 20 minutes, and ends its turn instead of sleeping. It is a
+scheduled prompt like those of `/schedule`: it runs when the conversation is
+idle, also after you disconnect, and keeps the session running until then.
+The prompt says that the agent set it and you did not write it.
+
+- It runs 1 minute to 24 hours later, and one waits per conversation: a new
+  one replaces it.
+- After 10 in a row the agent has to stop. A message from you, also a queued
+  or scheduled one, starts the count anew.
+- `/schedule` lists it as the agent's, where Delete cancels it. `/schedule
+  agents off` turns the tool off for the workspace on this machine and
+  cancels what waits; `/schedule agents on` turns it back on.
+- Delegated tasks do not have it.
 
 ## How a task runs
 

@@ -48,9 +48,9 @@ func (f *chatTurnFailure) usageLimit() bool {
 // a limit interrupted, the request to finish it.
 func (job *chatSchedule) sentPrompt() string {
 	if job.Interrupted {
-		return crunchContinuationPrompt(chatCrunchJob{Prompt: job.Prompt})
+		return crunchContinuationPrompt(chatCrunchJob{Prompt: job.shownPrompt()})
 	}
-	return job.Prompt
+	return job.shownPrompt()
 }
 
 // heldLocked is the job holding thread's prompts, or nil. A canceled job

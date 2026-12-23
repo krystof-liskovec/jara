@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"krystof.liskovec/jara/internal/fsutil"
 	"krystof.liskovec/jara/internal/protocol"
 )
 
@@ -22,6 +23,7 @@ var sessionTools = []struct {
 	{landTool, callLand},
 	{workspaceStatusTool, callWorkspaceStatus},
 	{bringTool, callBring},
+	{laterTool, callLater},
 }
 
 // agentTools are the tools Jara gives the agent this server runs for.
@@ -46,6 +48,26 @@ func callAgentTool(name string, arguments json.RawMessage) (string, error) {
 		return t.call(arguments)
 	}
 	return callDelegationTool(name, arguments)
+}
+
+// chatAgentSetting says whether the user lets agents use a tool in a
+// workspace, in a file next to the session's.
+type chatAgentSetting struct {
+	AgentsOff bool `json:"agentsOff"`
+}
+
+// agentsMay reads the setting; one that cannot be read means no.
+func agentsMay(path string) bool {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	var setting chatAgentSetting
+	return err == nil && json.Unmarshal(data, &setting) == nil && !setting.AgentsOff
+}
+
+func setAgentsMay(path string, on bool) error {
+	return fsutil.WriteJSON(path, chatAgentSetting{AgentsOff: !on})
 }
 
 // askSession attaches to the session that started the agent as a window
