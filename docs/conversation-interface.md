@@ -268,7 +268,9 @@ colored as code after its first line.
 
 While a turn runs, a highlight sweeps across the activity label. New changes wipe into the pane from the top, and the newest file
 briefly glows. The welcome mark twinkles. Only changed rows are redrawn, and
-idle sessions without visible animation do not redraw. Set
+idle sessions without visible animation do not redraw. Over SSH and in a
+worker's shell, streaming replies redraw at most about 15 times a second;
+typing, scrolling and resizing still show at once. Set
 `JARA_REDUCED_MOTION=1` to turn all animation off; `NO_COLOR` also disables
 it.
 

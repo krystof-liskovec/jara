@@ -11,7 +11,10 @@ import (
 const (
 	chatTerminalPasteStart = "\x1b[200~"
 	chatTerminalPasteEnd   = "\x1b[201~"
-	chatTerminalEscDelay   = 35 * time.Millisecond
+	// How long a lone Escape byte waits for the rest of a key's sequence.
+	// Over a network the bytes of one key can arrive further apart.
+	chatTerminalEscDelay       = 35 * time.Millisecond
+	chatTerminalRemoteEscDelay = 100 * time.Millisecond
 )
 
 type chatTerminalKeyEvent struct {
@@ -43,12 +46,13 @@ type chatTerminalKeyParser struct {
 	pasteBytes  []byte
 	pasteTail   []byte
 	lastEscape  time.Time
+	escDelay    time.Duration
 	maxPaste    int
 	pasteCapped bool
 }
 
 func newChatTerminalKeyParser(maxPaste int) *chatTerminalKeyParser {
-	return &chatTerminalKeyParser{maxPaste: maxPaste}
+	return &chatTerminalKeyParser{maxPaste: maxPaste, escDelay: chatTerminalEscDelay}
 }
 
 func (p *chatTerminalKeyParser) feed(data []byte) []chatTerminalKeyEvent {
@@ -125,7 +129,7 @@ func (p *chatTerminalKeyParser) feed(data []byte) []chatTerminalKeyEvent {
 }
 
 func (p *chatTerminalKeyParser) flushEscape(now time.Time) *chatTerminalKeyEvent {
-	if len(p.buffer) != 1 || p.buffer[0] != 0x1b || p.lastEscape.IsZero() || now.Sub(p.lastEscape) < chatTerminalEscDelay {
+	if len(p.buffer) != 1 || p.buffer[0] != 0x1b || p.lastEscape.IsZero() || now.Sub(p.lastEscape) < p.escDelay {
 		return nil
 	}
 	p.buffer = p.buffer[1:]

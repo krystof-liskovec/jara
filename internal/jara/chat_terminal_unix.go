@@ -35,7 +35,7 @@ type chatTerminal struct {
 	transcript *chatTerminalOutput
 	palette    menuPalette
 	motion     bool
-	remote     bool // reached over SSH: animate less often
+	remote     bool // reached over a network: redraw less often
 
 	editor      *chatEditor
 	parser      *chatTerminalKeyParser
@@ -50,6 +50,7 @@ type chatTerminal struct {
 
 	agents                chatTerminalAgents
 	dirty                 bool
+	urgent                bool      // input or a resize waits to be shown
 	targets               chatFrame // the last frame drawn, for taps
 	lastDraw              time.Time
 	lastActivityFrame     int
@@ -81,6 +82,9 @@ func newChatTerminal(u *chatUI, output *os.File) *chatTerminal {
 		picker: &chatTerminalPicker{}, queueEditor: &chatQueueEditor{},
 		resumePickerPending: u.resumeAtStart && !u.resumeLatest,
 		lastActivityFrame:   -1, dirty: true,
+	}
+	if t.remote {
+		t.parser.escDelay = chatTerminalRemoteEscDelay
 	}
 	u.out = t.transcript
 	t.editor.prompts = func() []string {
@@ -157,6 +161,7 @@ func chatTerminalLoop(u *chatUI, input, output *os.File) (returnErr error) {
 			apply()
 			err = t.draw()
 		case data := <-inputChunks:
+			t.urgent = true
 			for _, event := range t.parser.feed(data) {
 				if done, err = t.handleKey(event); done || err != nil {
 					break
@@ -176,8 +181,8 @@ func chatTerminalLoop(u *chatUI, input, output *os.File) (returnErr error) {
 		if done || err != nil {
 			return err
 		}
-		if t.dirty && time.Since(t.lastDraw) >= chatTerminalRefresh {
-			if err := t.redraw(time.Now()); err != nil {
+		if now := time.Now(); t.drawDue(now) {
+			if err := t.redraw(now); err != nil {
 				return err
 			}
 		}
@@ -222,7 +227,7 @@ func (t *chatTerminal) openLoadedSessionPicker() {
 func (t *chatTerminal) handleSignal(received os.Signal) (done bool, err error) {
 	switch received {
 	case syscall.SIGWINCH:
-		t.dirty = true
+		t.dirty, t.urgent = true, true
 		return false, nil
 	case os.Interrupt:
 		if t.handoff {
@@ -248,6 +253,7 @@ func (t *chatTerminal) interrupt() (done bool, err error) {
 func (t *chatTerminal) tick(now time.Time) error {
 	u := t.u
 	if event := t.parser.flushEscape(now); event != nil && event.input != nil {
+		t.urgent = true
 		if _, err := t.handleKey(*event); err != nil { // a lone Escape key
 			return err
 		}
@@ -293,7 +299,7 @@ func (t *chatTerminal) tick(now time.Time) error {
 		t.lastActivityFrame = frame
 		t.dirty = true
 	}
-	if t.dirty && (t.lastDraw.IsZero() || now.Sub(t.lastDraw) >= chatTerminalRefresh) {
+	if t.drawDue(now) {
 		return t.redraw(now)
 	}
 	return nil

@@ -25,7 +25,7 @@ type chatScreenState struct {
 
 func (t *chatTerminal) redraw(now time.Time) error {
 	err := t.drawAt(now)
-	t.lastDraw, t.dirty = now, false
+	t.lastDraw, t.dirty, t.urgent = now, false, false
 	return err
 }
 

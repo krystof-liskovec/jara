@@ -70,6 +70,10 @@ func Resize(w io.Writer, rows, cols uint16) error {
 
 var termRE = regexp.MustCompile(`^[A-Za-z0-9._+-]{1,64}$`)
 
+// RemoteTerminalEnv is set in a worker's shell: its terminal is across the
+// network, as SSH_CONNECTION says for an SSH login.
+const RemoteTerminalEnv = "JARA_REMOTE_TERMINAL"
+
 // ServeShell runs the user's login shell in a pseudo-terminal for the
 // stream, until either ends.
 func ServeShell(conn net.Conn, h wire.ShellHeader, dir string) error {
@@ -82,7 +86,7 @@ func ServeShell(conn net.Conn, h wire.ShellHeader, dir string) error {
 	}
 	cmd := exec.Command(shell, "-l")
 	cmd.Dir = dir
-	cmd.Env = os.Environ()
+	cmd.Env = append(os.Environ(), RemoteTerminalEnv+"=1")
 	if termRE.MatchString(h.Term) {
 		cmd.Env = append(cmd.Env, "TERM="+h.Term)
 	}

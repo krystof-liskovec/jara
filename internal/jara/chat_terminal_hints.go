@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"golang.org/x/term"
+
+	"krystof.liskovec/jara/internal/access"
 )
 
 // chatTerminalQueue returns the queued prompts' rows and the number of the
@@ -33,9 +35,24 @@ func handleChatPaneKey(d *chatDiffState, event chatTerminalKeyEvent, output *os.
 // crosses the network: about 8 frames a second, in step with the spinner.
 const chatRemoteFrameStep = 120 * time.Millisecond
 
-// chatRemoteTerminal reports whether the terminal is reached over SSH.
+// chatRemoteRefresh is the least time between redraws over a network that
+// input did not ask for, such as a streaming reply's: about 15 a second.
+const chatRemoteRefresh = 64 * time.Millisecond
+
+// drawDue reports whether something changed and enough time passed to draw
+// it. Input and resizes draw at the local pace even over a network.
+func (t *chatTerminal) drawDue(now time.Time) bool {
+	pace := chatTerminalRefresh
+	if t.remote && !t.urgent {
+		pace = chatRemoteRefresh
+	}
+	return t.dirty && (t.lastDraw.IsZero() || now.Sub(t.lastDraw) >= pace)
+}
+
+// chatRemoteTerminal reports whether the terminal is reached over SSH or
+// through a worker's shell.
 func chatRemoteTerminal() bool {
-	return os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != ""
+	return os.Getenv(access.RemoteTerminalEnv) != "" || os.Getenv("SSH_CONNECTION") != "" || os.Getenv("SSH_TTY") != ""
 }
 
 // chatAnimationFrame returns the current animation frame, or -1 when nothing
