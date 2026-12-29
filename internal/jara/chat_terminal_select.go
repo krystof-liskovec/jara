@@ -195,7 +195,7 @@ var chatClipboardCommands = [][]string{{"wl-copy"}, {"xclip", "-selection", "cli
 // copyToClipboard puts text on the clipboard: OSC 52 for the terminal,
 // and on a desktop of its own wl-copy or xclip for terminals without it.
 func (t *chatTerminal) copyToClipboard(text string) {
-	_, _ = fmt.Fprintf(t.output, "\x1b]52;c;%s\x07", base64.StdEncoding.EncodeToString([]byte(text)))
+	_ = t.writer.write("\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(text)) + "\x07")
 	if t.remote {
 		return
 	}

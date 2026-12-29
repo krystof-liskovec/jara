@@ -270,7 +270,9 @@ While a turn runs, a highlight sweeps across the activity label. New changes wip
 briefly glows. The welcome mark twinkles. Only changed rows are redrawn, and
 idle sessions without visible animation do not redraw. Over SSH and in a
 worker's shell, streaming replies redraw at most about 15 times a second;
-typing, scrolling and resizing still show at once. Set
+typing, scrolling and resizing still show at once. While a stalled link takes
+no output, keys such as Ctrl+C still work; once it recovers, the screen jumps
+to the current state. Set
 `JARA_REDUCED_MOTION=1` to turn all animation off; `NO_COLOR` also disables
 it.
 

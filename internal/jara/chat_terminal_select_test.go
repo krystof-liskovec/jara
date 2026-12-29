@@ -18,7 +18,7 @@ func TestDraggingCopiesTheSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer output.Close()
-	term.output = output
+	term.output, term.writer.output = output, output
 	term.targets = chatFrame{Lines: []string{
 		"\x1b[0;1mjara\x1b[0m › demo   ",
 		"  first line of the answer  ",
@@ -70,7 +70,7 @@ func TestCopyCopiesTheLastAnswerAndItsCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer output.Close()
-	term.output = output
+	term.output, term.writer.output = output, output
 	copied := func() string {
 		written, _ := os.ReadFile(path)
 		parts := strings.Split(string(written), "\x1b]52;c;")

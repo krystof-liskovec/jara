@@ -39,14 +39,14 @@ const chatRemoteFrameStep = 120 * time.Millisecond
 // input did not ask for, such as a streaming reply's: about 15 a second.
 const chatRemoteRefresh = 64 * time.Millisecond
 
-// drawDue reports whether something changed and enough time passed to draw
-// it. Input and resizes draw at the local pace even over a network.
+// drawDue reports whether something changed, the terminal has taken the last
+// frame, and enough time passed to draw. Input and resizes draw at the local pace even over a network.
 func (t *chatTerminal) drawDue(now time.Time) bool {
 	pace := chatTerminalRefresh
 	if t.remote && !t.urgent {
 		pace = chatRemoteRefresh
 	}
-	return t.dirty && (t.lastDraw.IsZero() || now.Sub(t.lastDraw) >= pace)
+	return t.dirty && !t.writer.busy && (t.lastDraw.IsZero() || now.Sub(t.lastDraw) >= pace)
 }
 
 // chatRemoteTerminal reports whether the terminal is reached over SSH or

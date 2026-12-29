@@ -123,7 +123,11 @@ func (t *chatTerminal) openExternalEditor() error {
 		note("Could not write the file for the editor: " + err.Error())
 		return nil
 	}
-	if err := t.host.release(t.output); err != nil {
+	err = t.writer.wait()
+	if err == nil {
+		err = t.host.release(t.output)
+	}
+	if err != nil {
 		_ = os.Remove(path)
 		return fmt.Errorf("hand the terminal to the editor: %w", err)
 	}
@@ -154,7 +158,11 @@ func (t *chatTerminal) openExternalEditor() error {
 func (t *chatTerminal) finishExternalEditor(original, edited string, runErr, readErr error) {
 	t.handoff, t.dirty = false, true
 	t.screen = chatScreenState{} // the next frame redraws everything
-	if err := t.host.reclaim(t.output); err != nil {
+	err := t.writer.wait()       // an alert may have come meanwhile
+	if err == nil {
+		err = t.host.reclaim(t.output)
+	}
+	if err != nil {
 		t.handoffErr = fmt.Errorf("take the terminal back from the editor: %w", err)
 		return
 	}

@@ -32,6 +32,7 @@ func chatInteractiveFiles(input io.Reader, output io.Writer) (*os.File, *os.File
 type chatTerminal struct {
 	u          *chatUI
 	output     *os.File
+	writer     chatTerminalWriter // all output while the loop runs
 	transcript *chatTerminalOutput
 	palette    menuPalette
 	motion     bool
@@ -76,7 +77,7 @@ type chatTerminal struct {
 
 func newChatTerminal(u *chatUI, output *os.File) *chatTerminal {
 	t := &chatTerminal{
-		u: u, output: output, transcript: &chatTerminalOutput{},
+		u: u, output: output, writer: chatTerminalWriter{output: output}, transcript: &chatTerminalOutput{},
 		palette: menuColorsForTerminal(), motion: chatMotionEnabled(), remote: chatRemoteTerminal(),
 		editor: newChatEditor(maxBackgroundPrompt), parser: newChatTerminalKeyParser(maxBackgroundPrompt),
 		picker: &chatTerminalPicker{}, queueEditor: &chatQueueEditor{},
@@ -98,7 +99,7 @@ func newChatTerminal(u *chatUI, output *os.File) *chatTerminal {
 	u.vimOn = func() bool { return t.editor.vim != chatVimOff }
 	u.prefs = loadChatPrefs()
 	t.applyPrefs(u.prefs)
-	u.alert = func(sequence string) { _, _ = io.WriteString(output, sequence) }
+	u.alert = func(sequence string) { _ = t.writer.write(sequence) }
 	return t
 }
 
@@ -107,7 +108,11 @@ func chatTerminalLoop(u *chatUI, input, output *os.File) (returnErr error) {
 	if err != nil {
 		return fmt.Errorf("enable interactive terminal: %w", err)
 	}
+	var t *chatTerminal
 	defer func() {
+		if t != nil {
+			_ = t.writer.wait()
+		}
 		_, _ = io.WriteString(output, chatTerminalLeaveModes)
 		if restoreErr := term.Restore(int(input.Fd()), state); returnErr == nil && restoreErr != nil {
 			returnErr = fmt.Errorf("restore terminal: %w", restoreErr)
@@ -116,7 +121,8 @@ func chatTerminalLoop(u *chatUI, input, output *os.File) (returnErr error) {
 	if _, err := io.WriteString(output, chatTerminalEnterModes); err != nil {
 		return err
 	}
-	t := newChatTerminal(u, output)
+	t = newChatTerminal(u, output)
+	t.writer.done = make(chan error, 1)
 	if err := u.initializeChatServer(); err != nil {
 		return err
 	}
@@ -173,6 +179,8 @@ func chatTerminalLoop(u *chatUI, input, output *os.File) (returnErr error) {
 				return fmt.Errorf("read interactive terminal: %w", readErr)
 			}
 			return nil
+		case writeErr := <-t.writer.done:
+			err = t.writer.finished(writeErr)
 		case received := <-signals:
 			done, err = t.handleSignal(received)
 		case now := <-ticker.C:

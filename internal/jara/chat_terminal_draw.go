@@ -2,7 +2,6 @@ package jara
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -24,9 +23,8 @@ type chatScreenState struct {
 }
 
 func (t *chatTerminal) redraw(now time.Time) error {
-	err := t.drawAt(now)
 	t.lastDraw, t.dirty, t.urgent = now, false, false
-	return err
+	return t.drawAt(now)
 }
 
 func (t *chatTerminal) draw() error { return t.drawAt(time.Now()) }
@@ -35,6 +33,10 @@ func (t *chatTerminal) drawAt(now time.Time) error {
 	if t.handoff || t.handoffErr != nil {
 		return t.handoffErr // an editor has the terminal
 	}
+	if t.writer.busy {
+		t.dirty = true // drawn once the terminal has taken the last frame
+		return nil
+	}
 	width, height, err := term.GetSize(int(t.output.Fd()))
 	if err != nil {
 		width, height = 80, 24
@@ -42,8 +44,7 @@ func (t *chatTerminal) drawAt(now time.Time) error {
 	frame := t.frame(max(1, width), max(1, height), now)
 	t.targets = frame
 	t.paintSelection(&frame, now)
-	_, err = io.WriteString(t.output, t.screen.update(frame, max(1, width), max(1, height)))
-	return err
+	return t.writer.write(t.screen.update(frame, max(1, width), max(1, height)))
 }
 
 // frame renders the whole screen: the conversation and, on wide terminals,
